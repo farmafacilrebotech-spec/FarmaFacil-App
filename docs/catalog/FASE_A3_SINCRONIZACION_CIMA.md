@@ -93,14 +93,14 @@ Hoy la primera pasada ya fue estable: 929 avisos y el total 929 en las cinco pá
 
 | Pieza | Tamaño |
 |---|---|
-| Base completa | 421 MB |
+| Base completa | 441.678.871 bytes (421 MiB) |
 | Payloads, índices incluidos | 182 MB, de ellos 30 MB de índices |
 | Hechos normalizados | 174 MB, de ellos 23 MB de índices |
 | Medicamentos y presentaciones | 15 MB y 14 MB |
 | Alertas regulatorias nuevas | 1 MB |
 | Eventos de sincronización | 624 KB |
 
-Hay 101.892 payloads y 0 copias del mismo hash. La clave única es fuente, tipo, clave y hash. Insertar otra vez un payload ya guardado choca con esa clave y el recuento no cambia. La consulta que multiplicaba cada payload por cada tabla no forma parte del código: `ff_catalog_superadmin_stats()` calcula el tamaño y el recuento en subconsultas separadas. El catálogo ocupa 432.005.120 bytes, por debajo de los 441.678.871 de la base. Una prueba de regresión rechaza el resultado falso de 40 TB y de 3.464.328 payloads.
+Hay 101.892 payloads y 0 copias del mismo hash. La clave única es fuente, tipo, clave y hash. Insertar otra vez un payload ya guardado choca con esa clave y el recuento no cambia. La consulta que multiplicaba cada payload por cada tabla no forma parte del código: `ff_catalog_superadmin_stats()` calcula el tamaño y el recuento en subconsultas separadas. El catálogo ocupa 432.005.120 bytes (412 MiB) y la base 441.678.871 bytes (421 MiB). El catálogo queda dentro de la base. La cifra de 432 MB mezclaba megabytes decimales del catálogo con mebibytes de la base. La fase A.4 separa cuerpo, almacenamiento auxiliar e índices, y los suma una sola vez. Una prueba de regresión rechaza el resultado falso de 40 TB y de 3.464.328 payloads.
 
 No se ha borrado ni comprimido nada. La conservación propuesta, para una autorización posterior, es mantener el último payload de cada hash, conservar los eventos y las alertas, y archivar los logs de ejecución de más de un año. Los hechos y los errores de importación se quedan.
 
