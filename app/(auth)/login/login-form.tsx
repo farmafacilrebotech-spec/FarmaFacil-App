@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import { isolatedLoginAction } from '@/app/(auth)/login/isolated-actions';
 import { createClient } from '@/lib/supabase/client';
 import {
   resolveClientPostLoginPath,
@@ -33,7 +34,7 @@ function mapAuthError(message: string): string {
   return 'No se ha podido iniciar sesión. Inténtalo de nuevo.';
 }
 
-export function LoginForm() {
+export function LoginForm({ isolated = false }: { isolated?: boolean }) {
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = React.useState(false);
   const hintParam = searchParams.get('hint');
@@ -77,6 +78,16 @@ export function LoginForm() {
     setLoading(true);
 
     try {
+      if (isolated) {
+        const result = await isolatedLoginAction(email.trim(), password);
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        const next = sanitizeLoginNextParam(searchParams.get('next'));
+        window.location.assign(next.startsWith('/catalogo') ? next : '/catalogo');
+        return;
+      }
       const supabase = createClient();
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),

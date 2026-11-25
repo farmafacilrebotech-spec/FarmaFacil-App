@@ -1,6 +1,10 @@
 'use server';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+
+import { isolatedCatalogConfigured } from '@/lib/catalog/isolated-env';
+import { ISOLATED_SESSION_COOKIE } from '@/lib/catalog/isolated-session';
 import { signOutAndClearCookies } from '@/lib/auth/sign-out';
 
 /**
@@ -9,6 +13,15 @@ import { signOutAndClearCookies } from '@/lib/auth/sign-out';
  * No basta con router.push('/login').
  */
 export async function signOutAction() {
+  if (isolatedCatalogConfigured()) {
+    cookies().set({
+      name: ISOLATED_SESSION_COOKIE,
+      value: '',
+      path: '/',
+      maxAge: 0,
+    });
+    redirect('/login');
+  }
   await signOutAndClearCookies();
   redirect('/login');
 }

@@ -20,6 +20,7 @@ const nextConfig = {
       'pdf-parse',
       'puppeteer-core',
       '@sparticuz/chromium',
+      'pg',
     ],
   },
 };

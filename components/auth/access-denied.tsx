@@ -26,7 +26,7 @@ export function AccessDenied({ email }: { email: string }) {
         <p className="mt-2 text-sm text-muted-foreground">
           La cuenta{email ? ` (${email})` : ''} no tiene el rol{' '}
           <span className="font-medium text-foreground">
-            PLATFORM_SUPERADMIN
+            SuperAdmin Total
           </span>
           . No puedes acceder al panel de plataforma.
         </p>

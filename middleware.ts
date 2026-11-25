@@ -1,6 +1,12 @@
 import type { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 import { middlewareRedirect } from '@/lib/auth/middleware-redirect';
+import { isolatedCatalogConfigured } from '@/lib/catalog/isolated-env';
+import {
+  ISOLATED_SESSION_COOKIE,
+  openIsolatedSession,
+} from '@/lib/catalog/isolated-session';
 
 const AUTH_ROUTES = new Set([
   '/login',
@@ -39,6 +45,9 @@ function isPublicQuoteRoute(pathname: string): boolean {
 }
 
 export async function middleware(request: NextRequest) {
+  if (isolatedCatalogConfigured()) {
+    return isolatedMiddleware(request);
+  }
   const { supabaseResponse, user } = await updateSession(request);
   const { pathname } = request.nextUrl;
 
@@ -104,6 +113,35 @@ export async function middleware(request: NextRequest) {
   }
 
   return supabaseResponse;
+}
+
+async function isolatedMiddleware(request: NextRequest) {
+  const token = request.cookies.get(ISOLATED_SESSION_COOKIE)?.value;
+  const session = await openIsolatedSession(token);
+  const { pathname } = request.nextUrl;
+  const isAuthRoute = AUTH_ROUTES.has(pathname);
+  const isPublicRoute =
+    isAuthRoute ||
+    isPublicLegalRoute(pathname) ||
+    isPublicKioskRoute(pathname) ||
+    isPublicEntrypointRoute(pathname) ||
+    isPublicCustomerAccountRoute(pathname) ||
+    isPublicQuoteRoute(pathname);
+
+  if (!session && !isPublicRoute) {
+    const params = new URLSearchParams();
+    const safeNext = pathname.startsWith('/q/')
+      ? '/q'
+      : pathname.startsWith('/cuenta')
+        ? '/'
+        : pathname;
+    params.set('next', safeNext);
+    return middlewareRedirect(request, `/login?${params.toString()}`);
+  }
+
+  const response = NextResponse.next();
+  response.headers.set('Cache-Control', 'private, no-store');
+  return response;
 }
 
 export const config = {

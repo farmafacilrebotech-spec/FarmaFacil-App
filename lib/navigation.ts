@@ -63,10 +63,11 @@ export const navItems: NavItem[] = [
     superAdminOnly: true,
   },
   {
-    label: 'Catálogo',
+    label: 'Maestro de productos',
     href: '/catalogo',
     icon: Pill,
-    description: 'Catálogo maestro FarmaFácil',
+    description: 'Referencias, tipos genéricos y fuentes',
+    superAdminOnly: true,
   },
   {
     label: 'Taxonomía',

@@ -1,8 +1,10 @@
 import { Tags } from 'lucide-react';
+import { redirect } from 'next/navigation';
 
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
+import { isolatedCatalogConfigured } from '@/lib/catalog/isolated-env';
 import {
   FF_COMMERCIAL_CATEGORY_COUNT,
   FF_TAXONOMY_CATEGORIES,
@@ -10,9 +12,11 @@ import {
   listCommercialCategories,
 } from '@/lib/catalog/taxonomy';
 import { resolvePlatformAccess } from '@/lib/auth/platform';
-import { redirect } from 'next/navigation';
 
 export default async function CatalogoTaxonomiaPage() {
+  if (isolatedCatalogConfigured()) {
+    redirect('/catalogo?seccion=taxonomia');
+  }
   const access = await resolvePlatformAccess();
   if (access.status === 'unauthenticated') redirect('/login');
   if (access.status !== 'authorized') redirect('/dashboard');

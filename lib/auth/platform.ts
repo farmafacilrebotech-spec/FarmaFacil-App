@@ -1,5 +1,7 @@
 import { cache } from 'react';
 
+import { requireIsolatedSuperAdmin } from '@/lib/catalog/isolated-access';
+import { isolatedCatalogConfigured } from '@/lib/catalog/isolated-env';
 import { createClient } from '@/lib/supabase/server';
 
 export type CurrentProfile = {
@@ -229,6 +231,34 @@ export const getCurrentProfile = cache(async (): Promise<{
  */
 export const resolvePlatformAccess = cache(
   async (): Promise<PlatformAccessResult> => {
+    if (isolatedCatalogConfigured()) {
+      const access = await requireIsolatedSuperAdmin();
+      if (access.status === 'unauthenticated') return { status: 'unauthenticated' };
+      if (access.status === 'forbidden') {
+        return {
+          status: 'forbidden',
+          profile: {
+            id: 'isolated-denied',
+            email: access.email,
+            fullName: null,
+            lastPharmacyId: null,
+            accountKind: 'staff',
+          },
+        };
+      }
+      return {
+        status: 'authorized',
+        platformScope: 'superadmin',
+        profile: {
+          id: access.staff.profile_id,
+          email: access.staff.email,
+          fullName: access.staff.full_name,
+          lastPharmacyId: null,
+          accountKind: 'staff',
+        },
+      };
+    }
+
     const { profile, authenticated, error } = await getCurrentProfile();
 
     if (!authenticated) {
