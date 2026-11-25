@@ -175,4 +175,4 @@ No se inicia la fase A.4.
 
 ## 12. Git
 
-Worktree independiente. Sin push, sin merge y sin despliegue. Migración `110_catalog_sync_v1.sql`. El código está en `dece99e`. Este informe es el commit de documentación de la fase.
+Worktree independiente. Sin push, sin merge y sin despliegue. Migración `110_catalog_sync_v1.sql`. El código está en `dece99e` y este informe en `3e818bf`.
