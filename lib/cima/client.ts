@@ -197,6 +197,9 @@ export const cimaPaths = {
   supply(): string {
     return 'psuministro';
   },
+  changes(fecha: string): string {
+    return `registroCambios?fecha=${encodeURIComponent(fecha)}`;
+  },
   notes(nregistro: string): string {
     return `notas?nregistro=${encodeURIComponent(nregistro)}`;
   },

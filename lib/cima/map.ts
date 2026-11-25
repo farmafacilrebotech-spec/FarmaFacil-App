@@ -357,7 +357,9 @@ export function mapPresentation(raw: unknown, medicineReceta: boolean | null = n
   const shared = sharedFields(raw, nregistro);
   let contradiction: string | null = null;
   let regulatoryClass = shared.regulatoryClass;
-  if (shared.receta == null) {
+  if (shared.receta == null && medicineReceta != null) {
+    regulatoryClass = classFromReceta(medicineReceta);
+  } else if (shared.receta == null) {
     regulatoryClass = 'UNKNOWN';
   } else if (medicineReceta != null && medicineReceta !== shared.receta) {
     regulatoryClass = 'UNKNOWN';

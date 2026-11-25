@@ -101,6 +101,21 @@ describe('mapeo CIMA', () => {
       assert.equal(missing.item.receta, null);
       assert.equal('ean' in missing.item, false);
     }
+    const inherited = mapPresentation(
+      {
+        cn: '691212',
+        nregistro: '39969',
+        nombre: 'SEGURIL 40 mg COMPRIMIDOS , 10 comprimidos',
+        comerc: false,
+        estado: { rev: 1728478990000 },
+      },
+      true,
+    );
+    assert.equal(inherited.ok, true);
+    if (inherited.ok) {
+      assert.equal(inherited.item.regulatoryClass, 'PRESCRIPTION');
+      assert.equal(inherited.item.receta, null);
+    }
   });
 
   it('separa autorización y comercialización en suspendidos y revocados', () => {
