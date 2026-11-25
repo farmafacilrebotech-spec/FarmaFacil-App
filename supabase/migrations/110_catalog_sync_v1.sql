@@ -317,6 +317,96 @@ as $$
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'ff_catalog%'
+    ),
+    'payloadCount', (select count(*) from public.ff_catalog_source_payloads),
+    'duplicatePayloads', (
+      select count(*) from (
+        select 1
+        from public.ff_catalog_source_payloads
+        group by source_id, entity_type, entity_key, payload_hash
+        having count(*) > 1
+      ) duplicated
+    )
+  );
+$$;
+
+-- Estadísticas del futuro SuperAdmin. Cada cifra es una subconsulta escalar:
+-- no se cruza ff_catalog_source_payloads con pg_class.
+create or replace function public.ff_catalog_superadmin_stats()
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = pg_catalog, public
+as $$
+  select jsonb_build_object(
+    'databaseBytes', pg_database_size(current_database()),
+    'payloadBytes', pg_total_relation_size('public.ff_catalog_source_payloads'),
+    'payloadIndexesBytes', pg_indexes_size('public.ff_catalog_source_payloads'),
+    'payloadCount', (select count(*) from public.ff_catalog_source_payloads),
+    'duplicatePayloads', (
+      select count(*) from (
+        select 1
+        from public.ff_catalog_source_payloads
+        group by source_id, entity_type, entity_key, payload_hash
+        having count(*) > 1
+      ) duplicated
+    ),
+    'catalogBytes', (
+      select coalesce(sum(pg_total_relation_size(c.oid)), 0)
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'ff_catalog%'
+    ),
+    'schedulesEnabled', (select count(*) from public.ff_catalog_sync_schedules where enabled),
+    'otcAuthorizedCommercialized', (
+      select jsonb_build_object(
+        'presentations', count(*),
+        'photosAvailable', count(*) filter (where exists (
+          select 1 from public.ff_catalog_media media
+          where media.commercial_ref_id = ref.id or media.medicine_id = ref.medicine_id
+        )),
+        'photosAuthorizedForPublication', count(*) filter (where exists (
+          select 1 from public.ff_catalog_media media
+          where (media.commercial_ref_id = ref.id or media.medicine_id = ref.medicine_id)
+            and media.license_status = 'commercial_cleared'
+        )),
+        'packPhotosAvailable', count(*) filter (where exists (
+          select 1 from public.ff_catalog_media media
+          where media.kind = 'materialas'
+            and (media.commercial_ref_id = ref.id or media.medicine_id = ref.medicine_id)
+        )),
+        'formPhotosAvailable', count(*) filter (where exists (
+          select 1 from public.ff_catalog_media media
+          where media.kind = 'formafarmac'
+            and (media.commercial_ref_id = ref.id or media.medicine_id = ref.medicine_id)
+        )),
+        'leaflet', count(*) filter (where exists (
+          select 1 from public.ff_catalog_medicines medicine
+          where medicine.id = ref.medicine_id and medicine.leaflet_url is not null
+        )),
+        'technicalSheet', count(*) filter (where exists (
+          select 1 from public.ff_catalog_medicines medicine
+          where medicine.id = ref.medicine_id and medicine.technical_sheet_url is not null
+        )),
+        'atc', count(*) filter (where exists (
+          select 1 from public.ff_catalog_medicines medicine
+          where medicine.id = ref.medicine_id and nullif(btrim(medicine.atc_code), '') is not null
+        )),
+        'activeIngredients', count(*) filter (where exists (
+          select 1 from public.ff_catalog_medicines medicine
+          where medicine.id = ref.medicine_id and nullif(btrim(medicine.active_ingredients), '') is not null
+        )),
+        'activeSupply', count(*) filter (where exists (
+          select 1 from public.ff_catalog_supply_issues issue
+          where issue.commercial_ref_id = ref.id and issue.active
+        )),
+        'laboratories', count(distinct nullif(btrim(ref.laboratory_name), ''))
+      )
+      from public.ff_catalog_commercial_refs ref
+      where ref.regulatory_class = 'OTC'
+        and ref.authorization_status = 'authorized'
+        and ref.commercialization_status = 'commercialized'
     )
   );
 $$;
@@ -399,12 +489,14 @@ revoke all on function public.ff_catalog_sync_record_incident(text, text, jsonb,
 revoke all on function public.ff_catalog_sync_observe(uuid, text, text) from public;
 revoke all on function public.ff_catalog_supply_reconcile(text[], boolean) from public;
 revoke all on function public.ff_catalog_sync_status() from public;
+revoke all on function public.ff_catalog_superadmin_stats() from public;
 
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
     execute 'grant execute on function public.ff_catalog_sync_request(text, text) to authenticated';
     execute 'grant execute on function public.ff_catalog_sync_status() to authenticated';
+    execute 'grant execute on function public.ff_catalog_superadmin_stats() to authenticated';
     execute 'revoke all on function public.ff_catalog_sync_accept_events(uuid, jsonb) from authenticated';
     execute 'revoke all on function public.ff_catalog_sync_record_alerts(uuid, jsonb) from authenticated';
     execute 'revoke all on function public.ff_catalog_sync_record_incident(text, text, jsonb, text) from authenticated';
@@ -414,6 +506,7 @@ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
     execute 'revoke all on function public.ff_catalog_sync_request(text, text) from anon';
     execute 'revoke all on function public.ff_catalog_sync_status() from anon';
+    execute 'revoke all on function public.ff_catalog_superadmin_stats() from anon';
     execute 'revoke all on function public.ff_catalog_sync_accept_events(uuid, jsonb) from anon';
     execute 'revoke all on function public.ff_catalog_sync_record_alerts(uuid, jsonb) from anon';
     execute 'revoke all on function public.ff_catalog_sync_record_incident(text, text, jsonb, text) from anon';

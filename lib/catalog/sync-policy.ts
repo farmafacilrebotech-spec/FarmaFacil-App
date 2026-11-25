@@ -246,6 +246,20 @@ export function syncBoard(
   );
 }
 
+export function statsAreConsistent(input: {
+  databaseBytes: number;
+  catalogBytes: number;
+  payloadCount: number;
+  duplicatePayloads: number;
+  photosAuthorizedForPublication: number;
+}): string | null {
+  if (input.duplicatePayloads !== 0) return 'duplicate_payloads';
+  if (input.catalogBytes > input.databaseBytes) return 'catalog_larger_than_database';
+  if (input.payloadCount > 500_000) return 'payload_count_implausible';
+  if (input.photosAuthorizedForPublication !== 0) return 'publication_photos_open';
+  return null;
+}
+
 export function estimateAnnualBytes(input: {
   substantiveChangesPerDay: number;
   matinfEventsPerDay: number;

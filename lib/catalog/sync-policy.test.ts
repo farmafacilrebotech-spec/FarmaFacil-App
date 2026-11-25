@@ -11,6 +11,7 @@ import {
   connectorStatus,
   dedupKey,
   estimateAnnualBytes,
+  statsAreConsistent,
   planIncremental,
   presenceDecision,
   supplyClosure,
@@ -176,5 +177,39 @@ describe('almacenamiento', () => {
     assert.doesNotMatch(migration, /ff_kiosk_create_order_v1|ff_public_catalog_list_v1/);
     assert.doesNotMatch(migration, /'published'/);
     assert.match(migration, /sync_forbidden/);
+    assert.doesNotMatch(migration, /create extension if not exists pg_cron/i);
+  });
+
+  it('no cruza los payloads con el catálogo de tablas', () => {
+    const stats = migration.slice(migration.indexOf('function public.ff_catalog_superadmin_stats'));
+    assert.ok(stats.length > 0);
+    assert.doesNotMatch(stats, /ff_catalog_source_payloads\s*,\s*pg_class/i);
+    assert.doesNotMatch(stats, /from\s+public\.ff_catalog_source_payloads\s*,/i);
+    assert.match(stats, /pg_total_relation_size\('public\.ff_catalog_source_payloads'\)/);
+    assert.match(stats, /photosAuthorizedForPublication/);
+    assert.match(stats, /technicalSheet/);
+    assert.match(stats, /activeIngredients/);
+    assert.match(stats, /'atc'/);
+    assert.match(stats, /laboratories/);
+    assert.equal(
+      statsAreConsistent({
+        databaseBytes: 441_000_000,
+        catalogBytes: 40 * 1024 ** 4,
+        payloadCount: 3_464_328,
+        duplicatePayloads: 0,
+        photosAuthorizedForPublication: 0,
+      }),
+      'catalog_larger_than_database',
+    );
+    assert.equal(
+      statsAreConsistent({
+        databaseBytes: 441_000_000,
+        catalogBytes: 430_000_000,
+        payloadCount: 101_892,
+        duplicatePayloads: 0,
+        photosAuthorizedForPublication: 0,
+      }),
+      null,
+    );
   });
 });
