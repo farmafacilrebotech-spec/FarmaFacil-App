@@ -128,7 +128,7 @@ Los 20.651 códigos almacenados están todos dentro de las 42.096. No hay ningun
 
 ### Propuesta, no aplicada
 
-Añadir una fase `presentaciones?pagina=N`, 211 páginas, sin el parámetro `comerc`. La identidad sigue siendo el Código Nacional, así que las 20.613 comercializadas conservan su UUID y se insertan las presentaciones históricas que faltan. Después se pueden reaplicar los 13 avisos de suministro guardados, que entonces encontrarían su presentación. No se debe tratar `comerc=0` como el censo de no comercializadas. Esta fase no se ha ejecutado.
+Añadir una fase `presentaciones?pagina=N`, 211 páginas, sin el parámetro `comerc`. La identidad sigue siendo el Código Nacional, así que las 20.613 comercializadas conservan su UUID y se insertan las presentaciones históricas que faltan. Después se pueden reaplicar los 13 avisos de suministro guardados, que entonces encontrarían su presentación. No se debe tratar `comerc=0` como el censo de no comercializadas. Esa fase quedó ejecutada en el apartado A.2.4.
 
 ## 8. Segunda importación
 
@@ -177,8 +177,105 @@ Worktree independiente. La rama no está en origin y no se ha fusionado. El otro
 
 ## 11. Riesgos y fase A.3
 
-El catálogo de presentaciones no comercializadas está incompleto a propósito hasta aceptar la fase `presentaciones?pagina=`. Mientras tanto, 5.005 medicamentos no autorizados no tienen ninguna referencia comercial, porque sus presentaciones están en ese hueco.
+El hueco de presentaciones no comercializadas que describe este apartado quedó cerrado en A.2.4. Las fotos y los PDF siguen sin licencia comercial (`not_commercially_cleared`). No hay sincronización programada. Los medicamentos no entran en catálogo público, kiosko, carrito, pedidos, reservas, pagos, promociones ni recomendaciones comerciales.
 
-Las fotos y los PDF siguen sin licencia comercial (`not_commercially_cleared`). No hay sincronización programada. Los medicamentos no entran en catálogo público, kiosko, carrito, pedidos, reservas, pagos, promociones ni recomendaciones comerciales.
+No se inicia la fase A.3 sin autorización expresa.
 
-No se inicia la fase A.3 sin autorización expresa. La pieza pendiente de decidir, antes de ampliar el importador, es si se carga el listado de 42.096 presentaciones.
+## A.2.4 Censo general de presentaciones
+
+Fecha de la carga: 25 de noviembre de 2026. Base `farmafacil_cima_a1`. Ejecución `ec0a0b4a-2bff-4a98-99c6-a1974be32d11`. No se ha usado `comerc=0`. No se han vuelto a descargar las 25.551 fichas de medicamento ni el detalle individual de cada presentación histórica. La primera página de `GET /presentaciones?pagina=1` respondió 200, página 1, tamaño 200 y total declarado 42.096. El recorrido cerró en la página 211 con 96 filas. El total no cambió entre páginas. Filas leídas, códigos nacionales distintos y referencias guardadas coinciden en 42.096. Rechazos del listado: 0.
+
+### Censo
+
+| Concepto | Cifra |
+|---|---|
+| Presentaciones antes de A.2.4 | 20.651 |
+| Total declarado por CIMA | 42.096 |
+| Presentaciones al cerrar | 42.096 |
+| CN ya existentes que están en el censo | 20.651 |
+| CN ya existentes que no están en el censo | 0 |
+| CN nuevos | 21.445 |
+| CN actualizados | 8 |
+| CN sin cambio de contenido | 20.643 |
+| CN duplicados en el listado | 0 |
+| UUID previos alterados | 0 |
+
+El objetivo de 42.096 se cumplió porque el total declarado ese día seguía siendo ese. No se añadió ni se quitó ninguna fila para forzarlo.
+
+### Clasificación y estado regulatorio
+
+| Clase | Autorización | Comercialización | Presentaciones |
+|---|---|---|---|
+| Sin receta | Autorizada | Comercializada | 1.394 |
+| Sin receta | Autorizada | No comercializada | 926 |
+| Sin receta | Revocada | No comercializada | 546 |
+| Sin receta | Suspendida | Comercializada | 1 |
+| Sin receta | Suspendida | No comercializada | 83 |
+| Con receta | Autorizada | Comercializada | 19.216 |
+| Con receta | Autorizada | No comercializada | 12.080 |
+| Con receta | Revocada | No comercializada | 6.789 |
+| Con receta | Suspendida | Comercializada | 2 |
+| Con receta | Suspendida | No comercializada | 1.059 |
+
+Sin receta: 2.950. Con receta: 39.146. Clasificación desconocida: 0. Comercializadas: 20.613. No comercializadas: 21.483. Autorizadas: 33.616. Suspendidas: 1.145. Revocadas: 7.335.
+
+Las 1.395 presentaciones comercializadas sin receta son 1.394 autorizadas y 1 suspendida. Las 1.627 fichas sin receta del informe A.2 son medicamentos, no presentaciones. Un medicamento puede no tener presentación comercializada y puede tener varias. Esas 1.627 se reparten así: 1.067 autorizados y comercializados, 228 autorizados no comercializados, 281 revocados no comercializados, 1 suspendido comercializado y 50 suspendidos no comercializados. El censo nuevo no ha modificado ese recuento de medicamentos.
+
+En el listado general, ninguna presentación llegó sin fecha regulatoria ni con una fecha anterior al año 1. Siguen existiendo 44 medicamentos cuya fecha original de autorización es anterior al año 1: la fecha normalizada queda vacía y el valor original sigue en el payload. Esos 44 medicamentos agrupan 82 presentaciones. Los 51 errores de fecha anteriores permanecen en el historial, sin marcar como resueltos, porque la fecha no se ha inventado.
+
+Cinco medicamentos no tienen presentación ni en su ficha almacenada ni en el listado general: `00131043`, `03262002`, `100131044`, `68566` y `98096025`. El importador no los ha descartado. Los otros 25.546 medicamentos tienen al menos una presentación. No se han creado medicamentos nuevos.
+
+Los conflictos abiertos pasan de 73 a 7.700: 7.342 de comercialización y 358 de autorización. Ocurre porque una presentación histórica puede no estar comercializada aunque el medicamento sí lo esté, o al revés. Se conservan los dos valores. No se ha cambiado el estado del medicamento para hacerlos coincidir.
+
+### Avisos de suministro
+
+Los 13 avisos pendientes se han vinculado por Código Nacional exacto. Los 13 siguen no comercializados. El aviso original se conserva en la nota y los 13 están activos. No había avisos históricos en las páginas leídas. No se ha creado ninguna referencia ficticia. Las 13 filas de error anteriores siguen en la tabla y quedan marcadas como resueltas.
+
+El listado `psuministro` cambió el total declarado entre páginas: las lecturas vieron 929 y 931. Tres pasadas seguidas no dieron una foto estable. Se guardó la unión de los avisos realmente recibidos: 932 presentaciones con aviso, todas activas. La presentación que entra en las 932 y no en alguna de las páginas posteriores estaba en una página anterior del mismo listado.
+
+### Fotografías, prospectos y fichas técnicas
+
+| Dato | Cifra |
+|---|---|
+| Presentaciones con fotografía | 10.442 |
+| Presentaciones sin fotografía | 31.654 |
+| Fotos de envase (`materialas`) | 16.274 |
+| Fotos de forma farmacéutica (`formafarmac`) | 16.352 |
+| Presentaciones con prospecto | 41.613 |
+| Presentaciones con ficha técnica | 40.662 |
+
+Solo se guardan las URL oficiales. No se han descargado los archivos.
+
+### Almacenamiento y tiempo
+
+La base ocupa 419 MB. Las tablas del catálogo CIMA ocupan 410 MB, de los cuales 67 MB son índices. Los payloads ocupan 182 MB, incluidos 30 MB de índices. Hay 101.546 payloads.
+
+El listado de presentaciones tardó 10 minutos y 25 segundos, de 09:32:50 a 09:43:15 UTC. La ejecución completa, con los reintentos del listado de suministro, cerró a las 09:47:12 UTC. La reaplicación local de los payloads duró 7 minutos y 8 segundos, hasta las 09:54:44 UTC, a 237 filas por segundo. No repitió las llamadas a CIMA. Insertó 0 referencias y actualizó 0. El hash de identidades quedó en `5e151c75f16e70d605bf537c8feee20f` antes y después. El contador vio 101.549 filas porque tres payloads nuevos quedaron por delante del cursor; no son referencias nuevas.
+
+### Errores pendientes
+
+51 errores de fecha antigua, abiertos a propósito. 0 avisos de suministro sin presentación. 0 rechazos del censo general.
+
+### Pruebas
+
+| Prueba | Resultado |
+|---|---|
+| Cobertura del censo recuperado | PASS, 42.096 de 42.096 |
+| Sin CN duplicado | PASS |
+| UUID de los 20.651 códigos previos | PASS |
+| Idempotencia al reaplicar payloads | PASS, 0 altas y 0 cambios |
+| Relación medicamento-presentación | PASS, 25.546 de 25.551; los 5 restantes no tienen presentación en CIMA |
+| Fechas inválidas originales conservadas | PASS, 44 medicamentos y 82 presentaciones vinculadas |
+| Avisos de suministro vinculados | PASS, 13 de 13 |
+| 100 FF-GEN | PASS |
+| Sin EAN inventado | PASS |
+| `pharmacy_products` sin cambios | PASS, 0 filas |
+| Bloqueos comerciales | PASS, 0 flujos, 0 publicaciones, 0 grants y 0 bindings |
+| Aislamiento | PASS, `farmafacil_cima_a1` en `127.0.0.1:54540` |
+| Tests unitarios `test:cima-import` | 15 PASS |
+
+### Git
+
+Worktree `/Users/pilar/Desktop/Proyectos/FarmaFacil-App-catalogo-maestro-cima`, rama `feature/catalogo-maestro-cima`. Sin push, sin merge y sin despliegue. El otro directorio de trabajo no se ha modificado. El código de la fase está en `9d44ad2`. El informe queda en el commit de documentación siguiente.
+
+No se inicia la fase A.3.
