@@ -199,7 +199,7 @@ Rama `feature/catalogo-maestro-cima`. Sin push y sin merge.
 | Commit | Contenido |
 |---|---|
 | `813ca0d` | Maestro, acceso local, consultas, migraciones 111 y 112. |
-| El commit de este informe | Informe A.4, capturas y la aclaración de bytes en A.3. |
+| `81b3514` | Informe A.4, capturas y la aclaración de bytes en A.3. |
 
 `feature/catalogo-maestro-sa-move` (`0e41782`, «Move SuperAdmin master catalog from Tarifas to /catalogo») no es ancestro de esta rama. Solo trasladó el panel antiguo. No se ha fusionado. Las dos ramas tocan `/catalogo`; un merge posterior hay que resolverlo a mano para conservar una sola pantalla.
 
