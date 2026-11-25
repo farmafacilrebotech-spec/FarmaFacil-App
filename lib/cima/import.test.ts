@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { CimaClient, parseList } from './client.ts';
-import { assessPage, initialCheckpoint, markPage, nextPhase } from './checkpoint.ts';
+import { assessPage, initialCheckpoint, markPage, nextPhase, restartPhase } from './checkpoint.ts';
 import { mapMedicine, mapPresentation, mapSupply, normalizeCn, photoBelongsToRegistration } from './map.ts';
 
 const migration = readFileSync(
@@ -22,6 +22,30 @@ describe('paginación CIMA', () => {
   it('detiene una página corta que no llega al total', () => {
     const page = assessPage({ page: 50, pageSize: 200, rowCount: 100, totalFilas: 20613 });
     assert.equal(page.error, 'short_page');
+  });
+
+  it('reinicia solo la fase cuyo total cambió', () => {
+    let checkpoint = initialCheckpoint();
+    checkpoint = markPage(checkpoint, 'presentations-commercialized', {
+      page: 1,
+      pageSize: 200,
+      rowCount: 200,
+      totalFilas: 20613,
+    });
+    checkpoint = markPage(checkpoint, 'supply', {
+      page: 1,
+      pageSize: 200,
+      rowCount: 200,
+      totalFilas: 931,
+    });
+    const restarted = restartPhase(checkpoint, 'supply');
+    const supply = restarted.phases.find((phase) => phase.id === 'supply');
+    const presentations = restarted.phases.find((phase) => phase.id === 'presentations-commercialized');
+    assert.equal(supply?.nextPage, 1);
+    assert.equal(supply?.expected, null);
+    assert.equal(supply?.fetched, 0);
+    assert.equal(presentations?.nextPage, 2);
+    assert.equal(presentations?.fetched, 200);
   });
 
   it('reanuda en la página siguiente a la última confirmada', () => {

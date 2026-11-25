@@ -138,6 +138,15 @@ export function markEmpty(checkpoint: ImportCheckpoint, phaseId: string): Import
   };
 }
 
+export function restartPhase(checkpoint: ImportCheckpoint, phaseId: string): ImportCheckpoint {
+  return {
+    ...checkpoint,
+    phases: checkpoint.phases.map((phase) =>
+      phase.id === phaseId ? { ...phase, nextPage: 1, done: false, expected: null, fetched: 0 } : phase,
+    ),
+  };
+}
+
 export function markPage(
   checkpoint: ImportCheckpoint,
   phaseId: string,

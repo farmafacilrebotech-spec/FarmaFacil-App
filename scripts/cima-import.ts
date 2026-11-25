@@ -9,6 +9,7 @@ import {
   markEmpty,
   markPage,
   nextPhase,
+  restartPhase,
   type ImportCheckpoint,
   type ImportPhaseKind,
 } from '../lib/cima/checkpoint.ts';
@@ -109,11 +110,10 @@ async function assertIsolated(): Promise<void> {
 }
 
 async function applyMigration(): Promise<void> {
-  const sql = readFileSync(
-    fileURLToPath(new URL('../supabase/migrations/108_catalog_cima_import_v1.sql', import.meta.url)),
-    'utf8',
-  );
-  await psql(sql);
+  for (const name of ['108_catalog_cima_import_v1.sql', '109_catalog_cima_error_resolution_v1.sql']) {
+    const sql = readFileSync(fileURLToPath(new URL(`../supabase/migrations/${name}`, import.meta.url)), 'utf8');
+    await psql(sql);
+  }
 }
 
 async function finishPage(
@@ -264,6 +264,75 @@ async function repairAncientDates(runId: string, checkpoint: ImportCheckpoint, c
   log(`CIMA repaired ancient dates items=${batch.items.length} pending=${batch.errors.length}`);
 }
 
+async function importSupplySnapshot(
+  runId: string,
+  checkpoint: ImportCheckpoint,
+  client: CimaClient,
+  phase: { id: string; path: string },
+): Promise<ImportCheckpoint> {
+  const union = new Map<string, Record<string, unknown>>();
+  const observations: number[] = [];
+  let consistentRows: Record<string, unknown>[] | null = null;
+  for (let pass = 1; pass <= 3 && !consistentRows; pass += 1) {
+    const seen = new Map<string, Record<string, unknown>>();
+    const passTotals: number[] = [];
+    let page = 1;
+    let declared: number | null = null;
+    let covered = 0;
+    let short = false;
+    while (page <= 15) {
+      const response = await client.get(buildPagePath(phase.path, page));
+      if (response.status === 204) {
+        short = true;
+        break;
+      }
+      const list = parseList(response.body);
+      passTotals.push(list.totalFilas);
+      declared = declared ?? list.totalFilas;
+      for (const row of list.resultados) {
+        const cn = typeof row.cn === 'string' && row.cn ? row.cn : `row:${page}:${seen.size}`;
+        seen.set(cn, row);
+      }
+      covered += list.resultados.length;
+      if (list.resultados.length === 0 || list.resultados.length < list.tamanioPagina) {
+        short = true;
+        break;
+      }
+      page += 1;
+    }
+    observations.push(...passTotals);
+    for (const [cn, row] of seen) union.set(cn, row);
+    const stable = declared != null && passTotals.every((total) => total === declared) && short && covered === declared;
+    log(
+      `CIMA supply pass=${pass} rows=${covered} unique=${seen.size} declared=${declared ?? 'null'} totals=${passTotals.join(',') || 'none'} stable=${stable}`,
+    );
+    if (stable) consistentRows = [...seen.values()];
+  }
+  const rows = consistentRows ?? [...union.values()];
+  const mapped = mapRows('supply', rows, new Map());
+  for (let offset = 0; offset < mapped.items.length; offset += 200) {
+    const errors = offset === 0 ? mapped.errors : [];
+    await finishPage(runId, mapped.items.slice(offset, offset + 200), errors, checkpoint, phase.id);
+  }
+  if (mapped.items.length === 0) {
+    await finishPage(runId, [], mapped.errors, checkpoint, phase.id);
+  }
+  const declaredMax = observations.length ? Math.max(...observations) : rows.length;
+  checkpoint = {
+    ...checkpoint,
+    phases: checkpoint.phases.map((item) =>
+      item.id === phase.id
+        ? { ...item, done: true, expected: rows.length, fetched: rows.length, nextPage: 1 }
+        : item,
+    ),
+  };
+  await finishPage(runId, [], [], checkpoint, phase.id);
+  log(
+    `CIMA supply snapshot unique=${rows.length} declaredMax=${declaredMax} observations=${observations.join(',') || 'none'} consistent=${consistentRows != null}`,
+  );
+  return checkpoint;
+}
+
 async function importLists(
   runId: string,
   checkpoint: ImportCheckpoint,
@@ -271,6 +340,7 @@ async function importLists(
   stopAfterPages?: number,
 ): Promise<ImportCheckpoint> {
   let processedPages = 0;
+  let supplyRestarts = 0;
   let recetaByMedicine = await loadRecetaMap();
   while (true) {
     if (stopAfterPages != null && processedPages >= stopAfterPages) {
@@ -281,6 +351,10 @@ async function importLists(
     }
     const phase = nextPhase(checkpoint);
     if (!phase) return checkpoint;
+    if (phase.kind === 'supply') {
+      checkpoint = await importSupplySnapshot(runId, checkpoint, client, phase);
+      continue;
+    }
     if (phase.kind === 'presentation') recetaByMedicine = await loadRecetaMap();
     const response = await client.get(buildPagePath(phase.path, phase.nextPage));
     if (response.status === 204) {
@@ -294,21 +368,41 @@ async function importLists(
     if (list.resultados.length > 0 && mapped.items.length === 0) {
       throw new Error(`page_all_rejected:${phase.id}:${phase.nextPage}`);
     }
-    checkpoint = capPhase(
-      markPage(checkpoint, phase.id, {
-        page: phase.nextPage,
-        pageSize: list.tamanioPagina,
-        rowCount: list.resultados.length,
-        totalFilas: list.totalFilas,
-      }),
-      phase.id,
-    );
+    try {
+      checkpoint = capPhase(
+        markPage(checkpoint, phase.id, {
+          page: phase.nextPage,
+          pageSize: list.tamanioPagina,
+          rowCount: list.resultados.length,
+          totalFilas: list.totalFilas,
+        }),
+        phase.id,
+      );
+    } catch (error) {
+      if (
+        phase.kind === 'supply' &&
+        error instanceof Error &&
+        error.message === 'total_changed_mid_phase' &&
+        supplyRestarts < 3
+      ) {
+        supplyRestarts += 1;
+        checkpoint = restartPhase(checkpoint, phase.id);
+        await finishPage(runId, [], [], checkpoint, phase.id);
+        log(
+          `CIMA supply total moved from ${phase.expected ?? 'null'} to ${list.totalFilas}; restart=${supplyRestarts} checkpoint=${phase.id}:1`,
+        );
+        continue;
+      }
+      throw error;
+    }
     const stats = await finishPage(runId, mapped.items, mapped.errors, checkpoint, phase.id);
     guardRejectRatio(stats);
     processedPages += 1;
     const current = checkpoint.phases.find((item) => item.id === phase.id);
+    const expected = current?.expected ?? list.totalFilas;
+    const percent = expected > 0 ? (((current?.fetched ?? 0) / expected) * 100).toFixed(1) : '0.0';
     log(
-      `CIMA phase=${phase.id} page=${phase.nextPage} rows=${list.resultados.length} expected=${list.totalFilas} fetched=${current?.fetched ?? 0} refs=${stats.refInserted}/${stats.refUpdated}/${stats.refUnchanged} rejected=${stats.rejected}`,
+      `CIMA phase=${phase.id} page=${phase.nextPage} rows=${list.resultados.length} expected=${list.totalFilas} fetched=${current?.fetched ?? 0} percent=${percent} refs=${stats.refInserted}/${stats.refUpdated}/${stats.refUnchanged} rejected=${stats.rejected} checkpoint=${phase.id}:${(current?.nextPage ?? phase.nextPage)}`,
     );
   }
 }
@@ -834,6 +928,125 @@ async function liveSample(client: CimaClient): Promise<void> {
   log(`CIMA live-sample completed calls=${rows.length} unchanged=${stats.refUnchanged} updated=${stats.refUpdated} medicineUnchanged=${stats.medicineUnchanged} rejected=${stats.rejected} hash=${after}`);
 }
 
+async function ensureCnBaseline(): Promise<void> {
+  const exists = await psql("select (to_regclass('public.ff_catalog_a24_cn_baseline') is not null)::text;");
+  if (exists === 't' || exists === 'true') return;
+  await psql(`create table public.ff_catalog_a24_cn_baseline (
+      value text primary key,
+      commercial_ref_id uuid not null
+    );
+    insert into public.ff_catalog_a24_cn_baseline (value, commercial_ref_id)
+    select value, commercial_ref_id
+    from public.ff_catalog_identifiers
+    where scheme = 'cn';`);
+}
+
+async function baselineDrift(): Promise<Record<string, number>> {
+  const raw = await psql(`select json_build_object(
+    'baseline', (select count(*) from public.ff_catalog_a24_cn_baseline),
+    'changed', (select count(*) from public.ff_catalog_a24_cn_baseline b
+      join public.ff_catalog_identifiers i on i.scheme = 'cn' and i.value = b.value
+      where i.commercial_ref_id is distinct from b.commercial_ref_id),
+    'missing', (select count(*) from public.ff_catalog_a24_cn_baseline b
+      where not exists (
+        select 1 from public.ff_catalog_identifiers i
+        where i.scheme = 'cn' and i.value = b.value
+      ))
+  )::text;`);
+  return JSON.parse(raw) as Record<string, number>;
+}
+
+function presentationCensusCheckpoint(): ImportCheckpoint {
+  return {
+    version: 1,
+    phases: [
+      {
+        id: 'presentations-all',
+        path: 'presentaciones',
+        kind: 'presentation',
+        nextPage: 1,
+        done: false,
+        expected: null,
+        fetched: 0,
+      },
+      {
+        id: 'supply',
+        path: 'psuministro',
+        kind: 'supply',
+        nextPage: 1,
+        done: false,
+        expected: null,
+        fetched: 0,
+      },
+    ],
+    notesCursor: null,
+    notesDone: true,
+    detailCursor: null,
+    detailDone: true,
+  };
+}
+
+async function resolveLinkedSupplyErrors(): Promise<number> {
+  const raw = await psql(`with linked as (
+      update public.ff_catalog_import_errors e
+      set resolved_at = now()
+      where e.message = 'supply_without_presentation'
+        and e.resolved_at is null
+        and exists (
+          select 1 from public.ff_catalog_identifiers i
+          where i.scheme = 'cn' and i.value = e.external_key
+        )
+      returning 1
+    )
+    select count(*)::text from linked;`);
+  return Number(raw);
+}
+
+async function runPresentationCensus(client: CimaClient, resumeExisting: boolean): Promise<void> {
+  let run: RunRow;
+  if (resumeExisting) {
+    const open = await findOpenRun();
+    if (!open || open.stats.mode !== 'census') throw new Error('nothing_to_resume');
+    await markStatus(open.id, 'running');
+    run = await loadRun(open.id);
+    log(`CIMA census resume run=${run.id} page=${run.checkpoint.phases.find((phase) => !phase.done)?.nextPage ?? 'done'}`);
+  } else {
+    await ensureCnBaseline();
+    const before = await identityHash();
+    const id = await createRun('census', presentationCensusCheckpoint());
+    await psql(`update public.ff_catalog_import_runs
+      set stats = stats || convert_from(decode('${b64({ identityHashBefore: before, referenceCensus: 42096 })}', 'base64'), 'utf8')::jsonb
+      where id = '${id}'::uuid;`);
+    run = await loadRun(id);
+    const probe = await client.get('presentaciones?pagina=1');
+    if (probe.status !== 200) throw new Error('census_first_page_missing');
+    const first = parseList(probe.body);
+    if (first.pagina !== 1 || first.tamanioPagina < 1 || first.resultados.length < 1) {
+      throw new Error('census_first_page_invalid');
+    }
+    log(`CIMA census probe total=${first.totalFilas} page=${first.pagina} size=${first.tamanioPagina} rows=${first.resultados.length} reference=42096 hash=${before}`);
+  }
+  let checkpoint = await importLists(run.id, run.checkpoint, client);
+  const current = await loadRun(run.id);
+  if (current.status === 'interrupted') return;
+  assertPagination(checkpoint);
+  const resolved = await resolveLinkedSupplyErrors();
+  const drift = await baselineDrift();
+  if (drift.changed !== 0 || drift.missing !== 0) {
+    throw new Error(`census_uuid_changed:${drift.changed}:${drift.missing}`);
+  }
+  const hash = await identityHash();
+  await psql(`update public.ff_catalog_import_runs
+    set stats = stats || convert_from(decode('${b64({ identityHashAfter: hash, supplyResolved: resolved, baseline: drift.baseline })}', 'base64'), 'utf8')::jsonb,
+        checkpoint = convert_from(decode('${b64(checkpoint)}', 'base64'), 'utf8')::jsonb
+    where id = '${run.id}'::uuid;`);
+  await markStatus(run.id, 'completed');
+  await psql('drop table if exists public.ff_catalog_a24_cn_baseline;');
+  log(`CIMA census completed run=${run.id} hash=${hash} baseline=${drift.baseline} supplyResolved=${resolved}`);
+  await census();
+  await replayStored();
+}
+
 async function runFull(client: CimaClient, resumeExisting: boolean): Promise<void> {
   let run: RunRow;
   if (resumeExisting) {
@@ -874,8 +1087,8 @@ async function runFull(client: CimaClient, resumeExisting: boolean): Promise<voi
 
 async function main(): Promise<void> {
   const command = process.argv[2];
-  if (!command || !['sample', 'drill', 'full', 'resume', 'report', 'replay', 'live-sample'].includes(command)) {
-    throw new Error('usage:sample|drill|full|resume|report|replay|live-sample');
+  if (!command || !['sample', 'drill', 'full', 'resume', 'report', 'replay', 'live-sample', 'census'].includes(command)) {
+    throw new Error('usage:sample|drill|full|resume|report|replay|live-sample|census');
   }
   await prepare(command);
   if (command === 'report') {
@@ -893,7 +1106,12 @@ async function main(): Promise<void> {
     else if (command === 'full') await runFull(client, false);
     else if (command === 'replay') await replayStored();
     else if (command === 'live-sample') await liveSample(client);
-    else await runFull(client, true);
+    else if (command === 'census') await runPresentationCensus(client, false);
+    else {
+      const open = await findOpenRun();
+      if (open?.stats.mode === 'census') await runPresentationCensus(client, true);
+      else await runFull(client, true);
+    }
   } catch (error) {
     const open = await findOpenRun().catch(() => null);
     const code = error instanceof Error ? error.message.split(':')[0] : 'failed';
