@@ -100,7 +100,7 @@ Hoy la primera pasada ya fue estable: 929 avisos y el total 929 en las cinco pá
 | Alertas regulatorias nuevas | 1 MB |
 | Eventos de sincronización | 624 KB |
 
-Hay 101.892 payloads. Un medicamento ocupa de media 1.737 bytes y una presentación 1.446. La clave única es fuente, tipo, clave y hash. Repetir el mismo contenido no inserta otra fila: la segunda aplicación sintética dejó el mismo número de payloads, y la tercera incremental real no añadió alertas.
+Hay 101.892 payloads y 0 copias del mismo hash. La clave única es fuente, tipo, clave y hash. Insertar otra vez un payload ya guardado choca con esa clave y el recuento no cambia. La consulta que multiplicaba cada payload por cada tabla no forma parte del código: `ff_catalog_superadmin_stats()` calcula el tamaño y el recuento en subconsultas separadas. El catálogo ocupa 432.005.120 bytes, por debajo de los 441.678.871 de la base. Una prueba de regresión rechaza el resultado falso de 40 TB y de 3.464.328 payloads.
 
 No se ha borrado ni comprimido nada. La conservación propuesta, para una autorización posterior, es mantener el último payload de cada hash, conservar los eventos y las alertas, y archivar los logs de ejecución de más de un año. Los hechos y los errores de importación se quedan.
 
@@ -117,14 +117,15 @@ Un proyecto Supabase de catálogo no sale gratis: el plan Pro publica 8 GB de ba
 
 ## 8. Presentaciones sin receta autorizadas y comercializadas
 
-Sobre las 1.394:
+Sobre las 1.394. Una fotografía disponible es una URL oficial guardada. Una fotografía autorizada para publicación tiene licencia `commercial_cleared`. Hoy no hay ninguna: el candado de medios lo impide y el recuento es 0.
 
 | Dato | Número |
 |---|---|
-| Con fotografía | 525 |
-| Sin fotografía | 869 |
-| Con foto de envase | 513 |
-| Con foto de forma farmacéutica | 520 |
+| Con fotografía disponible | 525 |
+| Sin fotografía disponible | 869 |
+| Con foto de envase disponible | 513 |
+| Con foto de forma farmacéutica disponible | 520 |
+| Autorizadas para publicación | 0 |
 | Con prospecto | 1.356 |
 | Con ficha técnica | 1.301 |
 | Con ATC | 1.394 |
@@ -132,11 +133,11 @@ Sobre las 1.394:
 | Con problema de suministro activo | 26 |
 | Laboratorios | 186 |
 
-No se han descargado imágenes. La foto cuenta si está enlazada a la presentación o al medicamento.
+No se han descargado imágenes. La foto disponible cuenta si está enlazada a la presentación o al medicamento. ATC, principios activos y ficha técnica salen de la ficha del medicamento. El laboratorio es el nombre distinto guardado en la presentación.
 
 ## 9. Preparación de A.4
 
-`ff_catalog_sync_status()` devuelve programaciones, última fecha exitosa, último intento, ejecuciones abiertas, las doce últimas ejecuciones con duración y cifras, alertas por tipo, incidencias pendientes, errores de importación abiertos y bytes de base, payloads y catálogo. `syncBoard` añade la próxima hora prevista de cada franja, también cuando la tarea sigue apagada. Hoy, con las tareas apagadas, la próxima incremental cae el 26 de noviembre a las 03:00 de Madrid, el suministro a las 16:00 de hoy y a las 08:00 de mañana, y la reconciliación el domingo 29 a las 04:00.
+`ff_catalog_sync_status()` devuelve programaciones, última fecha exitosa, último intento, ejecuciones abiertas, las doce últimas ejecuciones con duración y cifras, alertas por tipo, incidencias pendientes, errores de importación abiertos y bytes de base, payloads y catálogo. `ff_catalog_superadmin_stats()` añade el recuento de payloads, los duplicados y la cobertura de las presentaciones sin receta autorizadas y comercializadas, separando fotos disponibles de fotos autorizadas para publicación. `syncBoard` añade la próxima hora prevista de cada franja, también cuando la tarea sigue apagada. Hoy, con las tareas apagadas, la próxima incremental cae el 26 de noviembre a las 03:00 de Madrid, el suministro a las 16:00 de hoy y a las 08:00 de mañana, y la reconciliación el domingo 29 a las 04:00.
 
 No hay pantalla nueva.
 
@@ -161,18 +162,22 @@ No hay pantalla nueva.
 | 100 FF-GEN | PASS |
 | Bloqueos comerciales | PASS, 0 flujos y 0 publicaciones |
 | Aislamiento | PASS, 0 filas en `pharmacy_products` y base `farmafacil_cima_a1` |
-| Payloads idénticos | PASS |
+| Payloads idénticos | PASS, 0 duplicados y el segundo insert del mismo hash es rechazado |
+| Consulta de estadísticas sin producto cartesiano | PASS, 101.892 payloads y catálogo de 432 MB, no 40 TB |
+| Fotos disponibles frente a fotos publicables | PASS, 525 disponibles y 0 autorizadas |
+| ATC, principios activos, ficha técnica y laboratorios | PASS, 1.394, 1.394, 1.301 y 186 |
+| Tareas automáticas | PASS, 0 programaciones activas y sin `pg_cron` en la base aislada; no se ha tocado staging ni producción |
 | Catálogos existentes | PASS |
 | Sincronización real | PASS, 2.191 eventos, 176 fichas, 36 segundos |
-| Tests `test:cima-sync` | 14 PASS |
+| Tests `test:cima-sync` | 15 PASS |
 | Tests `test:cima-import` | 15 PASS |
 
 ## 11. Riesgos
 
-La reconciliación semanal completa no se ha ejecutado hoy. El simulacro de una página demuestra que una respuesta parcial no declara ausencias. El tipo 2 no ha aparecido en el día de la prueba. El listado de cambios no detalla por Código Nacional: una presentación puede cambiar sin que el medicamento entre en el registro hasta la reconciliación semanal. Los 2.015 `matinf` de un solo día pueden repetirse cada jornada y son el crecimiento principal si no se archivan los eventos. Las tareas siguen apagadas a propósito.
+La reconciliación semanal completa no se ha ejecutado hoy. El simulacro de una página demuestra que una respuesta parcial no declara ausencias. El tipo 2 no ha aparecido en el día de la prueba. El listado de cambios no detalla por Código Nacional: una presentación puede cambiar sin que el medicamento entre en el registro hasta la reconciliación semanal. Los 2.015 `matinf` de un solo día pueden repetirse cada jornada y son el crecimiento principal si no se archivan los eventos. Las tres programaciones siguen con `enabled = false`. No hay extensión `pg_cron` en la base aislada y no se ha activado ninguna tarea en staging ni en producción.
 
 No se inicia la fase A.4.
 
 ## 12. Git
 
-Worktree independiente. Sin push, sin merge y sin despliegue. Migración `110_catalog_sync_v1.sql`. El código está en `dece99e` y este informe en `3e818bf`.
+Worktree independiente. Sin push, sin merge y sin despliegue. Migración `110_catalog_sync_v1.sql`. El código de la fase está en `dece99e` y el cierre de las estadísticas en `6874133`. Este informe es el commit de documentación de este cierre.
