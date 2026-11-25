@@ -276,6 +276,6 @@ El listado de presentaciones tardó 10 minutos y 25 segundos, de 09:32:50 a 09:4
 
 ### Git
 
-Worktree `/Users/pilar/Desktop/Proyectos/FarmaFacil-App-catalogo-maestro-cima`, rama `feature/catalogo-maestro-cima`. Sin push, sin merge y sin despliegue. El otro directorio de trabajo no se ha modificado. El código de la fase está en `9d44ad2`. El informe queda en el commit de documentación siguiente.
+Worktree `/Users/pilar/Desktop/Proyectos/FarmaFacil-App-catalogo-maestro-cima`, rama `feature/catalogo-maestro-cima`. Sin push, sin merge y sin despliegue. El otro directorio de trabajo no se ha modificado. El código de la fase está en `9d44ad2`. El informe está en `16a9b87`.
 
 No se inicia la fase A.3.
