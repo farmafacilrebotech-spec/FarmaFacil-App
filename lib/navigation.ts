@@ -3,7 +3,6 @@ import {
   Store,
   Users,
   Pill,
-  Tags,
   ShoppingCart,
   Tag,
   FileText,
@@ -27,7 +26,13 @@ export interface NavItem {
   supportVisible?: boolean;
 }
 
-export const navItems: NavItem[] = [
+export interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
+const generalItems: NavItem[] = [
   {
     label: 'Dashboard',
     href: '/dashboard',
@@ -42,18 +47,11 @@ export const navItems: NavItem[] = [
     supportVisible: true,
   },
   {
-    label: 'Inventario kioskos',
+    label: 'Inventario de kioskos',
     href: '/inventario-kioskos',
     icon: MonitorSmartphone,
     description: 'Activos físicos KSK-…',
     supportVisible: true,
-  },
-  {
-    label: 'Proveedores',
-    href: '/proveedores',
-    icon: Truck,
-    description: 'Directorio, presupuestos y compras',
-    superAdminOnly: true,
   },
   {
     label: 'Clientes',
@@ -62,6 +60,9 @@ export const navItems: NavItem[] = [
     description: 'Cuentas cliente PWA (solo lectura)',
     superAdminOnly: true,
   },
+];
+
+const productItems: NavItem[] = [
   {
     label: 'Maestro de productos',
     href: '/catalogo',
@@ -70,12 +71,15 @@ export const navItems: NavItem[] = [
     superAdminOnly: true,
   },
   {
-    label: 'Taxonomía',
-    href: '/catalogo/taxonomia',
-    icon: Tags,
-    description: 'Categorías globales FarmaFácil',
+    label: 'Proveedores',
+    href: '/proveedores',
+    icon: Truck,
+    description: 'Directorio, presupuestos y compras',
     superAdminOnly: true,
   },
+];
+
+const commercialItems: NavItem[] = [
   {
     label: 'Pedidos',
     href: '/pedidos',
@@ -100,18 +104,24 @@ export const navItems: NavItem[] = [
     icon: Calculator,
     description: 'General / Personalizado / IA + presupuestos',
   },
-  {
-    label: 'Usuarios',
-    href: '/usuarios',
-    icon: UserCog,
-    description: 'Gestión de usuarios',
-    superAdminOnly: true,
-  },
+];
+
+const communicationItems: NavItem[] = [
   {
     label: 'Emails',
     href: '/emails',
     icon: Mail,
     description: 'Plantillas, borradores y redacción (envío bloqueado)',
+    superAdminOnly: true,
+  },
+];
+
+const systemItems: NavItem[] = [
+  {
+    label: 'Usuarios',
+    href: '/usuarios',
+    icon: UserCog,
+    description: 'Gestión de usuarios',
     superAdminOnly: true,
   },
   {
@@ -122,16 +132,20 @@ export const navItems: NavItem[] = [
   },
 ];
 
-/** Nav del shell según alcance de plataforma. */
-export function navItemsForPlatformScope(
-  scope: 'superadmin' | 'support'
-): NavItem[] {
-  if (scope === 'support') {
-    return navItems.filter((item) => item.supportVisible);
-  }
-  // SuperAdmin: menú completo (incl. entradas superAdminOnly).
-  return navItems;
-}
+/**
+ * Grupos con ruta real. No incluye Facturación, Tesorería, Estadísticas,
+ * Calendario ni Historial de incidencias: no tienen pantalla en esta rama.
+ * Taxonomía sigue en /catalogo/taxonomia y como pestaña del maestro.
+ */
+export const navGroups: NavGroup[] = [
+  { id: 'general', label: 'Gestión general', items: generalItems },
+  { id: 'productos', label: 'Productos y proveedores', items: productItems },
+  { id: 'comercial', label: 'Gestión comercial', items: commercialItems },
+  { id: 'comunicacion', label: 'Comunicación y análisis', items: communicationItems },
+  { id: 'sistema', label: 'Sistema', items: systemItems },
+];
+
+export const navItems: NavItem[] = navGroups.flatMap((group) => group.items);
 
 export const helpItems: NavItem[] = [
   {
@@ -140,3 +154,28 @@ export const helpItems: NavItem[] = [
     icon: LifeBuoy,
   },
 ];
+
+function visibleItems(items: NavItem[], scope: 'superadmin' | 'support'): NavItem[] {
+  if (scope === 'support') return items.filter((item) => item.supportVisible);
+  return items;
+}
+
+/** Grupos del shell. Omite los que quedarían vacíos para el alcance. */
+export function navGroupsForPlatformScope(
+  scope: 'superadmin' | 'support'
+): NavGroup[] {
+  return navGroups
+    .map((group) => {
+      const items = visibleItems(group.items, scope);
+      if (group.id === 'sistema') return { ...group, items: [...items, ...helpItems] };
+      return { ...group, items };
+    })
+    .filter((group) => group.items.length > 0);
+}
+
+/** Lista plana derivada de los grupos visibles. */
+export function navItemsForPlatformScope(
+  scope: 'superadmin' | 'support'
+): NavItem[] {
+  return navGroupsForPlatformScope(scope).flatMap((group) => group.items);
+}

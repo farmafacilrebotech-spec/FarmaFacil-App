@@ -122,5 +122,6 @@ test('el formato español no agrupa identificadores y separa la fecha de la hora
   assert.match(screen, /SortableHeader/);
   assert.doesNotMatch(screen, /pendiente de autorización/);
   const navigation = readFileSync('lib/navigation.ts', 'utf8');
-  assert.match(navigation, /label: 'Taxonomía'/);
+  assert.doesNotMatch(navigation, /label: 'Taxonomía'/);
+  assert.match(readFileSync('app/(app)/catalogo/taxonomia/page.tsx', 'utf8'), /seccion=taxonomia/);
 });
