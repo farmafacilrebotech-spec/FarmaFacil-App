@@ -22,5 +22,5 @@ export function storageAddsOnce(input: StorageBytes): string | null {
 }
 
 export function formatBytes(bytes: number): string {
-  return `${new Intl.NumberFormat('es-ES').format(bytes)} bytes`;
+  return `${new Intl.NumberFormat('es-ES', { useGrouping: true, maximumFractionDigits: 0 }).format(bytes)} bytes`;
 }

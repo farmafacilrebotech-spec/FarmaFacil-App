@@ -85,5 +85,5 @@ export function imageAvailability(input: {
 export function imageAvailabilityLabel(state: ImageAvailability): string {
   if (state === 'none') return 'Sin imagen';
   if (state === 'authorized') return 'Imagen autorizada para publicación';
-  return 'Imagen disponible, pendiente de autorización';
+  return 'Imagen disponible. Derechos de reutilización pendientes de verificar.';
 }

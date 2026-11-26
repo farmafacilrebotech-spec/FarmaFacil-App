@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
 import { SyncButton } from '@/components/catalogo/master/sync-button';
+import { SortableHeader, type SortDirection } from '@/components/shared/sortable-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -19,6 +20,7 @@ import {
   searchReferences,
   type MasterIndicators,
 } from '@/lib/catalog/master-admin';
+import { formatSpanishDate, formatSpanishNumber } from '@/lib/catalog/master-format';
 import { labels } from '@/lib/catalog/master-labels';
 import { syncBoard } from '@/lib/catalog/sync-policy';
 import { formatBytes, storageAddsOnce, type StorageBytes } from '@/lib/catalog/storage-measure';
@@ -54,18 +56,55 @@ function text(value: string | string[] | undefined): string {
 }
 
 function numberText(value: number): string {
-  return new Intl.NumberFormat('es-ES').format(value);
+  return formatSpanishNumber(value);
 }
 
-function when(value: unknown): string {
-  if (!value) return 'No informada';
-  const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return 'No informada';
-  return new Intl.DateTimeFormat('es-ES', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Europe/Madrid',
-  }).format(date);
+function when(value: unknown, mode: 'date' | 'datetime' = 'datetime'): string {
+  return formatSpanishDate(value, mode);
+}
+
+const REFERENCE_SORTS = new Set([
+  'imagen',
+  'cn',
+  'ean',
+  'nombre',
+  'laboratorio',
+  'formato',
+  'tipo',
+  'fuente',
+  'autorizacion',
+  'comercializacion',
+  'publicacion',
+  'actualizacion',
+]);
+const GENERIC_SORTS = new Set(['identificador', 'nombre']);
+const LABORATORY_SORTS = new Set(['nombre', 'presentaciones', 'sin_receta', 'con_receta']);
+const RUN_SORTS = new Set([
+  'proceso',
+  'estado',
+  'inicio',
+  'fin',
+  'duracion',
+  'procesados',
+  'altas',
+  'actualizaciones',
+  'errores',
+]);
+
+function sortChoice(raw: string, allowed: Set<string>, fallback: string): string {
+  return allowed.has(raw) ? raw : fallback;
+}
+
+function sortSense(raw: string, fallback: SortDirection): SortDirection {
+  return raw === 'asc' || raw === 'desc' ? raw : fallback;
+}
+
+function sortHref(base: URLSearchParams, column: string, direction: SortDirection): string {
+  const next = new URLSearchParams(base);
+  next.set('orden', column);
+  next.set('sentido', direction);
+  next.delete('pagina');
+  return `/catalogo?${next.toString()}`;
 }
 
 function shown(value: unknown): string {
@@ -137,18 +176,18 @@ export async function MasterScreen({
       {section === 'referencias' ? (
         <ReferencesSection profileId={profileId} searchParams={searchParams} />
       ) : null}
-      {section === 'tipos' ? <GenericSection profileId={profileId} query={text(searchParams?.q)} /> : null}
+      {section === 'tipos' ? (
+        <GenericSection profileId={profileId} searchParams={searchParams} />
+      ) : null}
       {section === 'taxonomia' ? <TaxonomySection /> : null}
       {section === 'marcas' ? (
-        <BrandsSection
-          profileId={profileId}
-          query={text(searchParams?.q)}
-          page={Number(text(searchParams?.pagina) || '1')}
-        />
+        <BrandsSection profileId={profileId} searchParams={searchParams} />
       ) : null}
       {section === 'fuentes' ? <SourcesSection profileId={profileId} /> : null}
       {section === 'alertas' ? <AlertsSection profileId={profileId} /> : null}
-      {section === 'sincronizacion' ? <SyncSection profileId={profileId} /> : null}
+      {section === 'sincronizacion' ? (
+        <SyncSection profileId={profileId} searchParams={searchParams} />
+      ) : null}
     </div>
   );
 }
@@ -161,55 +200,68 @@ function IndicatorGroup({
   items: Array<[string, number]>;
 }) {
   return (
-    <Card className="p-4">
-      <h2 className="text-sm font-medium text-foreground">{title}</h2>
-      <dl className="mt-3 space-y-2">
+    <div className="rounded-lg border border-border bg-card px-3 py-2">
+      <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+      <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
         {items.map(([label, value]) => (
-          <div key={label} className="flex items-baseline justify-between gap-3 text-sm">
+          <div key={label} className="flex items-baseline justify-between gap-2">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-medium tabular-nums text-foreground">{numberText(value)}</dd>
+            <dd className="text-right font-medium tabular-nums text-foreground">{numberText(value)}</dd>
           </div>
         ))}
       </dl>
-    </Card>
+    </div>
   );
 }
 
 function Indicators({ data }: { data: MasterIndicators }) {
   return (
-    <div className="grid gap-3 md:grid-cols-3">
-      <IndicatorGroup
-        title="Medicamentos"
-        items={[
-          ['Medicamentos', data.medicines],
-          ['Sin receta', data.medicinesOtc],
-          ['Con receta', data.medicinesPrescription],
-        ]}
-      />
-      <IndicatorGroup
-        title="Presentaciones comerciales"
-        items={[
-          ['Referencias comerciales', data.commercialRefs],
-          ['Sin receta', data.otcPresentations],
-          ['Con receta', data.prescriptionPresentations],
-          ['Parafarmacia', data.parapharmacy],
-          ['Pendientes de clasificación', data.unclassified],
-          ['Comercializadas', data.commercialized],
-          ['No comercializadas', data.notCommercialized],
-          ['Suspendidas', data.suspended],
-          ['Revocadas', data.revoked],
-        ]}
-      />
-      <IndicatorGroup
-        title="Fotografías, suministro y tipos"
-        items={[
-          ['Con fotografía disponible', data.withPhoto],
-          ['Sin fotografía', data.withoutPhoto],
-          ['Fotografías autorizadas para publicación', data.photosAuthorized],
-          ['Avisos activos de suministro', data.activeSupply],
-          ['Tipos genéricos', data.genericTypes],
-        ]}
-      />
+    <div className="space-y-2">
+      <Link
+        href="/catalogo?seccion=referencias&tipo=OTC&autorizacion=authorized&comercializacion=commercialized"
+        className="flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <span className="text-sm font-medium">
+          Presentaciones sin receta, autorizadas y comercializadas
+        </span>
+        <span className="text-right text-lg font-semibold tabular-nums">
+          {numberText(data.otcAuthorizedCommercialized)}
+        </span>
+      </Link>
+      <div className="grid gap-2 md:grid-cols-3">
+        <IndicatorGroup
+          title="Medicamentos"
+          items={[
+            ['Medicamentos', data.medicines],
+            ['Sin receta', data.medicinesOtc],
+            ['Con receta', data.medicinesPrescription],
+          ]}
+        />
+        <IndicatorGroup
+          title="Presentaciones"
+          items={[
+            ['Referencias', data.commercialRefs],
+            ['Sin receta', data.otcPresentations],
+            ['Con receta', data.prescriptionPresentations],
+            ['Parafarmacia', data.parapharmacy],
+            ['Sin clasificar', data.unclassified],
+            ['Comercializadas', data.commercialized],
+            ['No comercializadas', data.notCommercialized],
+            ['Suspendidas', data.suspended],
+            ['Revocadas', data.revoked],
+          ]}
+        />
+        <IndicatorGroup
+          title="Fotografías y suministro"
+          items={[
+            ['Con fotografía', data.withPhoto],
+            ['Sin fotografía', data.withoutPhoto],
+            ['Fotos publicables', data.photosAuthorized],
+            ['Avisos de suministro', data.activeSupply],
+            ['Tipos genéricos', data.genericTypes],
+          ]}
+        />
+      </div>
     </div>
   );
 }
@@ -233,6 +285,8 @@ async function ReferencesSection({
     subfamily: text(searchParams?.subfamilia),
     page: Number(text(searchParams?.pagina) || '1'),
     pageSize: Number(text(searchParams?.tamano) || '25'),
+    sort: sortChoice(text(searchParams?.orden), REFERENCE_SORTS, 'actualizacion'),
+    direction: sortSense(text(searchParams?.sentido), 'desc'),
   };
   const [indicators, page] = await Promise.all([
     loadIndicators(profileId),
@@ -251,11 +305,15 @@ async function ReferencesSection({
     familia: filters.family,
     subfamilia: filters.subfamily,
     tamano: String(page.pageSize),
+    orden: filters.sort,
+    sentido: filters.direction,
   })) {
     if (value) params.set(key, value);
   }
   const pages = Math.max(1, Math.ceil(page.total / page.pageSize));
-  const back = params.toString();
+  const backParams = new URLSearchParams(params);
+  if (page.page > 1) backParams.set('pagina', String(page.page));
+  const back = backParams.toString();
 
   return (
     <div className="space-y-4">
@@ -270,8 +328,25 @@ async function ReferencesSection({
           : ' Hay referencias fuera del uso interno.'}
       </p>
       <Card className="p-4">
-        <form className="grid gap-3 md:grid-cols-4" action="/catalogo">
+        <form
+          key={[
+            filters.query,
+            filters.productType,
+            filters.authorization,
+            filters.commercialization,
+            filters.photo,
+            filters.supply,
+            filters.validation,
+            filters.family,
+            filters.subfamily,
+            String(page.pageSize),
+          ].join('|')}
+          className="grid gap-3 md:grid-cols-4"
+          action="/catalogo"
+        >
           <input type="hidden" name="seccion" value="referencias" />
+          <input type="hidden" name="orden" value={filters.sort} />
+          <input type="hidden" name="sentido" value={filters.direction} />
           <label className="space-y-1 text-sm md:col-span-2">
             <span className="text-muted-foreground">Buscar</span>
             <Input
@@ -341,9 +416,32 @@ async function ReferencesSection({
         <table className="w-full min-w-[960px] text-left text-sm">
           <thead className="bg-muted/60 text-muted-foreground">
             <tr>
-              {['Imagen', 'Código nacional', 'EAN', 'Nombre', 'Laboratorio', 'Formato', 'Tipo', 'Fuente', 'Autorización', 'Comercialización', 'Publicación', 'Actualización', ''].map((heading) => (
-                <th key={heading} className="px-3 py-2 font-medium">{heading || 'Ficha'}</th>
+              {(
+                [
+                  ['imagen', 'Imagen'],
+                  ['cn', 'Código nacional'],
+                  ['ean', 'EAN'],
+                  ['nombre', 'Nombre'],
+                  ['laboratorio', 'Laboratorio'],
+                  ['formato', 'Formato'],
+                  ['tipo', 'Tipo'],
+                  ['fuente', 'Fuente'],
+                  ['autorizacion', 'Autorización'],
+                  ['comercializacion', 'Comercialización'],
+                  ['publicacion', 'Publicación'],
+                  ['actualizacion', 'Actualización'],
+                ] as const
+              ).map(([column, label]) => (
+                <SortableHeader
+                  key={column}
+                  label={label}
+                  column={column}
+                  activeColumn={filters.sort}
+                  direction={filters.direction}
+                  hrefFor={(nextColumn, nextDirection) => sortHref(params, nextColumn, nextDirection)}
+                />
               ))}
+              <th className="px-3 py-2 font-medium">Ficha</th>
             </tr>
           </thead>
           <tbody>
@@ -369,7 +467,7 @@ async function ReferencesSection({
                   <td className="px-3 py-2">{labels.authorization(row.authorization)}</td>
                   <td className="px-3 py-2">{labels.commercialization(row.commercialization)}</td>
                   <td className="px-3 py-2">{labels.publication(row.publication)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{when(row.updatedAt)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{when(row.updatedAt, 'datetime')}</td>
                   <td className="px-3 py-2">
                     <Link
                       className="text-primary underline underline-offset-2"
@@ -435,7 +533,16 @@ function SelectField({
   );
 }
 
-async function GenericSection({ profileId, query }: { profileId: string; query: string }) {
+async function GenericSection({
+  profileId,
+  searchParams,
+}: {
+  profileId: string;
+  searchParams?: Record<string, string | string[] | undefined>;
+}) {
+  const query = text(searchParams?.q);
+  const sort = sortChoice(text(searchParams?.orden), GENERIC_SORTS, 'nombre');
+  const direction = sortSense(text(searchParams?.sentido), 'asc');
   const types = await loadGenericTypes(profileId);
   const needle = query.trim().toLowerCase();
   const visible = types.filter(
@@ -444,6 +551,15 @@ async function GenericSection({ profileId, query }: { profileId: string; query: 
       item.id.toLowerCase().includes(needle) ||
       item.name.toLowerCase().includes(needle)
   );
+  const rows = [...visible].sort((left, right) => {
+    const leftValue = sort === 'identificador' ? left.id : left.name;
+    const rightValue = sort === 'identificador' ? right.id : right.name;
+    const compared = leftValue.localeCompare(rightValue, 'es', { sensitivity: 'base', numeric: true });
+    if (compared !== 0) return direction === 'asc' ? compared : -compared;
+    return left.id.localeCompare(right.id, 'es', { numeric: true });
+  });
+  const params = new URLSearchParams({ seccion: 'tipos', orden: sort, sentido: direction });
+  if (query) params.set('q', query);
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -452,16 +568,40 @@ async function GenericSection({ profileId, query }: { profileId: string; query: 
       </p>
       <form className="flex gap-2" action="/catalogo">
         <input type="hidden" name="seccion" value="tipos" />
+        <input type="hidden" name="orden" value={sort} />
+        <input type="hidden" name="sentido" value={direction} />
         <Input name="q" defaultValue={query} placeholder="Buscar tipo genérico" />
         <Button type="submit">Buscar</Button>
       </form>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {visible.map((item) => (
-          <Card key={item.id} className="flex items-center justify-between p-3">
-            <span className="font-medium">{item.name}</span>
-            <Badge variant="outline">{item.id}</Badge>
-          </Card>
-        ))}
+      <div className="overflow-x-auto rounded-xl border border-border">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-muted/60 text-muted-foreground">
+            <tr>
+              <SortableHeader
+                label="Identificador"
+                column="identificador"
+                activeColumn={sort}
+                direction={direction}
+                hrefFor={(column, nextDirection) => sortHref(params, column, nextDirection)}
+              />
+              <SortableHeader
+                label="Nombre"
+                column="nombre"
+                activeColumn={sort}
+                direction={direction}
+                hrefFor={(column, nextDirection) => sortHref(params, column, nextDirection)}
+              />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((item) => (
+              <tr key={item.id} className="border-t border-border">
+                <td className="px-3 py-2">{item.id}</td>
+                <td className="px-3 py-2">{item.name}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -490,25 +630,31 @@ function TaxonomySection() {
 
 async function BrandsSection({
   profileId,
-  query,
-  page,
+  searchParams,
 }: {
   profileId: string;
-  query: string;
-  page: number;
+  searchParams?: Record<string, string | string[] | undefined>;
 }) {
-  const result = asRecord(await loadLaboratories(profileId, query, page));
+  const query = text(searchParams?.q);
+  const page = Number(text(searchParams?.pagina) || '1');
+  const sort = sortChoice(text(searchParams?.orden), LABORATORY_SORTS, 'presentaciones');
+  const direction = sortSense(text(searchParams?.sentido), 'desc');
+  const result = asRecord(await loadLaboratories(profileId, query, page, sort, direction));
   const rows = asArray(result.rows);
   const total = Number(result.total ?? 0);
   const current = Number(result.page ?? 1);
   const pages = Math.max(1, Math.ceil(total / Number(result.pageSize ?? 50)));
+  const params = new URLSearchParams({ seccion: 'marcas', orden: sort, sentido: direction });
+  if (query) params.set('q', query);
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Laboratorios que ya figuran en las presentaciones. No se crean marcas nuevas.
+        {numberText(total)} laboratorios que ya figuran en las presentaciones. No se crean marcas nuevas.
       </p>
       <form className="flex gap-2" action="/catalogo">
         <input type="hidden" name="seccion" value="marcas" />
+        <input type="hidden" name="orden" value={sort} />
+        <input type="hidden" name="sentido" value={direction} />
         <Input name="q" defaultValue={query} placeholder="Buscar laboratorio" />
         <Button type="submit">Buscar</Button>
       </form>
@@ -516,19 +662,46 @@ async function BrandsSection({
         <table className="w-full text-left text-sm">
           <thead className="bg-muted/60 text-muted-foreground">
             <tr>
-              <th className="px-3 py-2 font-medium">Laboratorio</th>
-              <th className="px-3 py-2 font-medium">Presentaciones</th>
-              <th className="px-3 py-2 font-medium">Sin receta</th>
-              <th className="px-3 py-2 font-medium">Con receta</th>
+              <SortableHeader
+                label="Laboratorio"
+                column="nombre"
+                activeColumn={sort}
+                direction={direction}
+                hrefFor={(column, nextDirection) => sortHref(params, column, nextDirection)}
+              />
+              <SortableHeader
+                label="Presentaciones"
+                column="presentaciones"
+                numeric
+                activeColumn={sort}
+                direction={direction}
+                hrefFor={(column, nextDirection) => sortHref(params, column, nextDirection)}
+              />
+              <SortableHeader
+                label="Sin receta"
+                column="sin_receta"
+                numeric
+                activeColumn={sort}
+                direction={direction}
+                hrefFor={(column, nextDirection) => sortHref(params, column, nextDirection)}
+              />
+              <SortableHeader
+                label="Con receta"
+                column="con_receta"
+                numeric
+                activeColumn={sort}
+                direction={direction}
+                hrefFor={(column, nextDirection) => sortHref(params, column, nextDirection)}
+              />
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={String(row.name)} className="border-t border-border">
                 <td className="px-3 py-2">{shown(row.name)}</td>
-                <td className="px-3 py-2 tabular-nums">{numberText(Number(row.presentations ?? 0))}</td>
-                <td className="px-3 py-2 tabular-nums">{numberText(Number(row.otc ?? 0))}</td>
-                <td className="px-3 py-2 tabular-nums">{numberText(Number(row.prescription ?? 0))}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{numberText(Number(row.presentations ?? 0))}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{numberText(Number(row.otc ?? 0))}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{numberText(Number(row.prescription ?? 0))}</td>
               </tr>
             ))}
           </tbody>
@@ -537,16 +710,12 @@ async function BrandsSection({
       <div className="flex gap-2">
         {current > 1 ? (
           <Button variant="outline" asChild>
-            <Link href={`/catalogo?seccion=marcas&q=${encodeURIComponent(query)}&pagina=${current - 1}`}>
-              Anterior
-            </Link>
+            <Link href={pageHref(params, current - 1)}>Anterior</Link>
           </Button>
         ) : null}
         {current < pages ? (
           <Button variant="outline" asChild>
-            <Link href={`/catalogo?seccion=marcas&q=${encodeURIComponent(query)}&pagina=${current + 1}`}>
-              Siguiente
-            </Link>
+            <Link href={pageHref(params, current + 1)}>Siguiente</Link>
           </Button>
         ) : null}
       </div>
@@ -636,8 +805,8 @@ async function AlertsSection({ profileId }: { profileId: string }) {
         </p>
         {supply.map((item, index) => (
           <p key={`${String(item.cn)}-${index}`} className="text-sm">
-            Código {shown(item.cn)}. {shown(item.note)} Inicio {shown(item.startedOn)}. Fin previsto{' '}
-            {shown(item.expectedEndOn)}.
+            Código {shown(item.cn)}. {shown(item.note)} Inicio {when(item.startedOn, 'date')}. Fin previsto{' '}
+            {when(item.expectedEndOn, 'date')}.
           </p>
         ))}
       </Card>
@@ -657,14 +826,91 @@ async function AlertsSection({ profileId }: { profileId: string }) {
   );
 }
 
-async function SyncSection({ profileId }: { profileId: string }) {
+function runProcess(run: Record<string, unknown>): string {
+  if (run.job === 'incremental') return 'Cambios diarios';
+  if (run.job === 'supply') return 'Problemas de suministro';
+  if (run.job === 'reconcile') return 'Reconciliación';
+  return 'Ejecución';
+}
+
+function runStatusLabel(run: Record<string, unknown>): string {
+  if (run.status === 'completed') return 'Completada';
+  if (run.status === 'running') return 'En curso';
+  if (run.status === 'failed') return 'Con errores';
+  if (run.status === 'interrupted') return 'Interrumpida';
+  return 'Registrada';
+}
+
+function optionalNumber(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function sortRuns(
+  runs: Record<string, unknown>[],
+  column: string,
+  direction: SortDirection
+): Record<string, unknown>[] {
+  const numeric = new Set(['duracion', 'procesados', 'altas', 'actualizaciones', 'errores']);
+  const valueOf = (run: Record<string, unknown>): string | number | null => {
+    const stats = asRecord(run.stats);
+    if (column === 'proceso') return runProcess(run);
+    if (column === 'estado') return runStatusLabel(run);
+    if (column === 'inicio') return run.startedAt ? String(run.startedAt) : null;
+    if (column === 'fin') return run.finishedAt ? String(run.finishedAt) : null;
+    if (column === 'duracion') {
+      if (!run.startedAt || !run.finishedAt) return null;
+      const ms = new Date(String(run.finishedAt)).getTime() - new Date(String(run.startedAt)).getTime();
+      return Number.isFinite(ms) && ms >= 0 ? ms : null;
+    }
+    if (column === 'procesados') return optionalNumber(stats.events ?? stats.seen ?? stats.fetched ?? 0);
+    if (column === 'altas') return optionalNumber(stats.medicineInserted ?? stats.refInserted ?? 0);
+    if (column === 'actualizaciones') return optionalNumber(stats.medicineUpdated ?? stats.refUpdated ?? 0);
+    if (column === 'errores') return optionalNumber(stats.errors ?? 0);
+    return null;
+  };
+  return [...runs].sort((left, right) => {
+    const leftValue = valueOf(left);
+    const rightValue = valueOf(right);
+    if (leftValue == null && rightValue == null) {
+      return String(left.id ?? '').localeCompare(String(right.id ?? ''));
+    }
+    if (leftValue == null) return 1;
+    if (rightValue == null) return -1;
+    const compared = numeric.has(column)
+      ? Number(leftValue) - Number(rightValue)
+      : String(leftValue).localeCompare(String(rightValue), 'es', { sensitivity: 'base', numeric: true });
+    if (compared !== 0) return direction === 'asc' ? compared : -compared;
+    return String(left.id ?? '').localeCompare(String(right.id ?? ''));
+  });
+}
+
+async function SyncSection({
+  profileId,
+  searchParams,
+}: {
+  profileId: string;
+  searchParams?: Record<string, string | string[] | undefined>;
+}) {
   const [status, storage] = await Promise.all([
     loadSyncStatus(profileId),
     loadStorage(profileId),
   ]);
   const schedules = asArray(status.schedules);
   const state = asArray(status.state);
-  const runs = asArray(status.recentRuns);
+  const runs = sortRuns(
+    asArray(status.recentRuns),
+    sortChoice(text(searchParams?.orden), RUN_SORTS, 'inicio'),
+    sortSense(text(searchParams?.sentido), 'desc')
+  );
+  const runSort = sortChoice(text(searchParams?.orden), RUN_SORTS, 'inicio');
+  const runDirection = sortSense(text(searchParams?.sentido), 'desc');
+  const runParams = new URLSearchParams({
+    seccion: 'sincronizacion',
+    orden: runSort,
+    sentido: runDirection,
+  });
   const openRuns = asArray(status.openRuns);
   const board = syncBoard(
     new Date(),
@@ -747,9 +993,30 @@ async function SyncSection({ profileId }: { profileId: string }) {
           <table className="w-full text-left text-sm">
             <thead className="text-muted-foreground">
               <tr>
-                {['Proceso', 'Estado', 'Inicio', 'Fin', 'Duración', 'Procesados', 'Altas', 'Actualizaciones', 'Errores', 'Checkpoint'].map((heading) => (
-                  <th key={heading} className="px-3 py-2 font-medium">{heading}</th>
+                {(
+                  [
+                    ['proceso', 'Proceso', false],
+                    ['estado', 'Estado', false],
+                    ['inicio', 'Inicio', false],
+                    ['fin', 'Fin', false],
+                    ['duracion', 'Duración', true],
+                    ['procesados', 'Procesados', true],
+                    ['altas', 'Altas', true],
+                    ['actualizaciones', 'Actualizaciones', true],
+                    ['errores', 'Errores', true],
+                  ] as const
+                ).map(([column, label, numeric]) => (
+                  <SortableHeader
+                    key={column}
+                    label={label}
+                    column={column}
+                    numeric={numeric}
+                    activeColumn={runSort}
+                    direction={runDirection}
+                    hrefFor={(nextColumn, nextDirection) => sortHref(runParams, nextColumn, nextDirection)}
+                  />
                 ))}
+                <th className="px-3 py-2 font-medium">Checkpoint</th>
               </tr>
             </thead>
             <tbody>
@@ -778,13 +1045,13 @@ async function SyncSection({ profileId }: { profileId: string }) {
                               ? 'Interrumpida'
                               : 'Registrada'}
                     </td>
-                    <td className="px-3 py-2">{when(run.startedAt)}</td>
-                    <td className="px-3 py-2">{when(run.finishedAt)}</td>
-                    <td className="px-3 py-2">{lapse(run.startedAt, run.finishedAt)}</td>
-                    <td className="px-3 py-2 tabular-nums">{numberText(Number(stats.events ?? stats.seen ?? stats.fetched ?? 0))}</td>
-                    <td className="px-3 py-2 tabular-nums">{numberText(Number(stats.medicineInserted ?? stats.refInserted ?? 0))}</td>
-                    <td className="px-3 py-2 tabular-nums">{numberText(Number(stats.medicineUpdated ?? stats.refUpdated ?? 0))}</td>
-                    <td className="px-3 py-2">{run.lastError ? shown(run.lastError) : errors > 0 ? numberText(errors) : 'Sin errores'}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{when(run.startedAt, 'datetime')}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{when(run.finishedAt, 'datetime')}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{lapse(run.startedAt, run.finishedAt)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{numberText(Number(stats.events ?? stats.seen ?? stats.fetched ?? 0))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{numberText(Number(stats.medicineInserted ?? stats.refInserted ?? 0))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{numberText(Number(stats.medicineUpdated ?? stats.refUpdated ?? 0))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{run.lastError ? shown(run.lastError) : errors > 0 ? numberText(errors) : '0'}</td>
                     <td className="px-3 py-2">{checkpointLabel(run)}</td>
                   </tr>
                 );

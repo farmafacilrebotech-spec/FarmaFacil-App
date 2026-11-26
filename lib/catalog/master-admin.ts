@@ -25,6 +25,7 @@ export type MasterIndicators = {
   notCommercialized: number;
   suspended: number;
   revoked: number;
+  otcAuthorizedCommercialized: number;
   activeSupply: number;
   genericTypes: number;
   duplicateCn: number;
@@ -73,10 +74,12 @@ export type ReferenceFilters = {
   subfamily?: string;
   page?: number;
   pageSize?: number;
+  sort?: string;
+  direction?: string;
 };
 
 const SEARCH_SQL = `select public.ff_catalog_master_search(
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 ) as result`;
 
 export async function loadIndicators(profileId: string): Promise<MasterIndicators> {
@@ -102,6 +105,8 @@ export async function searchReferences(
       filters.subfamily ?? null,
       filters.page ?? 1,
       filters.pageSize ?? 25,
+      filters.sort ?? null,
+      filters.direction ?? null,
     ])
   );
 }
@@ -131,12 +136,16 @@ export async function loadSources(profileId: string): Promise<Array<Record<strin
 export async function loadLaboratories(
   profileId: string,
   query: string,
-  page: number
+  page: number,
+  sort?: string,
+  direction?: string
 ): Promise<Record<string, unknown>> {
   return withSuperAdmin(profileId, (client) =>
-    one(client, 'select public.ff_catalog_master_laboratories($1, $2, 50) as result', [
+    one(client, 'select public.ff_catalog_master_laboratories($1, $2, 50, $3, $4) as result', [
       query || null,
       page,
+      sort ?? null,
+      direction ?? null,
     ])
   );
 }

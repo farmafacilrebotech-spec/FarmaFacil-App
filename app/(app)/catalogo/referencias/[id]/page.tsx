@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { requireIsolatedSuperAdmin } from '@/lib/catalog/isolated-access';
 import { isolatedCatalogConfigured } from '@/lib/catalog/isolated-env';
 import { loadSheet } from '@/lib/catalog/master-admin';
+import { formatSpanishDate } from '@/lib/catalog/master-format';
 import { labels } from '@/lib/catalog/master-labels';
 
 function shown(value: unknown): string {
@@ -13,15 +14,8 @@ function shown(value: unknown): string {
   return clean || 'No informado';
 }
 
-function when(value: unknown): string {
-  if (!value) return 'No informada';
-  const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return 'No informada';
-  return new Intl.DateTimeFormat('es-ES', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Europe/Madrid',
-  }).format(date);
+function when(value: unknown, mode: 'date' | 'datetime' = 'datetime'): string {
+  return formatSpanishDate(value, mode);
 }
 
 function prescription(value: unknown): string {
@@ -104,9 +98,9 @@ export default async function ReferenceSheetPage({
           ['Condición de prescripción', prescription(sheet.prescription)],
           ['Autorización', labels.authorization(String(sheet.authorization ?? ''))],
           ['Comercialización', labels.commercialization(String(sheet.commercialization ?? ''))],
-          ['Fecha de autorización', when(sheet.authorizationAt)],
-          ['Fecha de suspensión', when(sheet.suspensionAt)],
-          ['Fecha de revocación', when(sheet.revocationAt)],
+          ['Fecha de autorización', when(sheet.authorizationAt, 'date')],
+          ['Fecha de suspensión', when(sheet.suspensionAt, 'date')],
+          ['Fecha de revocación', when(sheet.revocationAt, 'date')],
           ['Publicación', labels.publication(String(sheet.publication ?? ''))],
           ['Validación', labels.validation(String(sheet.validation ?? ''))],
         ])}
@@ -133,7 +127,9 @@ export default async function ReferenceSheetPage({
       <Card className="space-y-3 p-4">
         <h2 className="font-medium">Imágenes</h2>
         <p className="text-sm text-muted-foreground">
-          La fotografía no se muestra mientras no consten los derechos de visualización.
+          La autorización sanitaria del medicamento es independiente de los derechos de
+          reutilización de la fotografía. La imagen no se muestra mientras esos derechos no
+          estén verificados.
         </p>
         {!hasPhoto ? (
           <ImageStatus hasPhoto={false} photoAuthorized={false} />
@@ -164,7 +160,7 @@ export default async function ReferenceSheetPage({
           return (
             <p key={`supply-${index}`} className="text-sm">
               {row.active ? 'Problema de suministro activo. ' : 'Problema de suministro histórico. '}
-              {shown(row.note)} Inicio {shown(row.startedOn)}. Fin previsto {shown(row.expectedEndOn)}.
+              {shown(row.note)} Inicio {when(row.startedOn, 'date')}. Fin previsto {when(row.expectedEndOn, 'date')}.
             </p>
           );
         })}

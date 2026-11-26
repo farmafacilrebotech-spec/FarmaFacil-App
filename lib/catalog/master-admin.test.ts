@@ -101,3 +101,26 @@ test('las consultas del maestro no cruzan payloads con las tablas del sistema', 
   const storage = sql.slice(sql.indexOf('function public.ff_catalog_storage_bytes'));
   assert.doesNotMatch(storage.slice(0, 1800), /from\s+public\.ff_catalog_source_payloads\s*,/i);
 });
+
+test('el formato español no agrupa identificadores y separa la fecha de la hora', async () => {
+  const { formatSpanishDate, formatSpanishNumber } = await import('./master-format.ts');
+  const { imageAvailabilityLabel } = await import('./master-labels.ts');
+  assert.equal(formatSpanishNumber(1627), '1.627');
+  assert.equal(formatSpanishNumber(42096), '42.096');
+  assert.equal(formatSpanishDate('2026-11-25', 'date'), '25/11/2026');
+  assert.match(formatSpanishDate('2026-11-25T16:29:00.000Z', 'datetime'), /^25\/11\/2026 \d{2}:\d{2}$/);
+  assert.equal(
+    imageAvailabilityLabel('pending'),
+    'Imagen disponible. Derechos de reutilización pendientes de verificar.'
+  );
+  const sortSql = readFileSync('supabase/migrations/113_catalog_master_sort_v1.sql', 'utf8');
+  assert.match(sortSql, /cima_sort_refuses_shared_database/);
+  assert.match(sortSql, /otcAuthorizedCommercialized/);
+  assert.doesNotMatch(sortSql, /set\s+enabled\s*=\s*true/i);
+  assert.match(sortSql, /when 'nombre' then 'display_name'/);
+  const screen = readFileSync('components/catalogo/master/master-screen.tsx', 'utf8');
+  assert.match(screen, /SortableHeader/);
+  assert.doesNotMatch(screen, /pendiente de autorización/);
+  const navigation = readFileSync('lib/navigation.ts', 'utf8');
+  assert.match(navigation, /label: 'Taxonomía'/);
+});
