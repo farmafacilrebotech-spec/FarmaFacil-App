@@ -5,6 +5,7 @@
  */
 
 import type { RegulatoryClass } from './commercial-identity.ts';
+import { compareIdentity } from './identity-contrast.ts';
 import {
   isBlankCell,
   isInvalidProductName,
@@ -42,6 +43,7 @@ export const UNIVERSAL_REUSE_RIGHTS = [
 export type UniversalReuseRights = (typeof UNIVERSAL_REUSE_RIGHTS)[number];
 
 export const UNIVERSAL_COLUMN_HINTS: ColumnMappingHint[] = [
+  { field: 'sourceCode', label: 'Código original', match: 'exact', aliases: ['codigo original', 'codigo de origen'] },
   { field: 'nationalCode', label: 'Código Nacional', match: 'exact', aliases: ['codigo nacional', 'cod nacional', 'cn', 'national code'] },
   { field: 'ean', label: 'EAN/GTIN', match: 'exact', aliases: ['ean', 'gtin', 'ean13', 'ean gtin', 'codigo de barras', 'codigo barras', 'cod barras', 'barcode'] },
   { field: 'name', label: 'Nombre comercial', required: true, aliases: ['nombre comercial', 'producto', 'articulo', 'nombre', 'descripcion articulo', 'name', 'product'] },
@@ -63,11 +65,11 @@ export const IMPORT_GROUPS = [
   { key: 'nuevas', label: 'Referencias nuevas', effect: 'Alta sin publicar y pendiente de clasificación.' },
   { key: 'parafarmacia_declarada', label: 'Declaradas como parafarmacia por la fuente', effect: 'Alta sin publicar. No quedan clasificadas como parafarmacia.' },
   { key: 'medicamentos', label: 'Medicamentos ya presentes en CIMA', effect: 'Solo se vincula la fuente. Los datos oficiales no cambian.' },
-  { key: 'accesorios', label: 'Efectos y accesorios ya presentes', effect: 'Solo se vincula la fuente. Los datos del nomenclátor no cambian.' },
+  { key: 'accesorios', label: 'Efectos y accesorios con identidad validada', effect: 'Solo se vincula la fuente cuando la descripción es compatible. Los datos del nomenclátor no cambian.' },
   { key: 'coincidencias', label: 'Coincidencias con referencias no oficiales', effect: 'Completa campos vacíos. El UUID y la publicación no cambian.' },
 ] as const;
 
-export type ImportGroupKey = (typeof IMPORT_GROUPS)[number]['key'] | 'revision_nombre' | 'conflictos' | 'rechazadas';
+export type ImportGroupKey = (typeof IMPORT_GROUPS)[number]['key'] | 'revision_nombre' | 'revision_identidad' | 'conflicto_identidad' | 'conflictos' | 'rechazadas';
 
 export function suggestUniversalMapping(headers: string[]): ColumnMapping {
   return autoMapColumnsPrecise(headers, UNIVERSAL_COLUMN_HINTS);
@@ -149,6 +151,7 @@ export type UniversalTerms = {
 };
 
 export type UniversalPayload = {
+  sourceCode: string | null;
   cn: string | null;
   ean: string | null;
   supplierRef: string | null;
@@ -172,6 +175,8 @@ export type UniversalDecisionName =
   | 'conflict'
   | 'existing_cima'
   | 'existing_accessory'
+  | 'identity_pending'
+  | 'identity_conflict'
   | 'exact'
   | 'name_review'
   | 'declared_parapharmacy'
@@ -199,6 +204,11 @@ export type UniversalSummary = {
   declaredParapharmacy: number;
   pendingClassification: number;
   nameReviews: number;
+  identifierMatches: number;
+  identityValidated: number;
+  identityPending: number;
+  identityConflicts: number;
+  newCandidates: number;
 };
 
 function clean(value: string): { text: string | null; unsafe: boolean } {
@@ -220,7 +230,7 @@ export function readUniversalRows(
   return sheet.rows.map((row, index) => {
     const read = (field: string) => clean(cellAt(row, mapping[field]));
     const fields = [
-      'nationalCode', 'ean', 'supplierRef', 'name', 'brand', 'manufacturer',
+      'sourceCode', 'nationalCode', 'ean', 'supplierRef', 'name', 'brand', 'manufacturer',
       'laboratory', 'format', 'family', 'subfamily', 'description', 'declaredClass',
       'price', 'stock', 'photoUrl',
     ] as const;
@@ -228,12 +238,16 @@ export function readUniversalRows(
       (typeof fields)[number],
       { text: string | null; unsafe: boolean }
     >;
-    const cn = normalizeIdentifier(values.nationalCode.text);
+    const sourceCode = values.sourceCode.text;
+    const explicitCn = normalizeIdentifier(values.nationalCode.text);
+    const sourceDigits = normalizeIdentifier(sourceCode);
+    const cn = explicitCn || (/^\d{6,7}$/.test(sourceDigits ?? '') ? sourceDigits : null);
     const ean = normalizeIdentifier(values.ean.text);
     return {
       rowIndex: index + 2,
       unsafe: fields.some((field) => values[field].unsafe),
       payload: {
+        sourceCode,
         cn,
         ean,
         supplierRef: values.supplierRef.text,
@@ -262,6 +276,7 @@ export function masterProjection(payload: UniversalPayload): Record<string, stri
     brand: payload.brand,
     laboratory: payload.laboratory,
     format: payload.format,
+    sourceCode: payload.sourceCode,
     cn: payload.cn,
     ean: payload.ean,
     regulatoryClass: 'UNKNOWN',
@@ -354,15 +369,24 @@ function decideRow(
   if (hasError) return decision(draft.rowIndex, 'rejected', 'rechazadas', null, payload, issues);
 
   const hit = cnHit ?? eanHit;
-  if (hit && isOfficialReference(hit) && (hit.regulatoryClass === 'OTC' || hit.regulatoryClass === 'PRESCRIPTION')) {
-    if (declaredParapharmacy(payload.declaredClass)) {
-      issues.push({ level: 'warning', message: 'La fuente lo llama parafarmacia, pero el código ya es un medicamento. No se reclasifica.' });
+  if (hit && isOfficialReference(hit)) {
+    const identity = compareIdentity(payload.name, hit.name);
+    if (identity === 'conflict') {
+      issues.push({ level: 'warning', message: 'Coincidencia de identificador con conflicto de identidad. No se vincula ni se sobrescribe el dato oficial.' });
+      return decision(draft.rowIndex, 'identity_conflict', 'conflicto_identidad', hit.id, payload, issues);
     }
-    issues.push({ level: 'warning', message: 'Medicamento ya presente en CIMA. Los datos oficiales no se sobrescriben.' });
-    return decision(draft.rowIndex, 'existing_cima', 'medicamentos', hit.id, payload, issues);
-  }
-  if (hit && hit.regulatoryClass === 'SNS_ACCESSORY') {
-    issues.push({ level: 'warning', message: 'Efecto o accesorio ya presente en el nomenclátor. Sus datos no se sobrescriben.' });
+    if (identity === 'pending') {
+      issues.push({ level: 'warning', message: 'Coincidencia de identificador. La identidad queda pendiente de verificar y no se vincula.' });
+      return decision(draft.rowIndex, 'identity_pending', 'revision_identidad', hit.id, payload, issues);
+    }
+    if (hit.regulatoryClass === 'OTC' || hit.regulatoryClass === 'PRESCRIPTION') {
+      if (declaredParapharmacy(payload.declaredClass)) {
+        issues.push({ level: 'warning', message: 'La fuente lo llama parafarmacia, pero el código ya es un medicamento. No se reclasifica.' });
+      }
+      issues.push({ level: 'warning', message: 'Identidad validada con un medicamento CIMA. Los datos oficiales no se sobrescriben.' });
+      return decision(draft.rowIndex, 'existing_cima', 'medicamentos', hit.id, payload, issues);
+    }
+    issues.push({ level: 'warning', message: 'Identidad validada con un efecto o accesorio. Los datos del nomenclátor no se sobrescriben.' });
     return decision(draft.rowIndex, 'existing_accessory', 'accesorios', hit.id, payload, issues);
   }
   if (hit) {
@@ -379,7 +403,7 @@ function decideRow(
     issues.push({ level: 'warning', message: 'La fuente declara parafarmacia. Queda pendiente de clasificación y sin publicar.' });
     return decision(draft.rowIndex, 'declared_parapharmacy', 'parafarmacia_declarada', null, payload, issues);
   }
-  issues.push({ level: 'warning', message: 'Referencia nueva, pendiente de clasificación y sin publicar.' });
+  issues.push({ level: 'warning', message: 'Referencia nueva candidata, pendiente de clasificación y sin publicar. La ausencia en CIMA no la clasifica como parafarmacia.' });
   return decision(draft.rowIndex, 'new', 'nuevas', null, payload, issues);
 }
 
@@ -410,6 +434,11 @@ export function summarizeDecisions(decisions: readonly UniversalDecision[]): Uni
     declaredParapharmacy: count('declared_parapharmacy'),
     pendingClassification: count('new') + count('declared_parapharmacy') + count('name_review'),
     nameReviews: count('name_review'),
+    identifierMatches: count('existing_cima') + count('existing_accessory') + count('identity_pending') + count('identity_conflict'),
+    identityValidated: count('existing_cima') + count('existing_accessory'),
+    identityPending: count('identity_pending'),
+    identityConflicts: count('identity_conflict'),
+    newCandidates: count('new'),
   };
 }
 
@@ -434,7 +463,7 @@ export function planConfirmation(input: {
   const plan: ConfirmationPlan = { creates: [], links: [], updates: [], held: [], untouched: [] };
   const allowed = sharedMasterAllowed(input.rights);
   for (const row of input.decisions) {
-    const blocked = row.decision === 'rejected' || row.decision === 'duplicate' || row.decision === 'conflict' || row.decision === 'name_review';
+    const blocked = row.decision === 'rejected' || row.decision === 'duplicate' || row.decision === 'conflict' || row.decision === 'identity_conflict' || row.decision === 'identity_pending' || row.decision === 'name_review';
     const approved = !rejectedRows.has(row.rowIndex) && (approvedRows.has(row.rowIndex) || groups.has(row.group));
     if (blocked || !approved) {
       plan.untouched.push(row);

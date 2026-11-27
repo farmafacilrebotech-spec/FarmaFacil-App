@@ -120,6 +120,23 @@ describe('importador universal', () => {
     assert.equal(byRow.get(12)?.decision, 'name_review');
     assert.equal(byRow.get(12)?.matchId, null);
     assert.equal(byRow.get(13)?.decision, 'rejected');
+    const clash = validateUniversalSheet(
+      sheet(headers, [['400011', '', 'ASKINA TOUCH APOSITOS 10X10 CM', '', '', '', '', '']]),
+      mapping,
+      indexKnown([{ id: ACCESSORY_ID, name: 'ASKINA DRESSIL ACTIVE 15X15 CM 3U', regulatoryClass: 'SNS_ACCESSORY', cn: '400011' }])
+    );
+    assert.equal(clash.decisions[0].decision, 'identity_conflict');
+    assert.equal(clash.summary.identifierMatches, 1);
+    assert.equal(clash.summary.identityConflicts, 1);
+    assert.equal(clash.summary.identityValidated, 0);
+    const linked = planConfirmation({
+      rights: 'commercial_cleared',
+      decisions: clash.decisions,
+      approvedGroups: ['accesorios'],
+      approvedRows: [2],
+    });
+    assert.equal(linked.links.length, 0);
+    assert.equal(linked.creates.length, 0);
     assert.equal(summary.medicines, 1);
     assert.equal(summary.accessories, 1);
     assert.equal(summary.declaredParapharmacy, 1);

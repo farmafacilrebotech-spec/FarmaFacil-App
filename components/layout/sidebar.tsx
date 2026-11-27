@@ -35,34 +35,15 @@ export function Sidebar({
   const activeGroupId = groups.find((group) =>
     group.items.some((item) => isItemActive(pathname, item.href))
   )?.id;
-  const [openIds, setOpenIds] = React.useState<string[]>(
-    activeGroupId ? [activeGroupId] : []
-  );
-  const restored = React.useRef(false);
-
-  React.useEffect(() => {
-    if (restored.current) return;
-    restored.current = true;
-    const stored = readOpenGroups();
-    setOpenIds((current) => uniqueIds([...stored, ...current, ...(activeGroupId ? [activeGroupId] : [])]));
-  }, [activeGroupId]);
+  const [openId, setOpenId] = React.useState<string | null>(activeGroupId ?? null);
 
   React.useEffect(() => {
     if (!activeGroupId) return;
-    setOpenIds((current) =>
-      current.includes(activeGroupId) ? current : [...current, activeGroupId]
-    );
+    setOpenId(activeGroupId);
   }, [activeGroupId]);
 
-  React.useEffect(() => {
-    if (!restored.current) return;
-    window.sessionStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(openIds));
-  }, [openIds]);
-
   function toggleGroup(id: string) {
-    setOpenIds((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
-    );
+    setOpenId((current) => (current === id ? null : id));
   }
 
   return (
@@ -101,10 +82,10 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Navegación principal">
-          <div className="space-y-3">
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-1" aria-label="Navegación principal">
+          <div className="space-y-1">
             {groups.map((group) => {
-              const open = collapsed || openIds.includes(group.id);
+              const open = collapsed || openId === group.id;
               return (
                 <section key={group.id}>
                   <h2 className={cn(collapsed && 'lg:hidden')}>
@@ -113,7 +94,7 @@ export function Sidebar({
                       aria-expanded={open}
                       aria-controls={`grupo-${group.id}`}
                       onClick={() => toggleGroup(group.id)}
-                      className="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-left text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="flex w-full items-center justify-between rounded-md px-3 py-1 text-left text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       {group.label}
                       <ChevronDown
@@ -122,7 +103,7 @@ export function Sidebar({
                       />
                     </button>
                   </h2>
-                  <ul id={`grupo-${group.id}`} className={cn('space-y-1', !open && 'hidden')}>
+                  <ul id={`grupo-${group.id}`} className={cn('space-y-0.5', !open && 'hidden')} hidden={!open}>
                     {group.items.map((item) => (
                       <NavLink
                         key={item.href}
@@ -139,11 +120,11 @@ export function Sidebar({
           </div>
         </nav>
 
-        <div className="border-t border-sidebar-border px-3 py-3">
+        <div className="border-t border-sidebar-border px-3 py-2">
           {/* User */}
           <div
             className={cn(
-              'mt-3 flex items-center gap-3 rounded-lg px-2 py-2',
+              'flex items-center gap-3 rounded-lg px-2 py-1.5',
               collapsed && 'lg:justify-center lg:px-0'
             )}
           >
@@ -186,23 +167,8 @@ export function Sidebar({
   );
 }
 
-const OPEN_GROUPS_KEY = 'ff-sa-nav-open-groups';
-
 function isItemActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function readOpenGroups(): string[] {
-  try {
-    const parsed = JSON.parse(window.sessionStorage.getItem(OPEN_GROUPS_KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function uniqueIds(ids: string[]): string[] {
-  return [...new Set(ids)];
 }
 
 function NavLink({
@@ -225,7 +191,7 @@ function NavLink({
         aria-current={active ? 'page' : undefined}
         onClick={onNavigate}
         className={cn(
-          'group relative flex min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          'group relative flex min-w-0 items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           collapsed && 'lg:justify-center lg:px-0',
           active
             ? 'bg-sidebar-accent text-sidebar-accent-foreground'

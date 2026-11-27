@@ -8,8 +8,17 @@ async function one<T>(client: PoolClient, sql: string, params: unknown[] = []): 
   return result.rows[0].result;
 }
 
+export type PhotoSourceCount = {
+  source: string;
+  kind: string;
+  available: number;
+  authorized: number;
+};
+
 export type MasterIndicators = {
+  totalRefs: number;
   commercialRefs: number;
+  photosBySource: PhotoSourceCount[];
   medicines: number;
   medicinesOtc: number;
   medicinesPrescription: number;
