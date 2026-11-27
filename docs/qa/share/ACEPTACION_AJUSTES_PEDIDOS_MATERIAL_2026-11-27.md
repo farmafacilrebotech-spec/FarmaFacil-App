@@ -57,9 +57,9 @@ Flyer A6 y cartel A4/A3: **sin cambios de diseño**.
 
 | Artefacto | Notas |
 |-----------|-------|
-| Commit de este ajuste | `2f1df06` |
+| Commit de este ajuste | `2f1df06` (+ docs `a47b195`/`37bd632`) |
 | Previos | `fa0ea11` … `c40c24e` + 106/107 |
-| Deploy | Solo `farmafacil-staging` |
+| Deploy STAGING | `dpl_6Fu3N9oSq8NxVXk83eVpSepspY9y` → https://farmafacil-staging.vercel.app |
 
 ---
 
