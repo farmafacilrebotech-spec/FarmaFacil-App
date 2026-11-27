@@ -1,6 +1,7 @@
 # ENTREGA — Cierre consolidado QA kiosko, pedidos y material — 27/11/2026
 
 **Rama:** `fix/qa-cierre-pedidos-material-2026-11-27`  
+**Commit:** `fa0ea11`  
 **Base previa STAGING:** `9f97b0e`  
 **Supabase STAGING:** `dazfdcjscnpfvhcyjddt` · migración **106 aplicada**  
 **URL STAGING:** https://farmafacil-staging.vercel.app  
@@ -99,7 +100,7 @@ Distinción explícita:
 
 ## 5. Commit y deployment
 
-- Commit: ver hash en git de esta rama (mensaje: cierre QA pedidos/material).
+- Commit: `fa0ea11` — `fix(qa): cierre pedidos kiosko, valoración, material pack 3 págs`.
 - Deploy: **solo** proyecto Vercel `farmafacil-staging` (alias Production del proyecto staging ≠ producción app).
 - Supabase: staging `dazfdcj…` con 106.
 
