@@ -3,6 +3,7 @@ const PRODUCT_TYPE: Record<string, string> = {
   OTC: 'Sin receta',
   PRESCRIPTION: 'Con receta',
   UNKNOWN: 'Pendiente de clasificación',
+  SNS_ACCESSORY: 'Efecto y accesorio',
 };
 
 const AUTHORIZATION: Record<string, string> = {

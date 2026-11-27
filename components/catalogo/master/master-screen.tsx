@@ -245,6 +245,7 @@ function Indicators({ data }: { data: MasterIndicators }) {
             ['Con receta', data.prescriptionPresentations],
             ['Parafarmacia', data.parapharmacy],
             ['Sin clasificar', data.unclassified],
+            ['Efectos y accesorios', data.snsAccessories],
             ['Comercializadas', data.commercialized],
             ['No comercializadas', data.notCommercialized],
             ['Suspendidas', data.suspended],
@@ -326,6 +327,9 @@ async function ReferencesSection({
         {indicators.published === 0
           ? ' Ninguna referencia está publicada.'
           : ' Hay referencias fuera del uso interno.'}
+        {indicators.snsAccessories > 0
+          ? ` ${numberText(indicators.commercialRefs)} son presentaciones CIMA. ${numberText(indicators.snsAccessories)} son efectos y accesorios del nomenclátor, identificados y sin publicar.`
+          : ''}
       </p>
       <Card className="p-4">
         <form
@@ -361,6 +365,7 @@ async function ReferencesSection({
             ['OTC', 'Sin receta'],
             ['PRESCRIPTION', 'Con receta'],
             ['UNKNOWN', 'Pendiente de clasificación'],
+            ['SNS_ACCESSORY', 'Efecto y accesorio'],
           ]} />
           <SelectField label="Autorización" name="autorizacion" value={filters.authorization} options={[
             ['', 'Todas'],
@@ -724,7 +729,7 @@ async function BrandsSection({
 }
 
 function sourceState(code: unknown, references: unknown): string {
-  if (code === 'cima' && Number(references) > 0) return 'Incorporada';
+  if ((code === 'cima' || code === 'nomenclator_sns') && Number(references) > 0) return 'Incorporada';
   return 'Pendiente de integración';
 }
 

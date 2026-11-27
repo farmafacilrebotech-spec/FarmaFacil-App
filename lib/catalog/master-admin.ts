@@ -18,6 +18,7 @@ export type MasterIndicators = {
   otcPresentations: number;
   prescriptionPresentations: number;
   unclassified: number;
+  snsAccessories: number;
   withPhoto: number;
   withoutPhoto: number;
   photosAuthorized: number;

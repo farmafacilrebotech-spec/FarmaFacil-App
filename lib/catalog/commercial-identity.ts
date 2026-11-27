@@ -9,6 +9,7 @@ export const REGULATORY_CLASSES = [
   'OTC',
   'PRESCRIPTION',
   'UNKNOWN',
+  'SNS_ACCESSORY',
 ] as const;
 
 export type RegulatoryClass = (typeof REGULATORY_CLASSES)[number];
@@ -64,6 +65,7 @@ export const SOURCE_CODES = [
   'pharmadb',
   'bot_plus',
   'aecoc',
+  'nomenclator_sns',
   'other',
 ] as const;
 
@@ -112,6 +114,12 @@ export const CATALOG_SOURCES: readonly CatalogSource[] = [
   { code: 'pharmadb', name: 'PharmaDB', priority: 60, reuseRights: 'unreviewed' },
   { code: 'bot_plus', name: 'BOT PLUS', priority: 60, reuseRights: 'unreviewed' },
   { code: 'aecoc', name: 'AECOC', priority: 60, reuseRights: 'unreviewed' },
+  {
+    code: 'nomenclator_sns',
+    name: 'Nomenclátor del Ministerio de Sanidad',
+    priority: 15,
+    reuseRights: 'internal_only_attribution_required',
+  },
   { code: 'other', name: 'Otro proveedor', priority: 100, reuseRights: 'unreviewed' },
 ];
 
