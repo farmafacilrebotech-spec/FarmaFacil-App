@@ -183,8 +183,9 @@ def render_ticket(
         tw = text_size(pd, right, product_font)[0]
         height += h_prod * (2 if tw > content_w * 0.40 else 1)
     height += gap + 3 + gap + h_tot
-    if payment_footer:
-        height += gap // 2 + h_sm
+    footer_lines = [ln for ln in (payment_footer or "").split("\n") if ln.strip()]
+    if footer_lines:
+        height += gap // 2 + h_sm * len(footer_lines)
     height += gap + qr_img.height + gap // 2 + h_sm
     height += gap + h_sg + gap + edge
 
@@ -225,9 +226,10 @@ def render_ticket(
     y += gap
     y = draw_centered(draw, total, WIDTH, y, total_font)
 
-    if payment_footer:
+    if footer_lines:
         y += gap / 2
-        y = draw_centered(draw, payment_footer, WIDTH, y, small_font)
+        for ln in footer_lines:
+            y = draw_centered(draw, ln, WIDTH, y, small_font)
 
     y += gap
     qx = (WIDTH - qr_img.width) // 2
@@ -261,12 +263,24 @@ def main() -> None:
         display="0188",
         items=[
             ("1× Medicamento con receta", "Pendiente de valoración"),
-            ("1× Consulta farmacéutica", "Pendiente de valoración"),
+            ("1× Agua 1,5 L", "1,00 €"),
         ],
-        total="TOTAL: Pendiente de valoración",
-        payment_footer="Pago pendiente en mostrador",
+        total="Subtotal valorado: 1,00 €",
+        payment_footer="Importe definitivo pendiente de confirmar\nPago pendiente en mostrador",
         qr_payload=QR_URL,
         out_path=OUT_DIR / "Ticket_Propuesta_Pendiente_Valoracion.png",
+    )
+    render_ticket(
+        pharmacy="Farmacia Fase7 QR Requests",
+        display="0189",
+        items=[
+            ("1× Medicamento con receta", "Pendiente de valoración"),
+            ("1× Consulta farmacéutica", "Pendiente de valoración"),
+        ],
+        total="Subtotal valorado: 0,00 €",
+        payment_footer="Importe definitivo pendiente de confirmar\nPago pendiente en mostrador",
+        qr_payload=QR_URL,
+        out_path=OUT_DIR / "Ticket_Propuesta_Todo_Pendiente.png",
     )
 
 

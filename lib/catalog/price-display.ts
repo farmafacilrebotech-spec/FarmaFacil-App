@@ -59,6 +59,36 @@ export function formatCatalogPriceLabel(
   return formatEuroLocal(price as number);
 }
 
+/**
+ * Línea de pedido: ¿precio sin valorar?
+ * - pricePending === false → informado (0 € = «Gratis» expreso, mig. 106).
+ * - pricePending === true → pendiente.
+ * - pricePending undefined (legacy / columna ausente) → regla de catálogo
+ *   (0 o inválido = pendiente).
+ */
+export function isOrderLinePricePending(item: {
+  unitPrice: number | null | undefined;
+  pricePending?: boolean | null;
+}): boolean {
+  if (item.pricePending === false) {
+    const p = item.unitPrice;
+    // Un precio no numérico/negativo nunca cuenta como informado.
+    return p == null || !Number.isFinite(p) || p < 0;
+  }
+  if (item.pricePending === true) return true;
+  return isPricePending(item.unitPrice);
+}
+
+/** Etiqueta de precio unitario de una línea de pedido (Gratis / Pendiente / €). */
+export function formatOrderLinePriceLabel(item: {
+  unitPrice: number | null | undefined;
+  pricePending?: boolean | null;
+}): string {
+  if (isOrderLinePricePending(item)) return PRICE_COPY.pendingValuation;
+  if (item.unitPrice === 0) return PRICE_COPY.free;
+  return formatEuroLocal(item.unitPrice as number);
+}
+
 /** Etiqueta en carrito / pedido / ticket. */
 export function formatLinePriceLabel(
   price: number | null | undefined

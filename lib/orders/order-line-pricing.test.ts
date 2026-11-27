@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import {
+  formatValuationRequiredMessage,
+  isLineAwaitingValuation,
+  listLinesAwaitingValuation,
+  parseUnitPriceInput,
+  previewKioskTotal,
+  validateKioskLinePrices,
+} from './order-line-pricing.ts';
+
+describe('isLineAwaitingValuation', () => {
+  const base = { id: 'a', productName: 'A', unitPrice: 0 };
+
+  it('price_pending explícito manda', () => {
+    assert.equal(isLineAwaitingValuation({ ...base, pricePending: true }), true);
+    assert.equal(isLineAwaitingValuation({ ...base, pricePending: false }), false);
+  });
+
+  it('legacy: 0 sin pricedAt → pendiente; con pricedAt → valorada', () => {
+    assert.equal(isLineAwaitingValuation(base), true);
+    assert.equal(
+      isLineAwaitingValuation({ ...base, pricedAt: '2026-01-01T00:00:00Z' }),
+      false
+    );
+    assert.equal(isLineAwaitingValuation({ ...base, unitPrice: 3 }), false);
+  });
+
+  it('líneas no disponibles no cuentan', () => {
+    assert.equal(
+      isLineAwaitingValuation({
+        ...base,
+        pricePending: true,
+        availabilityStatus: 'unavailable',
+      }),
+      false
+    );
+  });
+
+  it('listLinesAwaitingValuation filtra', () => {
+    const list = listLinesAwaitingValuation([
+      { ...base, id: '1', pricePending: true },
+      { ...base, id: '2', pricePending: false },
+      { ...base, id: '3', unitPrice: 4 },
+    ]);
+    assert.deepEqual(list.map((l) => l.id), ['1']);
+  });
+});
+
+describe('parseUnitPriceInput', () => {
+  it('acepta coma, punto y 0 (gratis)', () => {
+    assert.equal(parseUnitPriceInput('1,5'), 1.5);
+    assert.equal(parseUnitPriceInput('2.25'), 2.25);
+    assert.equal(parseUnitPriceInput('0'), 0);
+    assert.equal(parseUnitPriceInput(' 0,00 '), 0);
+  });
+
+  it('rechaza vacío, negativos, texto y más de 2 decimales', () => {
+    for (const bad of ['', '  ', '-1', 'abc', '1,234', '1e3', '1,2,3', null, undefined]) {
+      assert.equal(parseUnitPriceInput(bad as string), null, String(bad));
+    }
+  });
+
+  it('rechaza fuera de rango', () => {
+    assert.equal(parseUnitPriceInput('10000000'), null);
+    assert.equal(parseUnitPriceInput('9999999.99'), 9999999.99);
+  });
+});
+
+describe('formatValuationRequiredMessage', () => {
+  it('lista hasta 5 y resume el resto', () => {
+    const msg = formatValuationRequiredMessage(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+    assert.match(msg, /A, B, C, D, E/);
+    assert.match(msg, /y 2 más/);
+    assert.doesNotMatch(msg, /F,/);
+  });
+
+  it('sin nombres → mensaje genérico', () => {
+    assert.match(formatValuationRequiredMessage([]), /Faltan precios/);
+  });
+});
+
+describe('validateKioskLinePrices', () => {
+  const items = [
+    { id: 'i1', productName: 'Ibuprofeno' },
+    { id: 'i2', productName: 'Tiritas' },
+  ];
+
+  it('todas con precio (0 = gratis) → ok', () => {
+    const r = validateKioskLinePrices({ items, drafts: { i1: '3,50', i2: '0' } });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.deepEqual(r.lines, [
+      { itemId: 'i1', unitPrice: 3.5 },
+      { itemId: 'i2', unitPrice: 0 },
+    ]);
+  });
+
+  it('vacío no es gratis: falta precio', () => {
+    const r = validateKioskLinePrices({ items, drafts: { i1: '3', i2: '' } });
+    assert.equal(r.ok, false);
+    if (r.ok) return;
+    assert.equal(r.code, 'missing_price');
+    assert.equal(r.itemId, 'i2');
+    assert.match(r.message, /Tiritas/);
+  });
+
+  it('precio inválido', () => {
+    const r = validateKioskLinePrices({ items, drafts: { i1: '-2', i2: '1' } });
+    assert.equal(r.ok, false);
+    if (r.ok) return;
+    assert.equal(r.code, 'invalid_price');
+  });
+
+  it('sin líneas', () => {
+    const r = validateKioskLinePrices({ items: [], drafts: {} });
+    assert.equal(r.ok, false);
+  });
+
+  it('previewKioskTotal evita deriva de coma flotante', () => {
+    const total = previewKioskTotal(
+      [
+        { id: 'i1', quantity: 3 },
+        { id: 'i2', quantity: 1 },
+      ],
+      [
+        { itemId: 'i1', unitPrice: 0.1 },
+        { itemId: 'i2', unitPrice: 0.2 },
+      ]
+    );
+    assert.equal(total, 0.5);
+  });
+});

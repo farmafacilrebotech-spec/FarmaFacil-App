@@ -12,6 +12,7 @@ import {
   pharmacyAccessCartelLayout,
   pharmacyAdPosterLayout,
   pharmacyFlyerLayout,
+  coverRectMm,
 } from './pharmacy-qr-poster-layout.ts';
 
 describe('pharmacyQrPosterLayoutForFormat', () => {
@@ -118,6 +119,44 @@ describe('pharmacyAccessCartelLayout (A5, solo QR)', () => {
   });
 });
 
+describe('backgroundFit (cover)', () => {
+  it('cartel de acceso A5 usa cover; flyer y anuncio, stretch (default)', () => {
+    assert.equal(pharmacyAccessCartelLayout().backgroundFit, 'cover');
+    assert.ok(!pharmacyFlyerLayout().backgroundFit || pharmacyFlyerLayout().backgroundFit === 'stretch');
+    assert.ok(!pharmacyAdPosterLayout('a4').backgroundFit || pharmacyAdPosterLayout('a4').backgroundFit === 'stretch');
+  });
+
+  it('coverRectMm: cubre la página, centrado y sin deformar', () => {
+    const l = pharmacyAccessCartelLayout();
+    const { width, height } = l.templatePx!;
+    const r = coverRectMm(width, height, l.page);
+    assert.ok(r.x <= 1e-9 && r.y <= 1e-9);
+    assert.ok(r.x + r.w >= l.page.widthMm - 1e-9);
+    assert.ok(r.y + r.h >= l.page.heightMm - 1e-9);
+    assert.ok(Math.abs(r.w / r.h - width / height) < 1e-9);
+    // Centrado: el sobrante se reparte por igual.
+    assert.ok(Math.abs(r.x - (l.page.widthMm - (r.x + r.w))) < 1e-9);
+    assert.ok(Math.abs(r.y - (l.page.heightMm - (r.y + r.h))) < 1e-9);
+  });
+
+  it('coverRectMm: imagen más ancha recorta laterales; más alta recorta arriba/abajo', () => {
+    const page = { widthMm: 100, heightMm: 100 };
+    const wide = coverRectMm(200, 100, page);
+    assert.deepEqual(wide, { x: -50, y: 0, w: 200, h: 100 });
+    const tall = coverRectMm(100, 200, page);
+    assert.deepEqual(tall, { x: 0, y: -50, w: 100, h: 200 });
+  });
+
+  it('coverRectMm: dimensiones inválidas → página completa', () => {
+    assert.deepEqual(coverRectMm(0, 0, { widthMm: 10, heightMm: 20 }), {
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 20,
+    });
+  });
+});
+
 describe('isPharmacyQrPosterTemplateReady', () => {
   it('exige QR; logo/nombre solo si configured=true', () => {
     const base = pharmacyAccessCartelLayout();
@@ -162,7 +201,7 @@ describe('pharmacyAdPosterLayout', () => {
     assert.equal(l.name.insetRatio, 0.05);
     assert.equal(l.name.maxLines, 2);
     assert.equal(l.name.fontStyle, 'bold');
-    assert.ok(l.name.align === 'left' || l.name.align === 'center');
+    assert.equal(l.name.align, 'center');
     assert.deepEqual(l.qr.rect, { x: 0.039, y: 0.76, w: 0.217, h: 0.153 });
     assert.equal(l.qr.quietZoneRatio, 0.06);
   });
@@ -179,7 +218,8 @@ describe('pharmacyAdPosterLayout', () => {
       const c = l.placeholderCovers![i]!;
       assert.ok(c.rect.x <= g.x && c.rect.y <= g.y, `cover ${i} origen`);
       assert.ok(c.rect.x + c.rect.w >= g.r && c.rect.y + c.rect.h >= g.b, `cover ${i} fin`);
-      assert.match(c.color, /^#D[0-9A-F]D[0-9A-F]D[0-9A-F]$/i);
+      // Color del papel (#F9F9F9), no gris #DDD.
+      assert.equal(c.color.toUpperCase(), '#F9F9F9');
     });
   });
 

@@ -4,17 +4,14 @@ import {
   assertOrderStatusTransition,
   assertPaymentStatusTransition,
 } from '@/lib/orders/transitions';
+import {
+  mapUpdatePayload,
+  type UpdateOrderStatusResult,
+} from '@/lib/orders/update-status-map';
 import type { OrderStatus, PaymentStatus } from '@/lib/orders/types';
 
-export type UpdateOrderStatusResult =
-  | {
-      ok: true;
-      unchanged: boolean;
-      orderId: string;
-      status: OrderStatus;
-      paymentStatus: PaymentStatus;
-    }
-  | { ok: false; error: string; code?: string };
+export type { UpdateOrderStatusResult };
+export { mapUpdatePayload } from '@/lib/orders/update-status-map';
 
 /**
  * Actualiza el estado operativo. La transición válida se comprueba en TS
@@ -108,75 +105,4 @@ export async function updatePharmacyOrderPaymentStatus(input: {
   }
 
   return mapUpdatePayload(data);
-}
-
-function mapUpdatePayload(data: unknown): UpdateOrderStatusResult {
-  const payload =
-    data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
-  const status = payload && 'status' in payload ? String(payload.status) : '';
-
-  if (status === 'ok') {
-    return {
-      ok: true,
-      unchanged: payload!.unchanged === true,
-      orderId: String(payload!.order_id),
-      status: String(payload!.order_status) as OrderStatus,
-      paymentStatus: String(payload!.payment_status) as PaymentStatus,
-    };
-  }
-
-  if (status === 'forbidden' || status === 'unauthenticated') {
-    return {
-      ok: false,
-      error: 'No tienes permiso para gestionar este pedido.',
-      code: 'forbidden',
-    };
-  }
-  if (status === 'not_found') {
-    return {
-      ok: false,
-      error: 'Pedido no encontrado en esta farmacia.',
-      code: 'not_found',
-    };
-  }
-  if (status === 'invalid_transition') {
-    return {
-      ok: false,
-      error: 'Transición de estado no permitida.',
-      code: 'invalid_transition',
-    };
-  }
-  if (status === 'amount_not_confirmed') {
-    return {
-      ok: false,
-      error:
-        'Confirma primero el importe total antes de marcar la solicitud como cobrada.',
-      code: 'amount_not_confirmed',
-    };
-  }
-  if (status === 'valuation_required') {
-    return {
-      ok: false,
-      error:
-        'Confirma disponibilidad y precios por producto antes de pasar a preparación.',
-      code: 'valuation_required',
-    };
-  }
-  if (status === 'quote_awaiting_customer_acceptance') {
-    return {
-      ok: false,
-      error:
-        'Presupuesto pendiente de aceptación del cliente. No se puede avanzar el estado operativo todavía.',
-      code: 'quote_awaiting_customer_acceptance',
-    };
-  }
-  if (status === 'quote_rejected') {
-    return {
-      ok: false,
-      error:
-        'El cliente rechazó el presupuesto. No se puede preparar este pedido.',
-      code: 'quote_rejected',
-    };
-  }
-  return { ok: false, error: 'No se ha podido actualizar el pedido.' };
 }

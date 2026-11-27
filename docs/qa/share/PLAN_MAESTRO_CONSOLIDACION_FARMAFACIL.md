@@ -1,9 +1,9 @@
 # Plan maestro de consolidación funcional y documental — FarmaFácil
 
-**Fecha:** 2026-11-24 · **Actualizado:** 2026-11-27 (auditoría asistente multicanal + dictado)  
-**Estado:** plan de diseño y ejecución aprobado funcionalmente · **no autoriza** migraciones, merge, deploy, consumo de IA de pago ni implementación de la reorganización SuperAdmin  
+**Fecha:** 2026-11-24 · **Actualizado:** 2026-11-27 (cierre consolidado pedidos/material + auditoría multicanal)  
+**Estado:** plan de diseño y ejecución · **STAGING autorizado** para cierre QA pedidos/kiosko/material (mig. 106 + deploy farmafacil-staging). **No autoriza** producción, consumo IA de pago ni reorg SuperAdmin en código.  
 **Fuentes aprobadas (con ajustes):**  
-`AUDITORIA_SISTEMA_DOCUMENTAL_FARMAFACIL.md` · `PROPUESTA_ASISTENTE_AREA_CLIENTE_2026-11-23.md` · `PROPUESTA_CARTERA_VS_FARMACIAS_2026-11-23.md` · decisiones funcionales SuperAdmin (aceptación 2026-11-25) · `REQUISITOS_FUNCIONALES_SUPERADMIN_REORG_CATALOGOS_RENTABILIDAD_2026-11-25.md` · `AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md`
+`AUDITORIA_SISTEMA_DOCUMENTAL_FARMAFACIL.md` · `PROPUESTA_ASISTENTE_AREA_CLIENTE_2026-11-23.md` · `PROPUESTA_CARTERA_VS_FARMACIAS_2026-11-23.md` · decisiones funcionales SuperAdmin (aceptación 2026-11-25) · `REQUISITOS_FUNCIONALES_SUPERADMIN_REORG_CATALOGOS_RENTABILIDAD_2026-11-25.md` · `AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md` · `ENTREGA_CIERRE_CONSOLIDADO_PEDIDOS_MATERIAL_2026-11-27.md`
 
 ---
 
@@ -152,6 +152,15 @@ Detalle: `AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md`.
 
 - Menú SuperAdmin reorganizado (§1.8): **sigue sin integrar** en código.
 - Estrategia voz: **no** Web Speech como única vía; MediaRecorder + Whisper (u homólogo) + texto editable; sin escucha permanente; sin retención de audio.
+
+### 1.10 Cierre consolidado pedidos / kiosko / material (2026-11-27)
+
+**Estado código+SQL staging:** implementado en `fix/qa-cierre-pedidos-material-2026-11-27` · mig. **106** en `dazfdcj…` · deploy solo `farmafacil-staging`.  
+**Aceptación física / APK 0.2.16 / producción:** pendientes.
+
+Detalle: `ENTREGA_CIERRE_CONSOLIDADO_PEDIDOS_MATERIAL_2026-11-27.md`.
+
+Incluye: ticket subtotal si pendientes; valoración kiosko + modificar pre-cobro + devoluciones; gates ready/paid/delivered; polling `/o`; A5 cover + ad sin gris + pack 3 págs (4 flyers × 3 copias = 12).
 
 ---
 

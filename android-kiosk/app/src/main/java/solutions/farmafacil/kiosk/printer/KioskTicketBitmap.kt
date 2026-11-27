@@ -32,6 +32,8 @@ object KioskTicketBitmap {
     const val BRAND = "FARMAFÁCIL"
 
     const val PENDING_VALUATION = "Pendiente de valoración"
+    const val VALUED_SUBTOTAL_PREFIX = "Subtotal valorado:"
+    const val DEFINITIVE_PENDING = "Importe definitivo pendiente de confirmar"
     const val PAYMENT_PENDING_COUNTER = "Pago pendiente en mostrador"
     const val QR_CAPTION = "Consulta el estado de tu pedido"
     const val SLOGAN = "Tu farmacia, más cerca de tus clientes"
@@ -67,9 +69,14 @@ object KioskTicketBitmap {
             /** Mapeo 1:1 del contrato [KioskTicketPayload] (orden de ítems preservado). */
             fun fromPayload(payload: KioskTicketPayload): Content {
                 var anyPending = false
+                var valuedCents = 0
                 val items = payload.items.map { item ->
                     val pending = isPendingValuation(item)
-                    if (pending) anyPending = true
+                    if (pending) {
+                        anyPending = true
+                    } else {
+                        valuedCents += (item.lineTotal * 100.0).roundToInt()
+                    }
                     ItemLine(
                         left = "${item.quantity}× ${item.productName}",
                         right = if (pending) {
@@ -79,10 +86,15 @@ object KioskTicketBitmap {
                         },
                     )
                 }
-                val totalLabel = if (anyPending && payload.totalAmount <= 0.0) {
-                    "TOTAL: $PENDING_VALUATION"
+                // Misma lógica que el ticket web: sin TOTAL si hay pendientes.
+                val totalLabel = if (anyPending) {
+                    "$VALUED_SUBTOTAL_PREFIX ${formatMoney(valuedCents / 100.0, payload.currency)}"
                 } else {
                     "TOTAL: ${formatMoney(payload.totalAmount, payload.currency)}"
+                }
+                val footers = buildList {
+                    if (anyPending) add(DEFINITIVE_PENDING)
+                    addAll(paymentFooterLines(payload.paymentStatus))
                 }
                 return Content(
                     headline = "Pedido ${payload.displayNumber}",
@@ -92,7 +104,7 @@ object KioskTicketBitmap {
                     items = items,
                     totalLabel = totalLabel,
                     paymentLine = formatPaymentLine(payload.paymentStatus),
-                    footerLines = paymentFooterLines(payload.paymentStatus),
+                    footerLines = footers,
                     qrPayload = payload.qrPayload,
                 )
             }

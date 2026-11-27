@@ -1,0 +1,166 @@
+import { isOrderLinePricePending } from '../catalog/price-display.ts';
+
+/** Snapshot público de pedido (mismo shape que `getOrderByAccessToken`). */
+export type PublicOrderSnapshot = {
+  displayNumber: string;
+  orderStatus: string;
+  paymentStatus: string;
+  totalAmount: number;
+  currency: string;
+  pharmacyName: string;
+  createdAt: string;
+  items: Array<{
+    productName: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+    /** 106: false + 0 € = «Gratis»; ausente = legacy (0 € → pendiente). */
+    pricePending?: boolean;
+  }>;
+};
+
+export type PublicOrderRefreshResult =
+  | { ok: true; order: PublicOrderSnapshot }
+  | { ok: false; error: string };
+
+/** Intervalo de sondeo mientras la pestaña está visible. */
+export const PUBLIC_ORDER_POLL_INTERVAL_MS = 20_000;
+
+/** Estados finales: no tiene sentido seguir consultando. */
+export function isTerminalOrderStatus(status: string): boolean {
+  return status === 'delivered' || status === 'cancelled';
+}
+
+export function orderStatusLabel(status: string): string {
+  switch (status) {
+    case 'pending_payment':
+      return 'Pago pendiente en mostrador';
+    case 'preparing':
+      return 'En preparación';
+    case 'ready':
+      return 'Listo para recoger';
+    case 'delivered':
+      return 'Entregado';
+    case 'cancelled':
+      return 'Cancelado';
+    default:
+      return status;
+  }
+}
+
+export type OrderStepState = 'done' | 'current' | 'upcoming';
+
+export type OrderProgressStep = {
+  key: 'preparing' | 'ready' | 'delivered';
+  label: string;
+  state: OrderStepState;
+};
+
+const STEP_DEFS: Array<{ key: OrderProgressStep['key']; label: string }> = [
+  { key: 'preparing', label: 'Preparando' },
+  { key: 'ready', label: 'Listo' },
+  { key: 'delivered', label: 'Entregado' },
+];
+
+/**
+ * Pasos simples preparando → listo → entregado.
+ * `pending_payment` se trata como paso 0 (preparando aún no iniciado: todos «upcoming»
+ * salvo el primero como actual). `cancelled` devuelve null (no aplica progreso).
+ */
+export function getOrderProgressSteps(
+  status: string
+): OrderProgressStep[] | null {
+  if (status === 'cancelled') return null;
+  let activeIdx: number;
+  switch (status) {
+    case 'ready':
+      activeIdx = 1;
+      break;
+    case 'delivered':
+      activeIdx = 2;
+      break;
+    default:
+      activeIdx = 0;
+  }
+  return STEP_DEFS.map((def, idx) => ({
+    ...def,
+    state:
+      status === 'delivered'
+        ? 'done'
+        : idx < activeIdx
+          ? 'done'
+          : idx === activeIdx
+            ? 'current'
+            : 'upcoming',
+  }));
+}
+
+export function isOrderPaid(paymentStatus: string): boolean {
+  return paymentStatus === 'paid';
+}
+
+export type PublicOrderTotals = {
+  hasPending: boolean;
+  valuedSubtotal: number;
+};
+
+export function computePublicOrderTotals(
+  items: PublicOrderSnapshot['items']
+): PublicOrderTotals {
+  const hasPending = items.some((item) => isOrderLinePricePending(item));
+  const valuedSubtotal = items
+    .filter((item) => !isOrderLinePricePending(item))
+    .reduce((sum, item) => sum + item.lineTotal, 0);
+  return { hasPending, valuedSubtotal };
+}
+
+/** Decide si el sondeo automático debe ejecutarse ahora. */
+export function shouldPollOrder(opts: {
+  visibilityState: string;
+  orderStatus: string;
+}): boolean {
+  return (
+    opts.visibilityState === 'visible' && !isTerminalOrderStatus(opts.orderStatus)
+  );
+}
+
+/**
+ * Refresco con protección frente a solicitudes solapadas y conservación del
+ * último estado válido ante errores de red o respuestas no ok.
+ */
+export function createOrderRefresher(opts: {
+  fetcher: () => Promise<PublicOrderRefreshResult>;
+  onSuccess: (order: PublicOrderSnapshot, at: Date) => void;
+  onFailure?: (message: string) => void;
+  now?: () => Date;
+}): { refresh: () => Promise<void>; isInFlight: () => boolean } {
+  let inFlight = false;
+  const now = opts.now ?? (() => new Date());
+
+  return {
+    isInFlight: () => inFlight,
+    async refresh() {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const result = await opts.fetcher();
+        if (result.ok) {
+          opts.onSuccess(result.order, now());
+        } else {
+          opts.onFailure?.(result.error);
+        }
+      } catch {
+        opts.onFailure?.('Sin conexión');
+      } finally {
+        inFlight = false;
+      }
+    },
+  };
+}
+
+export function formatLastUpdated(date: Date): string {
+  return new Intl.DateTimeFormat('es-ES', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}

@@ -33,8 +33,15 @@ describe('pliego de flyers A6 sobre A4', () => {
     assert.equal(p[2]!.yMm - p[0]!.yMm, 148);
   });
 
-  it('10 flyers = 3 páginas A4 (4+4+2)', () => {
-    assert.equal(FLYER_SHEET_DEFAULT_COUNT, 10);
+  it('por defecto 4 flyers = 1 página A4 (2×2)', () => {
+    assert.equal(FLYER_SHEET_DEFAULT_COUNT, 4);
+    assert.equal(flyerSheetPageCount(FLYER_SHEET_DEFAULT_COUNT), 1);
+    const p = flyerSheetPlacements(FLYER_SHEET_DEFAULT_COUNT);
+    assert.equal(p.length, 4);
+    assert.ok(p.every((t) => t.page === 0));
+  });
+
+  it('un conteo mayor sigue paginando (10 flyers = 4+4+2)', () => {
     assert.equal(flyerSheetPageCount(10), 3);
     const p = flyerSheetPlacements(10);
     assert.equal(p.length, 10);
@@ -43,7 +50,7 @@ describe('pliego de flyers A6 sobre A4', () => {
   });
 
   it('los tiles no se solapan', () => {
-    const p = flyerSheetPlacements(10).filter((t) => t.page === 0);
+    const p = flyerSheetPlacements(FLYER_SHEET_DEFAULT_COUNT);
     for (let i = 0; i < p.length; i++) {
       for (let j = i + 1; j < p.length; j++) {
         const a = p[i]!;

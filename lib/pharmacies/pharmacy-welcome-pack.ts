@@ -1,8 +1,11 @@
 /**
  * Pack de bienvenida: PDF multipágina con el material definitivo.
  *   1× Cartel de acceso mostrador A5 (solo QR personalizado)
- *   10× Flyer A6 → pliego A4 (2×2 por página a tamaño real; 10 flyers = 3 páginas)
+ *   4× Flyer A6 → pliego A4 (2×2 a tamaño real; 4 flyers = 1 página A4)
  *   1× Cartel publicitario (A4 o A3 según selección)
+ * Total: 3 páginas (A5 + pliego de flyers + cartel publicitario).
+ * Impresión recomendada (instrucciones en la UI, no en el PDF): cartel A5 × 1,
+ * pliego A4 × 3 copias (= 12 flyers), cartel publicitario × 1.
  * Sin portada pesada. Datos siempre en vivo (nombre, logo, acceso público).
  * Sin contratos inventados.
  */
@@ -48,7 +51,7 @@ export type WelcomePackInput = {
   contract?: WelcomePackContractSlot | null;
   /** Formato del cartel publicitario (default A4). */
   adFormat?: WelcomePackAdFormat;
-  /** Nº de flyers A6 del pliego (default 10). */
+  /** Nº de flyers A6 del pliego (default 4 = 1 página A4). */
   flyerCount?: number;
   /** Staging: QR de staging + marca de agua + sufijo PRUEBA-STAGING. */
   staging?: boolean;

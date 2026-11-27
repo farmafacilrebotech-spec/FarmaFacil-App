@@ -107,6 +107,13 @@ export type PharmacyOrderItem = {
   staffNote: string | null;
   pricedAt: string | null;
   pricedBy: string | null;
+  /**
+   * Migración 106. true = sin valorar; false + unitPrice 0 = gratis expreso.
+   * undefined = columna no disponible (legacy): unitPrice 0 se trata como pendiente.
+   */
+  pricePending?: boolean;
+  /** Migración 106. Unidades ya devueltas (0..quantity). */
+  returnedQuantity?: number;
 };
 
 export type PharmacyOrderDetail = PharmacyOrderSummary & {

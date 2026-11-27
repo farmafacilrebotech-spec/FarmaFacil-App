@@ -357,7 +357,9 @@ export function QrTab({
         blob
       );
       if (nameWarning) toast.warning(nameWarning);
-      else toast.success(`Pliego de 10 flyers A6 descargado (${pages} páginas A4)`);
+      else toast.success(
+          `Pliego de 4 flyers A6 descargado (${pages} ${pages === 1 ? 'página' : 'páginas'} A4)`
+        );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo generar el pliego');
     } finally {
@@ -533,7 +535,7 @@ export function QrTab({
               <MaterialCard
                 testId="pharmacy-material-flyer"
                 title="Plantilla 2 · Flyer A6"
-                description="Flyer de acceso con logotipo, nombre de la farmacia y QR. Descarga uno o el pliego de 10 flyers listo para cortar."
+                description="Flyer de acceso con logotipo, nombre de la farmacia y QR. Descarga uno o el pliego de 4 flyers (A4) listo para cortar."
                 fixedFormatLabel="A6 (105 × 148 mm)"
                 busy={busy}
                 busyPreview="flyer-preview"
@@ -574,7 +576,7 @@ export function QrTab({
                     ) : (
                       <Layers className="h-3.5 w-3.5" />
                     )}
-                    Descargar pliego 10 flyers (A4)
+                    Descargar pliego de 4 flyers (A4)
                   </Button>
                 }
               />
@@ -625,11 +627,25 @@ export function QrTab({
                   Pack de bienvenida
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  1 cartel de acceso A5 + pliego de 10 flyers A6 (A4) + 1 cartel
-                  publicitario en {posterPageFormatLabel(adFormat)} (según la
-                  plantilla 3). El contrato se añadirá cuando la formalización
-                  jurídica esté disponible.
+                  1 cartel de acceso A5 + pliego de 4 flyers A6 (A4; imprimir 3
+                  copias = 12 flyers) + 1 cartel publicitario en{' '}
+                  {posterPageFormatLabel(adFormat)} (según la plantilla 3). El
+                  contrato se añadirá cuando la formalización jurídica esté
+                  disponible.
                 </p>
+                <div
+                  data-testid="pharmacy-pack-print-instructions"
+                  className="mt-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+                >
+                  <p className="font-medium text-foreground">
+                    Instrucciones de impresión
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    <li>Cartel A5: imprimir 1 copia.</li>
+                    <li>Pliego de flyers A4: imprimir 3 copias (12 flyers).</li>
+                    <li>Cartel publicitario: imprimir 1 copia.</li>
+                  </ul>
+                </div>
               </div>
               <Button
                 className="gap-2 shrink-0"

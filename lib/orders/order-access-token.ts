@@ -100,6 +100,8 @@ export type PublicOrderByToken =
           quantity: number;
           unitPrice: number;
           lineTotal: number;
+          /** 106: ausente si la RPC aún no lo devuelve (fallback unitPrice===0). */
+          pricePending?: boolean;
         }>;
       };
     }
@@ -154,6 +156,10 @@ export async function getOrderByAccessToken(
           quantity: Number(item.quantity),
           unitPrice: Number(item.unit_price),
           lineTotal: Number(item.line_total),
+          pricePending:
+            typeof item.price_pending === 'boolean'
+              ? item.price_pending
+              : undefined,
         };
       }),
     },

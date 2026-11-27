@@ -99,6 +99,8 @@ type ItemRow = {
   staff_note?: string | null;
   priced_at?: string | null;
   priced_by?: string | null;
+  price_pending?: boolean | null;
+  returned_quantity?: number | string | null;
 };
 
 function mapOrder(row: OrderRow): PharmacyOrderSummary {
@@ -157,6 +159,8 @@ function isMissingOptionalColumnError(message: string): boolean {
     m.includes('staff_note') ||
     m.includes('priced_at') ||
     m.includes('priced_by') ||
+    m.includes('price_pending') ||
+    m.includes('returned_quantity') ||
     (m.includes('column') && m.includes('does not exist'))
   );
 }
@@ -189,6 +193,13 @@ function mapItem(row: ItemRow): PharmacyOrderItem {
     staffNote: row.staff_note ?? null,
     pricedAt: row.priced_at ?? null,
     pricedBy: row.priced_by ?? null,
+    // 106: undefined cuando la columna no existe (legacy) → UI usa unitPrice===0.
+    pricePending:
+      typeof row.price_pending === 'boolean' ? row.price_pending : undefined,
+    returnedQuantity:
+      row.returned_quantity == null
+        ? undefined
+        : Number(row.returned_quantity) || 0,
   };
 }
 
@@ -327,6 +338,12 @@ export async function getPharmacyOrderDetail(
       priced_at,
       priced_by
     `;
+  // Migración 106 (price_pending / returned_quantity). Fallback → 060 → base.
+  const ITEM_SELECT_106 = `
+      ${ITEM_SELECT_FULL},
+      price_pending,
+      returned_quantity
+    `;
   const ITEM_SELECT_BASE = `
       id,
       order_id,
@@ -341,6 +358,17 @@ export async function getPharmacyOrderDetail(
   let itemsError: { message: string } | null = null;
 
   {
+    const v106 = await supabase
+      .from('pharmacy_order_items')
+      .select(ITEM_SELECT_106)
+      .eq('order_id', orderId)
+      .eq('pharmacy_id', pharmacyId)
+      .order('created_at', { ascending: true });
+    itemsError = v106.error;
+    itemRows = (v106.data as ItemRow[] | null) ?? null;
+  }
+
+  if (itemsError && isMissingOptionalColumnError(itemsError.message)) {
     const full = await supabase
       .from('pharmacy_order_items')
       .select(ITEM_SELECT_FULL)

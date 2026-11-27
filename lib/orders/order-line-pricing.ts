@@ -1,0 +1,122 @@
+/**
+ * Helpers puros de valoración de líneas (migración 106). Sin I/O; testeable
+ * en Node strip-types. El servidor (RPC) sigue siendo la fuente de verdad.
+ */
+
+import { isOrderLinePricePending } from '../catalog/price-display.ts';
+
+export const MAX_UNIT_PRICE = 9_999_999.99;
+
+export type PricedLineLike = {
+  id: string;
+  productName: string;
+  unitPrice: number;
+  pricePending?: boolean;
+  availabilityStatus?: string | null;
+  pricedAt?: string | null;
+};
+
+/**
+ * Línea sin valorar (excluye las «no disponibles», igual que el helper SQL).
+ * Legacy (sin columna price_pending): 0 € sin `pricedAt` = pendiente; 0 € con
+ * `pricedAt` = valorada (gratis).
+ */
+export function isLineAwaitingValuation(item: PricedLineLike): boolean {
+  if (item.availabilityStatus === 'unavailable') return false;
+  if (item.pricePending === undefined && item.pricedAt) return false;
+  return isOrderLinePricePending(item);
+}
+
+export function listLinesAwaitingValuation<T extends PricedLineLike>(
+  items: readonly T[]
+): T[] {
+  return items.filter(isLineAwaitingValuation);
+}
+
+/**
+ * Convierte texto de precio unitario → número.
+ * Acepta «1,5», «1.50», «0» (gratis expreso). Máx. 2 decimales, >= 0.
+ * Vacío / inválido → null.
+ */
+export function parseUnitPriceInput(raw: string | null | undefined): number | null {
+  const text = String(raw ?? '').trim().replace(',', '.');
+  if (text === '') return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const n = Number(text);
+  if (!Number.isFinite(n) || n < 0 || n > MAX_UNIT_PRICE) return null;
+  return Math.round(n * 100) / 100;
+}
+
+/** Mensaje de aviso (espeja ff_order_pending_price_message_v1). */
+export function formatValuationRequiredMessage(
+  names: readonly string[]
+): string {
+  const clean = names.map((n) => n.trim()).filter((n) => n.length > 0);
+  if (clean.length === 0) {
+    return 'Faltan precios por valorar. Valora las líneas antes de continuar.';
+  }
+  const shown = clean.slice(0, 5).join(', ');
+  const extra = clean.length > 5 ? ` y ${clean.length - 5} más` : '';
+  return `Faltan precios por valorar en: ${shown}${extra}. Valora las líneas antes de continuar.`;
+}
+
+export type KioskPriceLine = { itemId: string; unitPrice: number };
+
+export type ValidateKioskPricesResult =
+  | { ok: true; lines: KioskPriceLine[] }
+  | {
+      ok: false;
+      code: 'empty' | 'missing_price' | 'invalid_price';
+      message: string;
+      itemId?: string;
+    };
+
+/**
+ * Valida borradores de precio de TODAS las líneas (la RPC exige todas).
+ * 0 permitido = gratis expreso; vacío = falta valorar.
+ */
+export function validateKioskLinePrices(input: {
+  items: ReadonlyArray<{ id: string; productName: string }>;
+  drafts: Readonly<Record<string, string | undefined>>;
+}): ValidateKioskPricesResult {
+  if (input.items.length === 0) {
+    return { ok: false, code: 'empty', message: 'El pedido no tiene líneas.' };
+  }
+  const lines: KioskPriceLine[] = [];
+  for (const item of input.items) {
+    const raw = String(input.drafts[item.id] ?? '').trim();
+    if (raw === '') {
+      return {
+        ok: false,
+        code: 'missing_price',
+        itemId: item.id,
+        message: `Indica el precio de «${item.productName}» (0 = gratis).`,
+      };
+    }
+    const unitPrice = parseUnitPriceInput(raw);
+    if (unitPrice == null) {
+      return {
+        ok: false,
+        code: 'invalid_price',
+        itemId: item.id,
+        message: `Precio no válido en «${item.productName}» (máx. 2 decimales, ≥ 0).`,
+      };
+    }
+    lines.push({ itemId: item.id, unitPrice });
+  }
+  return { ok: true, lines };
+}
+
+/** Total de vista previa a partir de borradores ya validados. */
+export function previewKioskTotal(
+  items: ReadonlyArray<{ id: string; quantity: number }>,
+  lines: readonly KioskPriceLine[]
+): number {
+  const byId = new Map(lines.map((l) => [l.itemId, l.unitPrice]));
+  let cents = 0;
+  for (const item of items) {
+    const unit = byId.get(item.id) ?? 0;
+    cents += Math.round(unit * item.quantity * 100);
+  }
+  return cents / 100;
+}

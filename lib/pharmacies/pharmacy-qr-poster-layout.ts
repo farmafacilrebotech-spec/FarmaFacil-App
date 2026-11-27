@@ -78,7 +78,40 @@ export type PharmacyQrPosterLayout = {
   /** Se pintan ANTES de logo/nombre/QR (tapan «[LOGO FARMACIA]», etc.). */
   placeholderCovers?: PharmacyPosterPlaceholderCover[];
   pdfDownloadEnabled: boolean;
+  /**
+   * Cómo encaja el arte de fondo en la página:
+   * - `stretch` (default): lo estira a toda la página.
+   * - `cover`: escala proporcional hasta cubrir la página y recorta al centro
+   *   (sin franjas blancas ni deformación).
+   */
+  backgroundFit?: PosterBackgroundFit;
 };
+
+export type PosterBackgroundFit = 'stretch' | 'cover';
+
+/**
+ * Rectángulo (mm, relativo a la esquina de la página) donde dibujar una
+ * imagen de `imgW×imgH` px para CUBRIR la página centrada. Puede sobresalir
+ * de la página (x/y ≤ 0): hay que recortar con clip al dibujarla.
+ */
+export function coverRectMm(
+  imgW: number,
+  imgH: number,
+  page: { widthMm: number; heightMm: number }
+): PosterRectMm {
+  if (!(imgW > 0) || !(imgH > 0)) {
+    return { x: 0, y: 0, w: page.widthMm, h: page.heightMm };
+  }
+  const scale = Math.max(page.widthMm / imgW, page.heightMm / imgH);
+  const w = imgW * scale;
+  const h = imgH * scale;
+  return {
+    x: (page.widthMm - w) / 2,
+    y: (page.heightMm - h) / 2,
+    w,
+    h,
+  };
+}
 
 export function rectNormToMm(
   norm: PosterRectNorm,
@@ -283,10 +316,11 @@ export function pharmacyAccessCartelLayout(): PharmacyQrPosterLayout {
       quietZoneRatio: 0.04,
     },
     pdfDownloadEnabled: true,
+    // Arte ≈ A5: cubrir y centrar sin franjas ni deformación.
+    backgroundFit: 'cover',
   };
 }
 
-const AD_PLACEHOLDER_GRAY = '#DDDDDD';
 /** Blanco roto del fondo del cartel junto a los placeholders. */
 const AD_BACKGROUND_PAPER = '#F9F9F9';
 /** Margen (normalizado) para tapar el antialias del borde del placeholder. */
@@ -331,7 +365,8 @@ export function pharmacyAdPosterLayout(
       minFontSizePt: Math.round(a3Min * scale),
       maxLines: 2,
       fallbackColor: '#0B0B0B',
-      align: 'left',
+      // Centrado en la zona de nombre (cabecera personalizada).
+      align: 'center',
       fontStyle: 'bold',
     },
     qr: {
@@ -339,14 +374,20 @@ export function pharmacyAdPosterLayout(
       rect: { x: 0.039, y: 0.76, w: 0.217, h: 0.153 },
       quietZoneRatio: 0.06,
     },
+    // Tapar placeholders del arte con el color del papel (no gris #DDD).
     placeholderCovers: [
       {
         rect: pad(logoGray),
-        color: AD_PLACEHOLDER_GRAY,
+        color: AD_BACKGROUND_PAPER,
         target: 'logo',
         emptyColor: AD_BACKGROUND_PAPER,
       },
-      { rect: pad(nameGray), color: AD_PLACEHOLDER_GRAY, target: 'name' },
+      {
+        rect: pad(nameGray),
+        color: AD_BACKGROUND_PAPER,
+        target: 'name',
+        emptyColor: AD_BACKGROUND_PAPER,
+      },
     ],
     pdfDownloadEnabled: true,
   };

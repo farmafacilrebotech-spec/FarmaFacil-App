@@ -1,6 +1,6 @@
 /**
  * Pliego de flyers A6 sobre páginas A4 (flyers a tamaño real 105×148 mm,
- * 2×2 por página; 10 flyers → 3 páginas: 4 + 4 + 2) con guías de corte
+ * 2×2 por página; por defecto 4 flyers → 1 página A4) con guías de corte
  * hairline gris claro. Cada flyer = mismo contenido personalizado que el
  * flyer individual (logo + nombre + QR). Marca de agua staging UNA vez por
  * página (discreta, antes de los QR para no degradarlos).
@@ -123,7 +123,7 @@ export async function buildPharmacyFlyerSheetPdf(input: {
   publicId: string;
   logoUrl?: string | null;
   primaryColor?: string | null;
-  /** Nº de flyers (default 10). */
+  /** Nº de flyers (default 4 = 1 página A4). */
   count?: number;
   /** Staging: permite QR de staging + marca de agua + metadatos de prueba. */
   staging?: boolean;

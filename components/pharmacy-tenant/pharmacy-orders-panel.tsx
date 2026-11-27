@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { ArrowLeft, MessageCircle, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
 
 import {
   confirmPublicQrLineValuationAction,
@@ -16,6 +17,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { OrderKioskValuationSection } from '@/components/pharmacy-tenant/order-kiosk-valuation-section';
+import { OrderModifySection } from '@/components/pharmacy-tenant/order-modify-section';
+import { OrderReturnSection } from '@/components/pharmacy-tenant/order-return-section';
+import { formatOrderLinePriceLabel } from '@/lib/catalog/price-display';
 import {
   ORDER_SOURCE_LABELS,
   ORDER_STATUS_LABELS,
@@ -31,6 +36,12 @@ import {
   isLegacyTotalOnlyPublicQr,
   validatePublicQrLineValuation,
 } from '@/lib/orders/line-valuation';
+import {
+  canModifyOrderLines,
+  canRegisterOrderReturn,
+  canValuateKioskLines,
+} from '@/lib/orders/order-line-gates';
+import { isLineAwaitingValuation } from '@/lib/orders/order-line-pricing';
 import { canConfirmOrderAmount } from '@/lib/orders/public-qr-display';
 import { QUOTE_EVENT_TYPE_LABELS } from '@/lib/orders/quote-event-labels';
 import type { PharmacyOrderQuoteEvent } from '@/lib/orders/quote-events';
@@ -273,6 +284,32 @@ export function PharmacyOrdersPanel({
     };
   }, [pharmacyId, selectedId]);
 
+  /** Errores de estado/pago: si faltan precios, avisa con toast listando productos. */
+  function reportActionError(result: { error: string; code?: string }) {
+    setError(result.error);
+    if (result.code === 'valuation_required') {
+      toast.error('Faltan precios por valorar', {
+        description: result.error,
+        duration: 8000,
+      });
+    }
+  }
+
+  /** Rehidrata detalle + listado tras modificar/valorar/devolver. */
+  async function reloadDetail(successMessage?: string) {
+    if (!detail) return;
+    const refreshed = await getPharmacyOrderDetailAction(pharmacyId, detail.id);
+    if (refreshed.ok) {
+      setDetail(refreshed.order);
+      setLineDrafts(draftsFromOrder(refreshed.order));
+    }
+    if (successMessage) {
+      setMessage(successMessage);
+      setError(null);
+    }
+    await refreshList({ preserveSuccessMessage: true });
+  }
+
   async function changeStatus(next: OrderStatus) {
     if (!detail || !canManage) return;
     setBusy(true);
@@ -286,7 +323,7 @@ export function PharmacyOrdersPanel({
     });
     setBusy(false);
     if (!result.ok) {
-      setError(result.error);
+      reportActionError(result);
       return;
     }
     setMessage(
@@ -315,7 +352,7 @@ export function PharmacyOrdersPanel({
     });
     setBusy(false);
     if (!result.ok) {
-      setError(result.error);
+      reportActionError(result);
       return;
     }
     setMessage(
@@ -540,6 +577,17 @@ export function PharmacyOrdersPanel({
     canConfirmOrderAmount(detail.status) &&
     !legacyTotalOnly &&
     !valuationLockedByStatus(detail.status);
+
+  const showKioskValuation =
+    canManage && detail ? canValuateKioskLines(detail) : false;
+  const showModify =
+    canManage && detail ? canModifyOrderLines(detail) : false;
+  const showReturn =
+    canManage && detail ? canRegisterOrderReturn(detail) : false;
+  const pendingPriceCount =
+    detail && detail.source !== 'public_qr'
+      ? detail.items.filter(isLineAwaitingValuation).length
+      : 0;
 
   const showQuoteLink =
     canManage &&
@@ -1036,6 +1084,12 @@ export function PharmacyOrdersPanel({
                   disponibles. No se realiza ningún cobro al confirmar.
                 </p>
               </div>
+            ) : showKioskValuation && detail ? (
+              <OrderKioskValuationSection
+                pharmacyId={pharmacyId}
+                detail={detail}
+                onChanged={reloadDetail}
+              />
             ) : (
               <div>
                 <p className="mb-2 text-sm font-medium">Líneas</p>
@@ -1052,11 +1106,32 @@ export function PharmacyOrdersPanel({
                             (no disponible)
                           </span>
                         ) : null}
+                        {(item.returnedQuantity ?? 0) > 0 ? (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            ({item.returnedQuantity} devuelta(s))
+                          </span>
+                        ) : null}
+                        {detail.source !== 'public_qr' &&
+                        isLineAwaitingValuation(item) ? (
+                          <Badge
+                            variant="outline"
+                            className="ml-2 border-amber-200 bg-amber-50 text-[10px] text-amber-900"
+                          >
+                            Sin valorar
+                          </Badge>
+                        ) : null}
                       </span>
                       <span className="shrink-0 font-medium">
                         {detail.source === 'public_qr' && amountPending
                           ? 'Pendiente'
-                          : formatEuro(item.lineTotal, detail.currency)}
+                          : detail.source !== 'public_qr' &&
+                              isLineAwaitingValuation(item)
+                            ? formatOrderLinePriceLabel(item)
+                            : detail.source !== 'public_qr' &&
+                                item.pricePending === false &&
+                                item.unitPrice === 0
+                              ? formatOrderLinePriceLabel(item)
+                              : formatEuro(item.lineTotal, detail.currency)}
                       </span>
                     </li>
                   ))}
@@ -1132,6 +1207,13 @@ export function PharmacyOrdersPanel({
 
             {canManage ? (
               <div className="space-y-4 border-t border-border pt-4">
+                {showModify && detail ? (
+                  <OrderModifySection
+                    pharmacyId={pharmacyId}
+                    detail={detail}
+                    onChanged={reloadDetail}
+                  />
+                ) : null}
                 <div>
                   <p className="mb-2 text-sm font-medium">
                     Cambiar estado operativo
@@ -1194,7 +1276,26 @@ export function PharmacyOrdersPanel({
                       Confirma la valoración antes de poder marcar «Cobrado».
                     </p>
                   ) : null}
+                  {pendingPriceCount > 0 ? (
+                    <p className="mt-2 text-xs text-amber-900">
+                      Hay {pendingPriceCount} línea(s) sin valorar: valóralas
+                      antes de pasar a «Listo», «Entregado» o «Cobrado».
+                    </p>
+                  ) : null}
                 </div>
+                {showReturn && detail ? (
+                  <OrderReturnSection
+                    pharmacyId={pharmacyId}
+                    detail={detail}
+                    onChanged={reloadDetail}
+                    onValuationRequired={(msg) =>
+                      toast.error('Faltan precios por valorar', {
+                        description: msg,
+                        duration: 8000,
+                      })
+                    }
+                  />
+                ) : null}
               </div>
             ) : (
               <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">

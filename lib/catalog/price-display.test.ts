@@ -6,6 +6,8 @@ import {
   classifyCatalogPrice,
   formatCatalogPriceLabel,
   formatLinePriceLabel,
+  formatOrderLinePriceLabel,
+  isOrderLinePricePending,
   isPriceInformed,
   isPricePending,
 } from './price-display.ts';
@@ -32,5 +34,38 @@ describe('catalog price display', () => {
       formatCatalogPriceLabel(99, { generic: true }),
       PRICE_COPY.consultPrice
     );
+  });
+});
+
+describe('línea de pedido (mig. 106)', () => {
+  it('pricePending=false → informado aunque sea 0 (Gratis)', () => {
+    assert.equal(isOrderLinePricePending({ unitPrice: 0, pricePending: false }), false);
+    assert.equal(
+      formatOrderLinePriceLabel({ unitPrice: 0, pricePending: false }),
+      PRICE_COPY.free
+    );
+  });
+
+  it('pricePending=true → pendiente aunque haya precio residual', () => {
+    assert.equal(isOrderLinePricePending({ unitPrice: 0, pricePending: true }), true);
+    assert.equal(isOrderLinePricePending({ unitPrice: 5, pricePending: true }), true);
+    assert.equal(
+      formatOrderLinePriceLabel({ unitPrice: 0, pricePending: true }),
+      PRICE_COPY.pendingValuation
+    );
+  });
+
+  it('legacy (undefined): 0 → pendiente, >0 → informado', () => {
+    assert.equal(isOrderLinePricePending({ unitPrice: 0 }), true);
+    assert.equal(isOrderLinePricePending({ unitPrice: 2.5 }), false);
+    assert.equal(
+      formatOrderLinePriceLabel({ unitPrice: 0 }),
+      PRICE_COPY.pendingValuation
+    );
+  });
+
+  it('pricePending=false con precio inválido no cuenta como informado', () => {
+    assert.equal(isOrderLinePricePending({ unitPrice: Number.NaN, pricePending: false }), true);
+    assert.equal(isOrderLinePricePending({ unitPrice: -1, pricePending: false }), true);
   });
 });

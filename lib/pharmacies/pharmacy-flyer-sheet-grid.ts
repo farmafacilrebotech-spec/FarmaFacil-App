@@ -3,8 +3,7 @@
  * testeable con node --experimental-strip-types).
  *
  * Un A6 mide 105×148 mm → en un A4 (210×297) caben EXACTAMENTE 2×2 = 4.
- * Los 10 flyers del pack se reparten en ceil(10/4) = 3 páginas A4
- * (4 + 4 + 2) con los flyers a tamaño real A6 (no escalados).
+ * Pack / pliego por defecto: 4 flyers = 1 página A4 (impresión: 3 copias → 12 uds).
  * La holgura vertical (297 − 2×148 = 1 mm) se reparte a ambos lados.
  */
 
@@ -15,8 +14,8 @@ export const FLYER_SHEET_PAGE_MM = { widthMm: 210, heightMm: 297 } as const;
 export const FLYER_SHEET_COLS = 2;
 export const FLYER_SHEET_ROWS = 2;
 export const FLYER_SHEET_PER_PAGE = FLYER_SHEET_COLS * FLYER_SHEET_ROWS;
-/** Flyers por defecto del pliego / pack de bienvenida. */
-export const FLYER_SHEET_DEFAULT_COUNT = 10;
+/** Flyers por defecto del pliego / pack de bienvenida (1 hoja A4 2×2). */
+export const FLYER_SHEET_DEFAULT_COUNT = 4;
 
 export type FlyerTilePlacement = {
   /** Índice global del flyer (0-based). */

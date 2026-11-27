@@ -80,7 +80,9 @@ class KioskTicketBitmapTest {
         assertEquals("Pendiente de valoración", content.items[0].right)
         assertEquals("1,00 €", content.items[1].right)
         assertFalse(texts.contains("0,00 €"))
-        assertEquals("TOTAL: 1,00 €", content.totalLabel)
+        // Sin TOTAL mientras haya líneas pendientes: subtotal de lo valorado.
+        assertEquals("Subtotal valorado: 1,00 €", content.totalLabel)
+        assertTrue(texts.contains("Importe definitivo pendiente de confirmar"))
 
         val allPending = KioskTicketBitmap.Content.fromPayload(
             payload(
@@ -88,8 +90,12 @@ class KioskTicketBitmapTest {
                 total = 0.0,
             ),
         )
-        assertEquals("TOTAL: Pendiente de valoración", allPending.totalLabel)
-        assertFalse(KioskTicketBitmap.visibleTexts(allPending).any { it.contains("0,00") })
+        assertEquals("Subtotal valorado: 0,00 €", allPending.totalLabel)
+        assertTrue(
+            KioskTicketBitmap.visibleTexts(allPending)
+                .contains("Importe definitivo pendiente de confirmar"),
+        )
+        assertFalse(allPending.totalLabel.contains("TOTAL"))
     }
 
     @Test
