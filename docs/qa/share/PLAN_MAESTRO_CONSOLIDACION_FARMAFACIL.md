@@ -160,7 +160,8 @@ Detalle: `AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md`.
 
 Detalle: `ENTREGA_CIERRE_CONSOLIDADO_PEDIDOS_MATERIAL_2026-11-27.md`.
 
-Incluye: ticket subtotal si pendientes; valoración kiosko + modificar pre-cobro + devoluciones; gates ready/paid/delivered; polling `/o`; A5 cover + ad sin gris + pack 3 págs (4 flyers × 3 copias = 12).
+Incluye: ticket subtotal si pendientes; valoración kiosko + modificar pre-cobro + devoluciones; gates ready/paid/delivered; polling `/o`; A5 cover + ad sin gris + pack 3 págs (4 flyers × 3 copias = 12).  
+Cierre pendiente de aceptación: buscador catálogo en modificar pedido; correctiva **107** (`price_pending` solo en pedidos abiertos; cerrados históricos sin reinterpretar). Detalle: `ACEPTACION_CIERRE_PEDIDOS_MATERIAL_BUSCADOR_106_2026-11-27.md`.
 
 ---
 

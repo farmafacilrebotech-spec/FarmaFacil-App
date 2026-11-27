@@ -68,11 +68,17 @@ BEGIN
   -- Backfill SOLO la primera vez (re-ejecutar no debe convertir en "pendientes"
   -- líneas que la farmacia ya marcó expresamente como gratis).
   -- NO cambia unit_price ni totales de pedidos históricos.
+  -- SOLO pedidos operativos abiertos: no reinterpretar ceros históricos en
+  -- delivered/cancelled ni en paid/refunded/waived (ver correctiva 107).
   IF NOT v_price_pending_existed THEN
-    UPDATE public.pharmacy_order_items
+    UPDATE public.pharmacy_order_items i
     SET price_pending = true
-    WHERE unit_price = 0
-      AND availability_status IS DISTINCT FROM 'unavailable';
+    FROM public.pharmacy_orders o
+    WHERE i.order_id = o.id
+      AND i.unit_price = 0
+      AND i.availability_status IS DISTINCT FROM 'unavailable'
+      AND o.status NOT IN ('delivered', 'cancelled')
+      AND o.payment_status NOT IN ('paid', 'refunded', 'waived');
   END IF;
 END
 $mig$;

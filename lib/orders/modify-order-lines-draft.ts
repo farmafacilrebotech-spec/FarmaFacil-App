@@ -8,6 +8,10 @@ export type ModifyAddDraft = {
   key: string;
   productId: string;
   quantity: string;
+  /** Etiqueta UI (nombre del catálogo). No viaja al RPC. */
+  productName?: string;
+  /** Etiqueta de precio del catálogo para la fila del borrador. */
+  priceLabel?: string;
 };
 
 export type BuildModifyOpsResult =
@@ -54,11 +58,17 @@ export function buildModifyOpsFromDraft(input: {
   for (const add of input.adds) {
     const productId = add.productId.trim();
     if (productId === '') {
-      return { ok: false, message: 'Indica el ID del producto a añadir.' };
+      return {
+        ok: false,
+        message: 'Selecciona un producto del catálogo para añadir.',
+      };
     }
     const qty = parseIntStrict(add.quantity);
-    if (qty == null) {
-      return { ok: false, message: 'Cantidad no válida en el producto añadido.' };
+    if (qty == null || qty < 1 || qty > 99) {
+      return {
+        ok: false,
+        message: 'Cantidad no válida en el producto añadido (1–99).',
+      };
     }
     ops.push({ op: 'add', productId, quantity: qty });
   }

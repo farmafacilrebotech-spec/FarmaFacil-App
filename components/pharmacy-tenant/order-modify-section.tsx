@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { modifyPharmacyOrderLinesAction } from '@/app/f/[pharmacyId]/pedidos/actions';
+import { OrderProductSearch } from '@/components/pharmacy-tenant/order-product-search';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +25,7 @@ type Preview = Extract<ModifyOrderLinesResult, { ok: true }>;
 /**
  * «Modificar pedido» (pedido sin cobrar, no public_qr). RPC 106.
  * Flujo: editar → vista previa (dry_run) → confirmar → guardar.
- * Altas de producto: ID (UUID) del producto de ESTA farmacia (sin buscador).
+ * Altas: buscador del catálogo de la farmacia (nombre / marca / CN / EAN).
  */
 export function OrderModifySection({
   pharmacyId,
@@ -243,25 +244,13 @@ export function OrderModifySection({
             })}
             {adds.map((a) => (
               <tr key={a.key} className="bg-emerald-50/40">
-                <td className="px-3 py-2 align-top">
-                  <Input
-                    type="text"
-                    placeholder="ID (UUID) del producto"
-                    aria-label="ID del producto a añadir"
-                    disabled={busy}
-                    value={a.productId}
-                    onChange={(e) => {
-                      touch();
-                      setAdds((prev) =>
-                        prev.map((x) =>
-                          x.key === a.key
-                            ? { ...x, productId: e.target.value }
-                            : x
-                        )
-                      );
-                    }}
-                    className="h-8 min-w-[16rem] font-mono text-xs"
-                  />
+                <td className="px-3 py-2 align-top text-sm">
+                  <span className="font-medium">
+                    {a.productName ?? 'Producto del catálogo'}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                    Nuevo · catálogo
+                  </span>
                 </td>
                 <td className="px-3 py-2 align-top">
                   <Input
@@ -269,7 +258,7 @@ export function OrderModifySection({
                     min={1}
                     max={99}
                     step={1}
-                    aria-label="Cantidad del producto a añadir"
+                    aria-label={`Cantidad ${a.productName ?? 'nuevo producto'}`}
                     disabled={busy}
                     value={a.quantity}
                     onChange={(e) => {
@@ -285,8 +274,8 @@ export function OrderModifySection({
                     className="h-8 w-20 text-xs"
                   />
                 </td>
-                <td className="px-3 py-2 align-top text-xs text-muted-foreground">
-                  Nuevo
+                <td className="px-3 py-2 align-top text-xs tabular-nums text-muted-foreground">
+                  {a.priceLabel ?? '—'}
                 </td>
                 <td className="px-3 py-2 align-top">
                   <Button
@@ -309,28 +298,28 @@ export function OrderModifySection({
         </table>
       </div>
 
-      <div className="space-y-1">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => {
-            touch();
-            addKey.current += 1;
-            setAdds((prev) => [
-              ...prev,
-              { key: `add-${addKey.current}`, productId: '', quantity: '1' },
-            ]);
-          }}
-        >
-          Añadir producto
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          Sin buscador por ahora: pega el ID (UUID) del producto de esta
-          farmacia. Si su PVP es 0, la línea queda «sin valorar».
-        </p>
-      </div>
+      <OrderProductSearch
+        pharmacyId={pharmacyId}
+        disabled={busy}
+        onPick={(product, quantity) => {
+          touch();
+          addKey.current += 1;
+          setAdds((prev) => [
+            ...prev,
+            {
+              key: `add-${addKey.current}`,
+              productId: product.id,
+              quantity: String(quantity),
+              productName: product.name,
+              priceLabel: product.priceLabel,
+            },
+          ]);
+        }}
+      />
+      <p className="text-xs text-muted-foreground">
+        El stock bajo o cero no bloquea el alta. Si el PVP del catálogo es 0,
+        la línea queda «sin valorar» hasta confirmar precio.
+      </p>
 
       {draftError && hasChanges ? (
         <p className="text-xs text-amber-800" role="status">

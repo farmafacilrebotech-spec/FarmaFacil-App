@@ -20,6 +20,7 @@ import {
   registerPharmacyOrderReturn,
   type ReturnItemInput,
 } from '@/lib/orders/register-order-return';
+import { searchProductsForOrder } from '@/lib/orders/search-products-for-order';
 import {
   updatePharmacyOrderPaymentStatus,
   updatePharmacyOrderStatus,
@@ -141,6 +142,18 @@ export async function registerPharmacyOrderReturnAction(input: {
     revalidateOrders(input.pharmacyId);
   }
   return result;
+}
+
+/**
+ * Buscador de catálogo para añadir líneas al modificar un pedido.
+ * Exige orders.manage; aísla por farmacia; stock no bloqueante.
+ */
+export async function searchPharmacyProductsForOrderAction(input: {
+  pharmacyId: string;
+  query: string;
+  limit?: number;
+}) {
+  return searchProductsForOrder(input);
 }
 
 export async function issuePublicQrQuoteLinkAction(input: {
