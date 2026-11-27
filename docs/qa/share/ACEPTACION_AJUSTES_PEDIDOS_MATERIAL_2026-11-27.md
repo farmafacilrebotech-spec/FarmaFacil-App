@@ -57,7 +57,7 @@ Flyer A6 y cartel A4/A3: **sin cambios de diseño**.
 
 | Artefacto | Notas |
 |-----------|-------|
-| Commit de este ajuste | (hash al cerrar) |
+| Commit de este ajuste |  |
 | Previos | `fa0ea11` … `c40c24e` + 106/107 |
 | Deploy | Solo `farmafacil-staging` |
 
