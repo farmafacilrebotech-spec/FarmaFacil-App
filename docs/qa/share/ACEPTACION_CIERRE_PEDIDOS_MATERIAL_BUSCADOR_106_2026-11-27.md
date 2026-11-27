@@ -1,6 +1,9 @@
 # Aceptación — Buscador modificar pedido + seguridad mig. 106/107 — 27/11/2026
 
 **Rama:** `fix/qa-cierre-pedidos-material-2026-11-27`  
+**Commit:** `c40c24e`  
+**Migraciones staging:** 106 + **107 aplicada**  
+**Deploy web STAGING de este fix:** pendiente de redeploy autorizado (proyecto `farmafacil-staging` únicamente)  
 **Alcance:** cierre del bloque pedidos + material del 27/11 (sin nuevas features).  
 **Producción:** no tocada · **APK:** no compilado (pendiente aceptación visual ticket).
 
