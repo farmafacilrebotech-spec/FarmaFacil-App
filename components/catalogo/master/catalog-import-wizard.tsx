@@ -11,6 +11,10 @@ import {
   saveCatalogMappingAction,
   validateCatalogFileAction,
 } from '@/app/(app)/catalogo/importar-acciones';
+import {
+  previewCatalogIntelligenceAction,
+  runImportIntelligenceAction,
+} from '@/app/(app)/catalogo/inteligencia-acciones';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -62,6 +66,7 @@ const STEPS = [
   'Fuente',
   'Mapeo',
   'Previsualización y confirmación',
+  'Clasificación',
   'Resultado',
 ];
 
@@ -106,6 +111,18 @@ export function CatalogImportWizard({
   const [result, setResult] = React.useState<Record<string, unknown> | null>(null);
   const [message, setMessage] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [budget, setBudget] = React.useState('100');
+  const [classification, setClassification] = React.useState<{
+    blocked: boolean;
+    reason: string;
+    total: number;
+    known: number;
+    rule: number;
+    needsModel: number;
+    conflict: number;
+    pending: number;
+    estimatedCents: number;
+  } | null>(null);
 
   const sheet = sheets.find((item) => item.name === sheetName) ?? sheets[0];
 
@@ -196,7 +213,7 @@ export function CatalogImportWizard({
       return;
     }
     setResult(response.result);
-    setStep(5);
+    setStep(6);
   }
 
   async function cancel() {
@@ -209,7 +226,7 @@ export function CatalogImportWizard({
       return;
     }
     setResult({ cancelled: true, import_id: importId });
-    setStep(5);
+    setStep(6);
   }
 
   async function finish() {
@@ -222,7 +239,32 @@ export function CatalogImportWizard({
       return;
     }
     setResult({ finished: true, import_id: importId });
+    setStep(6);
+  }
+
+  async function openClassification() {
+    setBusy(true);
+    setMessage('');
+    const response = await previewCatalogIntelligenceAction(importId);
+    setBusy(false);
+    if (!response.ok) {
+      setMessage(response.error);
+      return;
+    }
+    setClassification(response.summary);
     setStep(5);
+  }
+
+  async function runClassification() {
+    setBusy(true);
+    setMessage('');
+    const response = await runImportIntelligenceAction(importId, Number(budget));
+    setBusy(false);
+    if (!response.ok) {
+      setMessage(`${response.error} Importación ${response.importId ?? importId}.`);
+      return;
+    }
+    setMessage(`Trabajo simulado ${response.jobId} registrado. La importación ${importId} sigue disponible.`);
   }
 
   if (!active) return null;
@@ -487,11 +529,38 @@ export function CatalogImportWizard({
             ) : (
               <Button type="button" disabled={busy} onClick={finish}>Finalizar análisis sin incorporar</Button>
             )}
+            <Button type="button" variant="outline" disabled={busy || !importId} onClick={openClassification}>Clasificación</Button>
           </div>
         </div>
       ) : null}
 
-      {step === 5 && result ? (
+      {step === 5 && classification ? (
+        <div className="space-y-3 text-sm">
+          {classification.blocked ? (
+            <p>{classification.reason}</p>
+          ) : (
+            <>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Metric label="Conocidos" value={classification.known} />
+                <Metric label="Por reglas" value={classification.rule} />
+                <Metric label="Necesitan IA" value={classification.needsModel} />
+                <Metric label="Conflictos" value={classification.conflict} />
+                <Metric label="Pendientes" value={classification.pending} />
+                <Metric label="Estimación (céntimos)" value={classification.estimatedCents} />
+              </div>
+              <label className="block">
+                Presupuesto máximo (céntimos)
+                <Input className="mt-1 max-w-xs" type="number" min={1} value={budget} onChange={(event) => setBudget(event.target.value)} />
+              </label>
+              <Button type="button" disabled={busy} onClick={runClassification}>Ejecutar motor simulado</Button>
+            </>
+          )}
+          <Button type="button" variant="outline" onClick={() => setStep(4)}>Volver a la previsualización</Button>
+          {message ? <p>{message}</p> : null}
+        </div>
+      ) : null}
+
+      {step === 6 && result ? (
         <div className="space-y-2 text-sm">
           {result.cancelled ? (
             <p>Importación cancelada. No se ha modificado el maestro. Identificador {String(result.import_id)}.</p>

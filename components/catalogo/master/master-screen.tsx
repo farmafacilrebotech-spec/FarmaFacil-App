@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
 import { CatalogImportWizard, type ImportResume } from '@/components/catalogo/master/catalog-import-wizard';
+import { IntelligenceSection } from '@/components/catalogo/master/intelligence-panel';
 import { ImportResults } from '@/components/catalogo/master/import-results';
 import { SyncButton } from '@/components/catalogo/master/sync-button';
 import { SortableHeader, type SortDirection } from '@/components/shared/sortable-header';
@@ -50,6 +51,7 @@ const SECTIONS = [
   ['fuentes', 'Fuentes de información'],
   ['alertas', 'Alertas e incidencias'],
   ['sincronizacion', 'Importaciones y sincronización'],
+  ['enriquecimiento', 'Enriquecimiento inteligente'],
 ] as const;
 
 type Section = (typeof SECTIONS)[number][0];
@@ -198,6 +200,9 @@ export async function MasterScreen({
       {section === 'alertas' ? <AlertsSection profileId={profileId} /> : null}
       {section === 'sincronizacion' ? (
         <SyncSection profileId={profileId} actorName={access.staff.full_name} searchParams={searchParams} />
+      ) : null}
+      {section === 'enriquecimiento' ? (
+        <IntelligenceSection profileId={profileId} searchParams={searchParams ?? {}} />
       ) : null}
     </div>
   );
