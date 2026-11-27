@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
+import { CatalogImportWizard } from '@/components/catalogo/master/catalog-import-wizard';
 import { SyncButton } from '@/components/catalogo/master/sync-button';
 import { SortableHeader, type SortDirection } from '@/components/shared/sortable-header';
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +24,7 @@ import {
 import { formatSpanishDate, formatSpanishNumber } from '@/lib/catalog/master-format';
 import { labels } from '@/lib/catalog/master-labels';
 import { syncBoard } from '@/lib/catalog/sync-policy';
+import { listRecentUniversalImports } from '@/lib/catalog/universal-import-store';
 import { formatBytes, storageAddsOnce, type StorageBytes } from '@/lib/catalog/storage-measure';
 import {
   FF_TAXONOMY_CATEGORIES,
@@ -917,6 +919,8 @@ async function SyncSection({
     sentido: runDirection,
   });
   const openRuns = asArray(status.openRuns);
+  const catalogImports = await listRecentUniversalImports(profileId);
+  const assistant = text(searchParams?.asistente) === 'importar';
   const board = syncBoard(
     new Date(),
     schedules.map((item) => ({
@@ -938,6 +942,7 @@ async function SyncSection({
   const measurement = storageAddsOnce(measured);
   return (
     <div className="space-y-4">
+      <CatalogImportWizard active={assistant} />
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -946,7 +951,12 @@ async function SyncSection({
               Las programaciones automáticas siguen desactivadas.
             </p>
           </div>
-          <SyncButton disabled={openRuns.length > 0} />
+          <div className="flex flex-wrap gap-2">
+            <SyncButton disabled={openRuns.length > 0} />
+            <Button asChild variant="outline">
+              <Link href="/catalogo?seccion=sincronizacion&asistente=importar">Importar catálogo</Link>
+            </Button>
+          </div>
         </div>
         {openRuns.length > 0 ? (
           <p className="text-sm">Hay una sincronización en curso.</p>
@@ -990,6 +1000,43 @@ async function SyncSection({
               guardadas y {numberText(Number(storage.duplicatePayloads))} duplicados.
             </p>
           </>
+        )}
+      </Card>
+      <Card className="space-y-3 p-4">
+        <h2 className="font-medium">Importaciones de catálogo</h2>
+        {catalogImports.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Todavía no hay importaciones de catálogo en esta base.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Fuente</th>
+                  <th className="px-3 py-2 font-medium">Estado</th>
+                  <th className="px-3 py-2 font-medium">Archivo</th>
+                  <th className="px-3 py-2 font-medium">Autor</th>
+                  <th className="px-3 py-2 font-medium">Fecha</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalogImports.map((item) => (
+                  <tr key={item.id} className="border-t border-border">
+                    <td className="px-3 py-2">{item.sourceName}</td>
+                    <td className="px-3 py-2">
+                      {item.status === 'confirmed'
+                        ? 'Confirmada'
+                        : item.status === 'cancelled'
+                          ? 'Cancelada'
+                          : 'Pendiente de confirmación'}
+                    </td>
+                    <td className="px-3 py-2">{item.fileName}</td>
+                    <td className="px-3 py-2">{item.actorName}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{when(item.confirmedAt ?? item.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
       <Card className="space-y-3 p-4">

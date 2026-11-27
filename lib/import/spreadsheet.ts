@@ -12,6 +12,8 @@ export type ColumnMappingHint = {
   label: string;
   aliases: string[];
   required?: boolean;
+  /** exact: solo el encabezado normalizado completo. phrase: también como palabra inicial o final. */
+  match?: 'exact' | 'phrase';
 };
 
 export type ColumnMapping = Record<string, number | null>;
@@ -59,6 +61,51 @@ export function autoMapColumns(
   return mapping;
 }
 
+/**
+ * Correspondencias por puntuación. Una columna solo se asigna una vez.
+ * No usa inclusiones cortas: «subfamilia» no ocupa el campo «familia».
+ */
+export function autoMapColumnsPrecise(
+  headers: string[],
+  hints: ColumnMappingHint[]
+): ColumnMapping {
+  const normalized = headers.map(normalizeHeader);
+  const mapping: ColumnMapping = {};
+  for (const hint of hints) mapping[hint.field] = null;
+
+  const pairs: { field: string; index: number; score: number }[] = [];
+  for (const hint of hints) {
+    for (const alias of hint.aliases) {
+      const token = normalizeHeader(alias);
+      if (!token) continue;
+      normalized.forEach((header, index) => {
+        if (!header) return;
+        let score = 0;
+        if (header === token) score = 100 + token.length;
+        else if (
+          hint.match !== 'exact' &&
+          token.length >= 4 &&
+          (header.startsWith(`${token} `) || header.endsWith(` ${token}`))
+        ) {
+          score = 40 + token.length;
+        }
+        if (score > 0) pairs.push({ field: hint.field, index, score });
+      });
+    }
+  }
+
+  pairs.sort((left, right) => right.score - left.score || left.index - right.index);
+  const usedFields = new Set<string>();
+  const usedColumns = new Set<number>();
+  for (const pair of pairs) {
+    if (usedFields.has(pair.field) || usedColumns.has(pair.index)) continue;
+    mapping[pair.field] = pair.index;
+    usedFields.add(pair.field);
+    usedColumns.add(pair.index);
+  }
+  return mapping;
+}
+
 export function cellAt(
   row: string[],
   index: number | null | undefined
@@ -81,6 +128,51 @@ export function parseNumberLoose(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const VBA_MARKER = [118, 98, 97, 80, 114, 111, 106, 101, 99, 116];
+
+export function workbookHasMacro(bytes: Uint8Array, name: string): boolean {
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.xlsm') || lower.endsWith('.xlsb') || lower.endsWith('.xltm')) return true;
+  for (let index = 0; index <= bytes.length - VBA_MARKER.length; index += 1) {
+    let found = true;
+    for (let offset = 0; offset < VBA_MARKER.length; offset += 1) {
+      if (bytes[index + offset] !== VBA_MARKER[offset]) {
+        found = false;
+        break;
+      }
+    }
+    if (found) return true;
+  }
+  return false;
+}
+
+export function detectCsvDelimiter(headerLine: string): ',' | ';' | '\t' | '|' {
+  let comma = 0;
+  let semicolon = 0;
+  let tab = 0;
+  let pipe = 0;
+  let quoted = false;
+  for (const char of headerLine) {
+    if (char === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (quoted) continue;
+    if (char === ',') comma += 1;
+    else if (char === ';') semicolon += 1;
+    else if (char === '\t') tab += 1;
+    else if (char === '|') pipe += 1;
+  }
+  const ranked = [
+    [',', comma],
+    [';', semicolon],
+    ['\t', tab],
+    ['|', pipe],
+  ] as const;
+  const best = [...ranked].sort((left, right) => right[1] - left[1])[0];
+  return best[1] > 0 ? best[0] : ',';
+}
+
 export function parseCsvText(text: string): ParsedSpreadsheet {
   const lines = text
     .replace(/^\uFEFF/, '')
@@ -94,8 +186,7 @@ export function parseCsvText(text: string): ParsedSpreadsheet {
     });
   if (lines.length === 0) return { headers: [], rows: [] };
 
-  const delim =
-    lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
+  const delim = detectCsvDelimiter(lines[0]);
 
   function splitLine(line: string): string[] {
     const cells: string[] = [];
