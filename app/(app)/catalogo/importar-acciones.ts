@@ -11,11 +11,15 @@ import {
   type UniversalProviderType,
   type UniversalReuseRights,
 } from '@/lib/catalog/universal-import';
+import { parseCatalogDate } from '@/lib/catalog/import-session';
 import {
+  appendImportActivity,
   cancelStoredImport,
   confirmStoredImport,
+  finishStoredAnalysis,
   importReportCsv,
   listImportMappings,
+  purgeStoredReview,
   saveImportMapping,
   validateAndStoreImport,
 } from '@/lib/catalog/universal-import-store';
@@ -63,6 +67,7 @@ export async function inspectCatalogFileAction(formData: FormData) {
       name: sheet.name,
       headers: sheet.headers,
       rowCount: sheet.rows.length,
+      samples: sheet.rows.slice(0, 5),
       mapping: suggestUniversalMapping(sheet.headers),
     })),
     mappings,
@@ -117,7 +122,8 @@ export async function validateCatalogFileAction(formData: FormData) {
   if (!inspected.ok) return inspected;
   const sheet = inspected.sheets.find((item) => item.name === sheetName) ?? inspected.sheets[0];
   if (!sheet) return { ok: false as const, error: 'No se ha encontrado la hoja seleccionada.' };
-  const catalogOn = String(formData.get('fecha') ?? '').trim();
+  const parsedDate = parseCatalogDate(String(formData.get('fecha') ?? ''));
+  if ('error' in parsedDate) return { ok: false as const, error: parsedDate.error };
   const stored = await validateAndStoreImport({
     profileId: who.profileId,
     actorName: who.name,
@@ -127,7 +133,8 @@ export async function validateCatalogFileAction(formData: FormData) {
     mapping,
     sourceName,
     providerType,
-    catalogOn: /^\d{4}-\d{2}-\d{2}$/.test(catalogOn) ? catalogOn : null,
+    catalogOn: parsedDate.catalogOn,
+    catalogPrecision: parsedDate.precision,
     origin: String(formData.get('procedencia') ?? '').trim(),
     reuseRights: rights,
     restrictions: String(formData.get('restricciones') ?? '').trim(),
@@ -146,14 +153,25 @@ export async function confirmCatalogImportAction(input: {
   if (!/^[0-9a-f-]{36}$/i.test(input.importId)) {
     return { ok: false as const, error: 'La importación no es válida.' };
   }
-  const result = await confirmStoredImport({
-    profileId: who.profileId,
-    importId: input.importId,
-    groups: input.groups,
-    approvedRows: input.approvedRows.filter((row) => Number.isInteger(row)),
-    rejectedRows: input.rejectedRows.filter((row) => Number.isInteger(row)),
-  });
-  return { ok: true as const, result };
+  try {
+    const result = await confirmStoredImport({
+      profileId: who.profileId,
+      importId: input.importId,
+      groups: input.groups,
+      approvedRows: input.approvedRows.filter((row) => Number.isInteger(row)),
+      rejectedRows: input.rejectedRows.filter((row) => Number.isInteger(row)),
+    });
+    return { ok: true as const, result };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : '';
+    if (detail.includes('catalog_import_rights_not_cleared')) {
+      return {
+        ok: false as const,
+        error: 'Los derechos de reutilización no están acreditados. El análisis puede finalizarse sin incorporar referencias al maestro.',
+      };
+    }
+    return { ok: false as const, error: 'No se ha podido confirmar la importación.' };
+  }
 }
 
 export async function cancelCatalogImportAction(importId: string) {
@@ -162,7 +180,45 @@ export async function cancelCatalogImportAction(importId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(importId)) {
     return { ok: false as const, error: 'La importación no es válida.' };
   }
-  await cancelStoredImport(who.profileId, importId);
+  try {
+    await cancelStoredImport(who.profileId, importId);
+  } catch {
+    return { ok: false as const, error: 'Esta importación no se puede cancelar.' };
+  }
+  await appendImportActivity({
+    profileId: who.profileId,
+    importId,
+    action: 'cancelled',
+    actorName: who.name,
+  });
+  return { ok: true as const };
+}
+
+export async function finishCatalogAnalysisAction(importId: string) {
+  const who = await actor();
+  if (!who.ok) return who;
+  if (!/^[0-9a-f-]{36}$/i.test(importId)) {
+    return { ok: false as const, error: 'La importación no es válida.' };
+  }
+  try {
+    await finishStoredAnalysis(who.profileId, importId, who.name);
+  } catch {
+    return { ok: false as const, error: 'El análisis ya no está pendiente de cierre.' };
+  }
+  return { ok: true as const };
+}
+
+export async function purgeCatalogReviewAction(importId: string) {
+  const who = await actor();
+  if (!who.ok) return who;
+  if (!/^[0-9a-f-]{36}$/i.test(importId)) {
+    return { ok: false as const, error: 'La importación no es válida.' };
+  }
+  try {
+    await purgeStoredReview(who.profileId, importId, who.name);
+  } catch {
+    return { ok: false as const, error: 'Los datos de revisión de esta sesión se conservan.' };
+  }
   return { ok: true as const };
 }
 

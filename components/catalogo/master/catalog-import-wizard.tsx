@@ -6,7 +6,7 @@ import Link from 'next/link';
 import {
   cancelCatalogImportAction,
   confirmCatalogImportAction,
-  downloadCatalogReportAction,
+  finishCatalogAnalysisAction,
   inspectCatalogFileAction,
   saveCatalogMappingAction,
   validateCatalogFileAction,
@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { formatSpanishNumber } from '@/lib/catalog/master-format';
 import {
   IMPORT_GROUPS,
   UNIVERSAL_COLUMN_HINTS,
@@ -33,7 +34,20 @@ type SheetInfo = {
   name: string;
   headers: string[];
   rowCount: number;
+  samples: string[][];
   mapping: ColumnMapping;
+};
+
+export type ImportResume = {
+  id: string;
+  sourceName: string;
+  providerType: UniversalProviderType;
+  catalogOn: string;
+  origin: string;
+  rights: UniversalReuseRights;
+  restrictions: string;
+  summary: UniversalSummary;
+  sample: UniversalDecision[];
 };
 
 type SavedMapping = {
@@ -52,33 +66,41 @@ const STEPS = [
 ];
 
 const DECISION_LABEL: Record<string, string> = {
-  new: 'Nueva',
+  new: 'Referencia nueva candidata',
   declared_parapharmacy: 'Declarada como parafarmacia',
-  existing_cima: 'Medicamento CIMA',
-  existing_accessory: 'Efecto o accesorio',
-  exact: 'Coincidencia exacta',
+  existing_cima: 'Identidad validada · medicamento',
+  existing_accessory: 'Identidad validada · accesorio',
+  identity_pending: 'Identidad pendiente de verificar',
+  identity_conflict: 'Conflicto de identidad',
+  exact: 'Coincidencia de identificador',
   name_review: 'Nombre pendiente',
   conflict: 'Conflicto',
   duplicate: 'Duplicada',
   rejected: 'Rechazada',
 };
 
-export function CatalogImportWizard({ active }: { active: boolean }) {
-  const [step, setStep] = React.useState(0);
+export function CatalogImportWizard({
+  active,
+  resume = null,
+}: {
+  active: boolean;
+  resume?: ImportResume | null;
+}) {
+  const [step, setStep] = React.useState(resume ? 4 : 0);
   const [file, setFile] = React.useState<File | null>(null);
   const [sheets, setSheets] = React.useState<SheetInfo[]>([]);
   const [sheetName, setSheetName] = React.useState('');
   const [saved, setSaved] = React.useState<SavedMapping[]>([]);
-  const [sourceName, setSourceName] = React.useState('');
-  const [providerType, setProviderType] = React.useState<UniversalProviderType>('pharmacy');
-  const [catalogOn, setCatalogOn] = React.useState('');
-  const [origin, setOrigin] = React.useState('');
-  const [rights, setRights] = React.useState<UniversalReuseRights>('unreviewed');
-  const [restrictions, setRestrictions] = React.useState('');
+  const [sourceName, setSourceName] = React.useState(resume?.sourceName ?? '');
+  const [providerType, setProviderType] = React.useState<UniversalProviderType>(resume?.providerType ?? 'pharmacy');
+  const [catalogOn, setCatalogOn] = React.useState(resume?.catalogOn ?? '');
+  const [origin, setOrigin] = React.useState(resume?.origin ?? '');
+  const [rights, setRights] = React.useState<UniversalReuseRights>(resume?.rights ?? 'unreviewed');
+  const [restrictions, setRestrictions] = React.useState(resume?.restrictions ?? '');
   const [mapping, setMapping] = React.useState<ColumnMapping>({});
-  const [importId, setImportId] = React.useState('');
-  const [summary, setSummary] = React.useState<UniversalSummary | null>(null);
-  const [sample, setSample] = React.useState<UniversalDecision[]>([]);
+  const [importId, setImportId] = React.useState(resume?.id ?? '');
+  const [summary, setSummary] = React.useState<UniversalSummary | null>(resume?.summary ?? null);
+  const [sample, setSample] = React.useState<UniversalDecision[]>(resume?.sample ?? []);
   const [groups, setGroups] = React.useState<string[]>([]);
   const [rowChoice, setRowChoice] = React.useState<Record<number, 'group' | 'approve' | 'reject'>>({});
   const [result, setResult] = React.useState<Record<string, unknown> | null>(null);
@@ -190,19 +212,17 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
     setStep(5);
   }
 
-  async function download() {
-    const response = await downloadCatalogReportAction(importId);
+  async function finish() {
+    setBusy(true);
+    setMessage('');
+    const response = await finishCatalogAnalysisAction(importId);
+    setBusy(false);
     if (!response.ok) {
       setMessage(response.error);
       return;
     }
-    const blob = new Blob([response.csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `validacion-catalogo-${importId}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    setResult({ finished: true, import_id: importId });
+    setStep(5);
   }
 
   if (!active) return null;
@@ -221,12 +241,23 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
           <Link href="/catalogo?seccion=sincronizacion">Cerrar</Link>
         </Button>
       </div>
-      <ol className="flex flex-wrap gap-2 text-sm">
-        {STEPS.map((label, index) => (
-          <li key={label} className={index === step ? 'font-medium text-foreground' : 'text-muted-foreground'}>
-            {index + 1}. {label}
-          </li>
-        ))}
+      <ol className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6" aria-label="Pasos del importador">
+        {STEPS.map((label, index) => {
+          const current = index === step;
+          const done = index < step;
+          return (
+            <li
+              key={label}
+              aria-current={current ? 'step' : undefined}
+              className={`flex items-center gap-2 rounded-md border px-2 py-2 text-sm ${current ? 'border-primary bg-primary/5 font-medium' : 'border-border text-muted-foreground'}`}
+            >
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${done || current ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                {done ? '✓' : index + 1}
+              </span>
+              <span>{label}</span>
+            </li>
+          );
+        })}
       </ol>
       {message ? <p className="text-sm">{message}</p> : null}
 
@@ -279,7 +310,8 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
           </label>
           <label className="space-y-1 text-sm">
             <span>Fecha del catálogo</span>
-            <Input type="date" value={catalogOn} onChange={(event) => setCatalogOn(event.target.value)} />
+            <Input value={catalogOn} placeholder="AAAA-MM o AAAA-MM-DD" onChange={(event) => setCatalogOn(event.target.value)} />
+            <span className="text-muted-foreground">Mes y año, por ejemplo 2018-02. No hace falta inventar un día.</span>
           </label>
           <label className="space-y-1 text-sm">
             <span>Procedencia</span>
@@ -339,11 +371,16 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
                     <option key={`${header}-${index}`} value={index}>{header || `Columna ${index + 1}`}</option>
                   ))}
                 </select>
+                <span className="block text-muted-foreground">
+                  {mapping[hint.field] == null
+                    ? 'Elige una columna para ver cinco valores.'
+                    : (sheet.samples ?? []).slice(0, 5).map((sampleRow) => sampleRow[mapping[hint.field] ?? 0] || '—').join(' · ')}
+                </span>
               </label>
             ))}
           </div>
           <p className="text-sm text-muted-foreground">
-            Familia y subfamilia se guardan como etiquetas de la fuente. No se convierten en categorías de FarmaFácil. Precio y stock no pasan al maestro.
+            El código original conserva el valor del archivo. Un Código Nacional solo se usa si la fuente lo declara como tal. Una referencia del proveedor no se convierte en CN. Familia y subfamilia se guardan como etiquetas de la fuente. Precio y stock no pasan al maestro.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => setStep(2)}>Atrás</Button>
@@ -355,21 +392,31 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
 
       {step === 4 && summary ? (
         <div className="space-y-4">
-          <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          {sharedMasterAllowed(rights) ? null : (
+            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+              Derechos de reutilización pendientes. El análisis queda en el área de revisión y no incorpora ninguna fila al maestro compartido.
+            </p>
+          )}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             <Metric label="Filas" value={summary.rows} />
-            <Metric label="Existentes" value={summary.existing} />
-            <Metric label="Nuevas" value={summary.newRefs} />
-            <Metric label="Actualizables" value={summary.updateable} />
+            <Metric label="Coincidencia de identificador" value={summary.identifierMatches} />
+            <Metric label="Identidad validada" value={summary.identityValidated} />
+            <Metric label="Identidad pendiente de verificar" value={summary.identityPending} />
+            <Metric label="Conflicto de identidad" value={summary.identityConflicts} />
+            <Metric label="Referencia nueva candidata" value={summary.newCandidates} />
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <Metric label="Medicamentos CIMA" value={summary.medicines} />
+            <Metric label="Efectos y accesorios validados" value={summary.accessories} />
+            <Metric label="Parafarmacia declarada por la fuente" value={summary.declaredParapharmacy} />
             <Metric label="Duplicadas" value={summary.duplicates} />
-            <Metric label="Conflictos" value={summary.conflicts} />
             <Metric label="Rechazadas" value={summary.rejected} />
-            <Metric label="Medicamentos" value={summary.medicines} />
-            <Metric label="Efectos y accesorios" value={summary.accessories} />
-            <Metric label="Parafarmacia declarada" value={summary.declaredParapharmacy} />
             <Metric label="Pendientes de clasificación" value={summary.pendingClassification} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={download}>Descargar informe</Button>
+          <div className="flex flex-wrap gap-3 text-sm">
+            <a className="underline" href={`/catalogo/importaciones/${importId}/informe?formato=csv`}>Descargar informe CSV</a>
+            <a className="underline" href={`/catalogo/importaciones/${importId}/informe?formato=xlsx`}>Descargar informe XLSX</a>
+            <Link className="underline" href={`/catalogo?seccion=sincronizacion&importacion=${importId}`}>Consultar resultados</Link>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -424,12 +471,22 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
                 <span><strong>{group.label}.</strong> {group.effect}</span>
               </label>
             ))}
-            <p className="text-muted-foreground">Los conflictos y las coincidencias solo por nombre no se fusionan ni se dan de alta.</p>
+            <p className="text-muted-foreground">Una coincidencia de código no vincula la fila si la identidad está pendiente o en conflicto. Esas filas no se fusionan ni se dan de alta. Una referencia ausente de CIMA no se clasifica como parafarmacia.</p>
           </fieldset>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => setStep(3)}>Atrás</Button>
-            <Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancelar sin confirmar</Button>
-            <Button type="button" disabled={busy} onClick={confirm}>Confirmar importación</Button>
+            {resume ? (
+              <Button asChild type="button" variant="outline">
+                <Link href="/catalogo?seccion=sincronizacion">Volver al historial</Link>
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => setStep(3)}>Atrás</Button>
+            )}
+            <Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancelar importación</Button>
+            {sharedMasterAllowed(rights) ? (
+              <Button type="button" disabled={busy} onClick={confirm}>Confirmar importación</Button>
+            ) : (
+              <Button type="button" disabled={busy} onClick={finish}>Finalizar análisis sin incorporar</Button>
+            )}
           </div>
         </div>
       ) : null}
@@ -438,12 +495,14 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
         <div className="space-y-2 text-sm">
           {result.cancelled ? (
             <p>Importación cancelada. No se ha modificado el maestro. Identificador {String(result.import_id)}.</p>
+          ) : result.finished ? (
+            <p>Análisis finalizado sin incorporar referencias al maestro. Identificador {String(result.import_id)}.</p>
           ) : (
             <>
               <p>Identificador {String(result.import_id)}.</p>
               <p>Fecha: {String(result.confirmed_at ?? '')}. Autor: {String(result.actor_name ?? '')}.</p>
-              <p>Procesados {String(result.processed ?? 0)}. Altas {String(result.created ?? 0)}. Actualizaciones {String(result.updated ?? 0)}. Vinculaciones {String(result.linked ?? 0)}.</p>
-              <p>Rechazos {String(result.rejected ?? 0)}. Errores {String(result.errors ?? 0)}. Conflictos pendientes {String(result.conflicts ?? 0)}. En revisión {String(result.held ?? 0)}. Sin seleccionar {String(result.skipped ?? 0)}.</p>
+              <p>Procesados {formatSpanishNumber(Number(result.processed ?? 0))}. Altas {formatSpanishNumber(Number(result.created ?? 0))}. Actualizaciones {formatSpanishNumber(Number(result.updated ?? 0))}. Vinculaciones {formatSpanishNumber(Number(result.linked ?? 0))}.</p>
+              <p>Rechazos {formatSpanishNumber(Number(result.rejected ?? 0))}. Errores {formatSpanishNumber(Number(result.errors ?? 0))}. Conflictos pendientes {formatSpanishNumber(Number(result.conflicts ?? 0))}. En revisión {formatSpanishNumber(Number(result.held ?? 0))}. Sin seleccionar {formatSpanishNumber(Number(result.skipped ?? 0))}.</p>
             </>
           )}
           <Button asChild variant="outline">
@@ -457,9 +516,9 @@ export function CatalogImportWizard({ active }: { active: boolean }) {
 
 function Metric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-md border border-border px-3 py-2">
-      <div className="text-muted-foreground">{label}</div>
-      <div className="text-right text-base font-medium tabular-nums">{value.toLocaleString('es-ES')}</div>
+    <div className="min-w-0 rounded-md border border-border px-3 py-2">
+      <div className="text-sm leading-5 text-muted-foreground">{label}</div>
+      <div className="mt-1 text-xl font-semibold tabular-nums">{formatSpanishNumber(value)}</div>
     </div>
   );
 }

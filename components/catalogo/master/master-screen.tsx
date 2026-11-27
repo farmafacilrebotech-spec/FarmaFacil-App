@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
-import { CatalogImportWizard } from '@/components/catalogo/master/catalog-import-wizard';
+import { CatalogImportWizard, type ImportResume } from '@/components/catalogo/master/catalog-import-wizard';
+import { ImportResults } from '@/components/catalogo/master/import-results';
 import { SyncButton } from '@/components/catalogo/master/sync-button';
 import { SortableHeader, type SortDirection } from '@/components/shared/sortable-header';
 import { Badge } from '@/components/ui/badge';
@@ -21,10 +23,17 @@ import {
   searchReferences,
   type MasterIndicators,
 } from '@/lib/catalog/master-admin';
+import { formatCatalogDate, importStatusLabel, reviewPurgeAllowed } from '@/lib/catalog/import-session';
 import { formatSpanishDate, formatSpanishNumber } from '@/lib/catalog/master-format';
 import { labels } from '@/lib/catalog/master-labels';
 import { syncBoard } from '@/lib/catalog/sync-policy';
-import { listRecentUniversalImports } from '@/lib/catalog/universal-import-store';
+import { sharedMasterAllowed, type UniversalProviderType, type UniversalReuseRights } from '@/lib/catalog/universal-import';
+import {
+  appendImportActivity,
+  getStoredImport,
+  listRecentUniversalImports,
+  loadImportSample,
+} from '@/lib/catalog/universal-import-store';
 import { formatBytes, storageAddsOnce, type StorageBytes } from '@/lib/catalog/storage-measure';
 import {
   FF_TAXONOMY_CATEGORIES,
@@ -160,12 +169,12 @@ export async function MasterScreen({
 
   return (
     <div className="space-y-6">
-      <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Secciones del maestro">
+      <nav className="flex flex-wrap gap-2" aria-label="Secciones del maestro">
         {SECTIONS.map(([id, label]) => (
           <Link
             key={id}
             href={`/catalogo?seccion=${id}`}
-            className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-sm ${
+            className={`rounded-full border px-3 py-1.5 text-sm ${
               section === id
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border bg-card text-foreground'
@@ -188,83 +197,103 @@ export async function MasterScreen({
       {section === 'fuentes' ? <SourcesSection profileId={profileId} /> : null}
       {section === 'alertas' ? <AlertsSection profileId={profileId} /> : null}
       {section === 'sincronizacion' ? (
-        <SyncSection profileId={profileId} searchParams={searchParams} />
+        <SyncSection profileId={profileId} actorName={access.staff.full_name} searchParams={searchParams} />
       ) : null}
     </div>
   );
 }
 
-function IndicatorGroup({
-  title,
-  items,
+function StatCard({
+  label,
+  value,
+  href,
 }: {
-  title: string;
-  items: Array<[string, number]>;
+  label: string;
+  value: number;
+  href?: string;
 }) {
+  const body = (
+    <>
+      <p className="text-sm leading-5 text-muted-foreground">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+        {numberText(value)}
+      </p>
+    </>
+  );
+  const className = 'min-w-0 rounded-xl border bg-card px-4 py-3';
+  if (!href) return <div className={`${className} border-border`}>{body}</div>;
   return (
-    <div className="rounded-lg border border-border bg-card px-3 py-2">
-      <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
-      <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
-        {items.map(([label, value]) => (
-          <div key={label} className="flex items-baseline justify-between gap-2">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="text-right font-medium tabular-nums text-foreground">{numberText(value)}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <Link
+      href={href}
+      className={`${className} border-primary/40 bg-primary/5 hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+    >
+      {body}
+    </Link>
   );
 }
 
 function Indicators({ data }: { data: MasterIndicators }) {
+  const photos = Array.isArray(data.photosBySource) ? data.photosBySource : [];
   return (
-    <div className="space-y-2">
-      <Link
-        href="/catalogo?seccion=referencias&tipo=OTC&autorizacion=authorized&comercializacion=commercialized"
-        className="flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        <span className="text-sm font-medium">
-          Presentaciones sin receta, autorizadas y comercializadas
-        </span>
-        <span className="text-right text-lg font-semibold tabular-nums">
-          {numberText(data.otcAuthorizedCommercialized)}
-        </span>
+    <div className="space-y-3">
+      <Link href="/catalogo?seccion=referencias" className="block min-w-0 rounded-xl border border-primary/40 bg-primary/5 px-4 py-4 hover:bg-primary/10">
+        <p className="text-sm text-muted-foreground">Total de referencias comerciales</p>
+        <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-foreground">
+          {numberText(data.totalRefs)}
+        </p>
       </Link>
-      <div className="grid gap-2 md:grid-cols-3">
-        <IndicatorGroup
-          title="Medicamentos"
-          items={[
-            ['Medicamentos', data.medicines],
-            ['Sin receta', data.medicinesOtc],
-            ['Con receta', data.medicinesPrescription],
-          ]}
-        />
-        <IndicatorGroup
-          title="Presentaciones"
-          items={[
-            ['Referencias', data.commercialRefs],
-            ['Sin receta', data.otcPresentations],
-            ['Con receta', data.prescriptionPresentations],
-            ['Parafarmacia', data.parapharmacy],
-            ['Sin clasificar', data.unclassified],
-            ['Efectos y accesorios', data.snsAccessories],
-            ['Comercializadas', data.commercialized],
-            ['No comercializadas', data.notCommercialized],
-            ['Suspendidas', data.suspended],
-            ['Revocadas', data.revoked],
-          ]}
-        />
-        <IndicatorGroup
-          title="Fotografías y suministro"
-          items={[
-            ['Con fotografía', data.withPhoto],
-            ['Sin fotografía', data.withoutPhoto],
-            ['Fotos publicables', data.photosAuthorized],
-            ['Avisos de suministro', data.activeSupply],
-            ['Tipos genéricos', data.genericTypes],
-          ]}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <StatCard label="Medicamentos distintos" value={data.medicines} />
+        <StatCard label="Presentaciones CIMA" value={data.presentations} />
+        <StatCard label="Presentaciones con receta" value={data.prescriptionPresentations} href="/catalogo?seccion=referencias&tipo=PRESCRIPTION" />
+        <StatCard label="Presentaciones sin receta" value={data.otcPresentations} href="/catalogo?seccion=referencias&tipo=OTC" />
+        <StatCard label="Efectos y accesorios" value={data.snsAccessories} href="/catalogo?seccion=referencias&tipo=SNS_ACCESSORY" />
+        <StatCard label="Parafarmacia" value={data.parapharmacy} href="/catalogo?seccion=referencias&tipo=PARAPHARMACY" />
+        <StatCard label="Referencias pendientes de clasificación" value={data.unclassified} href="/catalogo?seccion=referencias&tipo=UNKNOWN" />
+        <StatCard label="Tipos genéricos FF-GEN" value={data.genericTypes} href="/catalogo?seccion=tipos" />
+        <StatCard label="Fotografías autorizadas para publicación" value={data.photosAuthorized} />
+        <StatCard label="Avisos de suministro" value={data.activeSupply} href="/catalogo?seccion=referencias&suministro=with" />
+        <StatCard
+          label="Presentaciones sin receta, autorizadas y comercializadas"
+          value={data.otcAuthorizedCommercialized}
+          href="/catalogo?seccion=referencias&tipo=OTC&autorizacion=authorized&comercializacion=commercialized"
         />
       </div>
+      <div className="min-w-0 rounded-xl border border-border bg-card px-4 py-3">
+        <h2 className="text-sm font-medium text-foreground">Fotografías disponibles por fuente</h2>
+        {photos.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No hay fotografías asociadas a una fuente.</p>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {photos.map((item) => (
+              <li key={`${item.source}-${item.kind}`} className="min-w-0">
+                <p className="text-sm text-muted-foreground">{item.source}. {item.kind}</p>
+                <p className="text-lg font-semibold tabular-nums text-foreground">
+                  {numberText(item.available)}
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    disponibles, {numberText(item.authorized)} autorizadas
+                  </span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <details className="rounded-xl border border-border bg-card px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium text-foreground">
+          Indicadores regulatorios
+        </summary>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <StatCard label="Medicamentos distintos sin receta" value={data.medicinesOtc} />
+          <StatCard label="Medicamentos distintos con receta" value={data.medicinesPrescription} />
+          <StatCard label="Presentaciones comercializadas" value={data.commercialized} />
+          <StatCard label="Presentaciones no comercializadas" value={data.notCommercialized} />
+          <StatCard label="Autorizaciones suspendidas" value={data.suspended} />
+          <StatCard label="Autorizaciones revocadas" value={data.revoked} />
+          <StatCard label="Presentaciones CIMA con fotografía" value={data.withPhoto} href="/catalogo?seccion=referencias&foto=with" />
+          <StatCard label="Presentaciones CIMA sin fotografía" value={data.withoutPhoto} href="/catalogo?seccion=referencias&foto=without" />
+        </div>
+      </details>
     </div>
   );
 }
@@ -329,9 +358,7 @@ async function ReferencesSection({
         {indicators.published === 0
           ? ' Ninguna referencia está publicada.'
           : ' Hay referencias fuera del uso interno.'}
-        {indicators.snsAccessories > 0
-          ? ` ${numberText(indicators.commercialRefs)} son presentaciones CIMA. ${numberText(indicators.snsAccessories)} son efectos y accesorios del nomenclátor, identificados y sin publicar.`
-          : ''}
+        {` El total reúne ${numberText(indicators.presentations)} presentaciones CIMA y ${numberText(indicators.snsAccessories)} efectos y accesorios, identificados y sin publicar.`}
       </p>
       <Card className="p-4">
         <form
@@ -347,13 +374,13 @@ async function ReferencesSection({
             filters.subfamily,
             String(page.pageSize),
           ].join('|')}
-          className="grid gap-3 md:grid-cols-4"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
           action="/catalogo"
         >
           <input type="hidden" name="seccion" value="referencias" />
           <input type="hidden" name="orden" value={filters.sort} />
           <input type="hidden" name="sentido" value={filters.direction} />
-          <label className="space-y-1 text-sm md:col-span-2">
+          <label className="min-w-0 space-y-1 text-sm sm:col-span-2">
             <span className="text-muted-foreground">Buscar</span>
             <Input
               name="q"
@@ -408,7 +435,7 @@ async function ReferencesSection({
             ['50', '50'],
             ['100', '100'],
           ]} />
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-3">
             <Button type="submit">Aplicar filtros</Button>
             <Button type="button" variant="outline" asChild>
               <Link href="/catalogo?seccion=referencias">Limpiar filtros</Link>
@@ -420,7 +447,7 @@ async function ReferencesSection({
         {numberText(page.total)} referencias. Página {numberText(page.page)} de {numberText(pages)}.
       </p>
       <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[960px] text-left text-sm">
+        <table className="w-full min-w-full text-left text-sm">
           <thead className="bg-muted/60 text-muted-foreground">
             <tr>
               {(
@@ -895,9 +922,11 @@ function sortRuns(
 
 async function SyncSection({
   profileId,
+  actorName,
   searchParams,
 }: {
   profileId: string;
+  actorName: string;
   searchParams?: Record<string, string | string[] | undefined>;
 }) {
   const [status, storage] = await Promise.all([
@@ -921,6 +950,43 @@ async function SyncSection({
   const openRuns = asArray(status.openRuns);
   const catalogImports = await listRecentUniversalImports(profileId);
   const assistant = text(searchParams?.asistente) === 'importar';
+  const selectedImport = text(searchParams?.importacion);
+  const registrar = text(searchParams?.registrar);
+  if (selectedImport && (registrar === 'consulted' || registrar === 'continued')) {
+    await appendImportActivity({
+      profileId,
+      importId: selectedImport,
+      action: registrar,
+      actorName,
+    });
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(searchParams ?? {})) {
+      if (key === 'registrar' || Array.isArray(value) || value == null) continue;
+      next.set(key, value);
+    }
+    redirect(`/catalogo?${next.toString()}`);
+  }
+  const opened = selectedImport ? await getStoredImport(profileId, selectedImport) : null;
+  let resume: ImportResume | null = null;
+  if (assistant && opened && (opened.status === 'validated' || opened.status === 'analyzed')) {
+    const sample = await loadImportSample(profileId, opened.id);
+    resume = {
+      id: opened.id,
+      sourceName: opened.sourceName,
+      providerType: opened.providerType as UniversalProviderType,
+      catalogOn: opened.catalogPrecision === 'year'
+        ? (opened.catalogOn ?? '').slice(0, 4)
+        : opened.catalogPrecision === 'month'
+          ? (opened.catalogOn ?? '').slice(0, 7)
+          : (opened.catalogOn ?? '').slice(0, 10),
+      origin: opened.origin ?? '',
+      rights: opened.reuseRights as UniversalReuseRights,
+      restrictions: opened.restrictions ?? '',
+      summary: opened.summary,
+      sample,
+    };
+  }
+  const jobs = ['incremental', 'supply', 'reconcile'] as const;
   const board = syncBoard(
     new Date(),
     schedules.map((item) => ({
@@ -942,7 +1008,18 @@ async function SyncSection({
   const measurement = storageAddsOnce(measured);
   return (
     <div className="space-y-4">
-      <CatalogImportWizard active={assistant} />
+      <CatalogImportWizard key={resume?.id ?? 'nueva'} active={assistant} resume={resume} />
+      {!assistant && opened ? (
+        <ImportResults
+          profileId={profileId}
+          session={opened}
+          decision={text(searchParams?.decision)}
+          query={text(searchParams?.q)}
+          sort={text(searchParams?.orden_fila) || 'fila'}
+          direction={text(searchParams?.sentido_fila) === 'desc' ? 'desc' : 'asc'}
+          page={Math.max(1, Number(text(searchParams?.pagina)) || 1)}
+        />
+      ) : null}
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -953,9 +1030,11 @@ async function SyncSection({
           </div>
           <div className="flex flex-wrap gap-2">
             <SyncButton disabled={openRuns.length > 0} />
-            <Button asChild variant="outline">
-              <Link href="/catalogo?seccion=sincronizacion&asistente=importar">Importar catálogo</Link>
-            </Button>
+            {assistant ? null : (
+              <Button asChild variant="outline">
+                <Link href="/catalogo?seccion=sincronizacion&asistente=importar">Importar catálogo</Link>
+              </Button>
+            )}
           </div>
         </div>
         {openRuns.length > 0 ? (
@@ -965,16 +1044,13 @@ async function SyncSection({
         )}
       </Card>
       <div className="grid gap-3 md:grid-cols-3">
-        {board.map((item) => {
-          const current = state.find((row) => row.job_kind === item.job);
-          const title =
-            item.job === 'incremental'
-              ? 'Cambios diarios'
-              : item.job === 'supply'
-                ? 'Problemas de suministro'
-                : 'Reconciliación';
+        {jobs.map((job) => {
+          const item = board.find((entry) => entry.job === job);
+          if (!item) return null;
+          const current = state.find((row) => row.job_kind === job);
+          const title = job === 'incremental' ? 'Cambios diarios' : job === 'supply' ? 'Problemas de suministro' : 'Reconciliación';
           return (
-            <Card key={`${item.job}-${item.nextAt}`} className="space-y-1 p-4 text-sm">
+            <Card key={job} className="space-y-1 p-4 text-sm">
               <h2 className="font-medium">{title}</h2>
               <p>Última correcta: {when(current?.last_success_at)}</p>
               <p>Último intento: {when(current?.last_attempt_at)}</p>
@@ -1014,26 +1090,35 @@ async function SyncSection({
                   <th className="px-3 py-2 font-medium">Fuente</th>
                   <th className="px-3 py-2 font-medium">Estado</th>
                   <th className="px-3 py-2 font-medium">Archivo</th>
+                  <th className="px-3 py-2 font-medium">Catálogo</th>
                   <th className="px-3 py-2 font-medium">Autor</th>
-                  <th className="px-3 py-2 font-medium">Fecha</th>
+                  <th className="px-3 py-2 font-medium">Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {catalogImports.map((item) => (
-                  <tr key={item.id} className="border-t border-border">
-                    <td className="px-3 py-2">{item.sourceName}</td>
-                    <td className="px-3 py-2">
-                      {item.status === 'confirmed'
-                        ? 'Confirmada'
-                        : item.status === 'cancelled'
-                          ? 'Cancelada'
-                          : 'Pendiente de confirmación'}
-                    </td>
-                    <td className="px-3 py-2">{item.fileName}</td>
-                    <td className="px-3 py-2">{item.actorName}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{when(item.confirmedAt ?? item.createdAt)}</td>
-                  </tr>
-                ))}
+                {catalogImports.map((item) => {
+                  const recoverable = item.status === 'validated' || item.status === 'analyzed';
+                  return (
+                    <tr key={item.id} className="border-t border-border align-top">
+                      <td className="px-3 py-2">{item.sourceName}</td>
+                      <td className="px-3 py-2">{importStatusLabel(item.status, item.reuseRights)}</td>
+                      <td className="px-3 py-2">{item.fileName}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{formatCatalogDate(item.catalogOn, item.catalogPrecision)}</td>
+                      <td className="px-3 py-2">{item.actorName}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex min-w-44 flex-col gap-1">
+                          {recoverable ? <Link className="underline" href={`/catalogo?seccion=sincronizacion&asistente=importar&importacion=${item.id}&registrar=continued`}>Continuar sesión</Link> : null}
+                          <Link className="underline" href={`/catalogo?seccion=sincronizacion&importacion=${item.id}&registrar=consulted`}>Consultar resultados</Link>
+                          <a className="underline" href={`/catalogo/importaciones/${item.id}/informe?formato=csv`}>Descargar informe CSV</a>
+                          <a className="underline" href={`/catalogo/importaciones/${item.id}/informe?formato=xlsx`}>Descargar informe XLSX</a>
+                          <Link className="underline" href={`/catalogo?seccion=sincronizacion&importacion=${item.id}#actividad`}>Consultar historial de actividad</Link>
+                          {reviewPurgeAllowed(item) ? <span className="text-muted-foreground">La eliminación de la revisión está disponible al consultar los resultados.</span> : null}
+                          {!sharedMasterAllowed(item.reuseRights as UniversalReuseRights) && item.status === 'validated' ? <span className="text-muted-foreground">Se puede finalizar el análisis sin incorporar referencias.</span> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
