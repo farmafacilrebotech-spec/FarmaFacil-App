@@ -83,11 +83,36 @@ export type PharmacyQrPosterLayout = {
    * - `stretch` (default): lo estira a toda la página.
    * - `cover`: escala proporcional hasta cubrir la página y recorta al centro
    *   (sin franjas blancas ni deformación).
+   * - `a5-access`: proporciones intactas, margen superior para el logo y
+   *   relleno de bordes (Cartel_01; MediaBox con offset inferior).
    */
   backgroundFit?: PosterBackgroundFit;
+  /** Solo `a5-access`: margen superior en mm (logo completo). */
+  backgroundTopMarginMm?: number;
+  /** Solo `a5-access`: color del margen superior / extensión inferior. */
+  backgroundTopColor?: string;
+  backgroundBottomColor?: string;
 };
 
-export type PosterBackgroundFit = 'stretch' | 'cover';
+export type PosterBackgroundFit = 'stretch' | 'cover' | 'a5-access';
+
+/**
+ * Coloca el arte A5 sin deformar: ancho = página, altura proporcional,
+ * desplazado hacia abajo `topMarginMm`. Puede sobresalir por abajo (clip).
+ */
+export function a5AccessBackgroundRectMm(
+  imgW: number,
+  imgH: number,
+  page: { widthMm: number; heightMm: number },
+  topMarginMm: number
+): PosterRectMm {
+  if (!(imgW > 0) || !(imgH > 0)) {
+    return { x: 0, y: topMarginMm, w: page.widthMm, h: page.heightMm - topMarginMm };
+  }
+  const w = page.widthMm;
+  const h = (imgH / imgW) * w;
+  return { x: 0, y: topMarginMm, w, h };
+}
 
 /**
  * Rectángulo (mm, relativo a la esquina de la página) donde dibujar una
@@ -289,9 +314,21 @@ export function pharmacyFlyerLayout(): PharmacyQrPosterLayout {
  * solo se personaliza el QR (zona medida sobre 1747×2481 px).
  */
 export function pharmacyAccessCartelLayout(): PharmacyQrPosterLayout {
+  // Arte regenerado desde Cartel_01 (CropBox), sin franja blanca inferior.
+  // Margen superior en composición: logo completo; QR remapeado al page.
+  // Margen superior generoso (impresión/sangrado): logo completo.
+  // El arte se escala a ancho A5 (proporción intacta); el exceso inferior
+  // se recorta sobre fondo oscuro extendido (sin franja blanca).
+  const topMarginMm = 5;
+  const imgW = 1747;
+  const imgH = 2480;
+  const drawH = (imgH / imgW) * POSTER_PAGE_MM.a5.widthMm;
+  // QR medido sobre el arte sin blanco; posición en página = margen + norm×drawH.
+  const qrImg = { x: 0.3543, y: 0.415699, w: 0.2942, h: 0.205363 };
+  const pageH = POSTER_PAGE_MM.a5.heightMm;
   return {
     backgroundSrc: ACCESS_CARTEL_BACKGROUND_SRC,
-    templatePx: { width: 1747, height: 2481 },
+    templatePx: { width: imgW, height: imgH },
     page: { ...POSTER_PAGE_MM.a5 },
     // Sin hueco de logo ni de nombre en el arte original.
     logo: {
@@ -312,12 +349,19 @@ export function pharmacyAccessCartelLayout(): PharmacyQrPosterLayout {
     },
     qr: {
       configured: true,
-      rect: { x: 0.3543, y: 0.4095, w: 0.2942, h: 0.2023 },
+      rect: {
+        x: qrImg.x,
+        y: (topMarginMm + qrImg.y * drawH) / pageH,
+        w: qrImg.w,
+        h: (qrImg.h * drawH) / pageH,
+      },
       quietZoneRatio: 0.04,
     },
     pdfDownloadEnabled: true,
-    // Arte ≈ A5: cubrir y centrar sin franjas ni deformación.
-    backgroundFit: 'cover',
+    backgroundFit: 'a5-access',
+    backgroundTopMarginMm: topMarginMm,
+    backgroundTopColor: '#11191C',
+    backgroundBottomColor: '#04090D',
   };
 }
 

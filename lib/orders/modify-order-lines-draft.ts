@@ -12,7 +12,56 @@ export type ModifyAddDraft = {
   productName?: string;
   /** Etiqueta de precio del catálogo para la fila del borrador. */
   priceLabel?: string;
+  /** Precio unitario del catálogo (vista previa de importes; 0 = pendiente). */
+  unitPrice?: number;
+  pricePending?: boolean;
 };
+
+/**
+ * Importe estimado del borrador (cliente). Las líneas pendientes no suman.
+ * El servidor recalcula al guardar.
+ */
+export function previewModifyDraftAmount(input: {
+  items: ReadonlyArray<{
+    id: string;
+    quantity: number;
+    unitPrice: number;
+    pricePending?: boolean;
+  }>;
+  qtyDraft: Readonly<Record<string, string | undefined>>;
+  removed: Readonly<Record<string, boolean | undefined>>;
+  adds: ReadonlyArray<{
+    quantity: string;
+    unitPrice?: number;
+    pricePending?: boolean;
+  }>;
+}): { newAmount: number; hasPending: boolean } {
+  let cents = 0;
+  let hasPending = false;
+  for (const item of input.items) {
+    if (input.removed[item.id]) continue;
+    const raw = String(input.qtyDraft[item.id] ?? '').trim();
+    const qty = /^\d+$/.test(raw) ? Number(raw) : item.quantity;
+    if (!Number.isSafeInteger(qty) || qty < 1) continue;
+    if (item.pricePending === true || (item.pricePending === undefined && item.unitPrice === 0)) {
+      hasPending = true;
+      continue;
+    }
+    cents += Math.round(item.unitPrice * qty * 100);
+  }
+  for (const add of input.adds) {
+    const raw = String(add.quantity ?? '').trim();
+    if (!/^\d+$/.test(raw)) continue;
+    const qty = Number(raw);
+    if (!Number.isSafeInteger(qty) || qty < 1) continue;
+    if (add.pricePending || add.unitPrice == null || add.unitPrice <= 0) {
+      hasPending = true;
+      continue;
+    }
+    cents += Math.round(add.unitPrice * qty * 100);
+  }
+  return { newAmount: cents / 100, hasPending };
+}
 
 export type BuildModifyOpsResult =
   | { ok: true; ops: ModifyOrderOp[] }

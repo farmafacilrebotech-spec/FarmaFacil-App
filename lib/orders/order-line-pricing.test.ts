@@ -7,6 +7,7 @@ import {
   listLinesAwaitingValuation,
   parseUnitPriceInput,
   previewKioskTotal,
+  previewValuedSubtotal,
   validateKioskLinePrices,
 } from './order-line-pricing.ts';
 
@@ -130,5 +131,49 @@ describe('validateKioskLinePrices', () => {
       ]
     );
     assert.equal(total, 0.5);
+  });
+});
+
+describe('previewValuedSubtotal', () => {
+  it('suma líneas conocidas aunque otras sigan pendientes', () => {
+    const r = previewValuedSubtotal({
+      items: [
+        {
+          id: 'a',
+          quantity: 2,
+          unitPrice: 5,
+          productName: 'Agua',
+          pricePending: false,
+        },
+        {
+          id: 'b',
+          quantity: 1,
+          unitPrice: 0,
+          productName: 'Receta',
+          pricePending: true,
+        },
+      ],
+      drafts: { a: '5,00', b: '' },
+    });
+    assert.equal(r.valuedSubtotal, 10);
+    assert.equal(r.hasPending, true);
+    assert.deepEqual(r.pendingNames, ['Receta']);
+  });
+
+  it('0 en borrador es gratis expreso, no pendiente', () => {
+    const r = previewValuedSubtotal({
+      items: [
+        {
+          id: 'a',
+          quantity: 1,
+          unitPrice: 0,
+          productName: 'Muestra',
+          pricePending: true,
+        },
+      ],
+      drafts: { a: '0' },
+    });
+    assert.equal(r.valuedSubtotal, 0);
+    assert.equal(r.hasPending, false);
   });
 });

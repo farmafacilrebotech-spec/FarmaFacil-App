@@ -27,6 +27,7 @@ import {
   PHARMACY_QR_POSTER_LAYOUT,
   PHARMACY_QR_POSTER_LOGO_LOAD_ERROR,
   PHARMACY_QR_POSTER_TEMPLATE_PENDING_MESSAGE,
+  a5AccessBackgroundRectMm,
   coverRectMm,
   qrInnerRectMm,
   rectNormToMm,
@@ -414,7 +415,45 @@ export async function drawPharmacyQrPosterFromTemplate(
   const pageX = origin?.xMm ?? 0;
   const pageY = origin?.yMm ?? 0;
 
-  if (layout.backgroundFit === 'cover') {
+  if (layout.backgroundFit === 'a5-access') {
+    // Cartel_01: margen superior (logo completo) + extensión de fondo inferior.
+    // Proporciones intactas; clip a la página A5.
+    let imgW = layout.templatePx?.width ?? 0;
+    let imgH = layout.templatePx?.height ?? 0;
+    if (!(imgW > 0 && imgH > 0) && typeof document !== 'undefined') {
+      try {
+        const img = await loadHtmlImage(input.backgroundDataUrl);
+        imgW = img.naturalWidth;
+        imgH = img.naturalHeight;
+      } catch {
+        imgW = 0;
+        imgH = 0;
+      }
+    }
+    const topMm = layout.backgroundTopMarginMm ?? 3;
+    const topRgb = hexToRgb(layout.backgroundTopColor ?? '#11191C');
+    const botRgb = hexToRgb(layout.backgroundBottomColor ?? '#04090D');
+    doc.setFillColor(botRgb.r, botRgb.g, botRgb.b);
+    doc.rect(pageX, pageY, widthMm, heightMm, 'F');
+    doc.setFillColor(topRgb.r, topRgb.g, topRgb.b);
+    doc.rect(pageX, pageY, widthMm, Math.min(topMm + 0.5, heightMm), 'F');
+    const fit = a5AccessBackgroundRectMm(imgW, imgH, layout.page, topMm);
+    doc.saveGraphicsState();
+    doc.rect(pageX, pageY, widthMm, heightMm, null);
+    doc.clip();
+    doc.discardPath();
+    doc.addImage(
+      input.backgroundDataUrl,
+      bgFormat,
+      pageX + fit.x,
+      pageY + fit.y,
+      fit.w,
+      fit.h,
+      undefined,
+      'NONE'
+    );
+    doc.restoreGraphicsState();
+  } else if (layout.backgroundFit === 'cover') {
     // Dimensiones del arte: plantilla conocida o, si no, la imagen real.
     let imgW = layout.templatePx?.width ?? 0;
     let imgH = layout.templatePx?.height ?? 0;

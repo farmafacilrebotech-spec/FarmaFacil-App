@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { buildModifyOpsFromDraft } from './modify-order-lines-draft.ts';
+import {
+  buildModifyOpsFromDraft,
+  previewModifyDraftAmount,
+} from './modify-order-lines-draft.ts';
 import {
   mapModifyOrderLinesPayload,
   toRpcOps,
@@ -181,6 +184,22 @@ describe('buildModifyOpsFromDraft', () => {
       buildModifyOpsFromDraft({ items, qtyDraft: { [I1]: '1.5', [I2]: '1' }, removed: {}, adds: [] }).ok,
       false
     );
+  });
+});
+
+describe('previewModifyDraftAmount', () => {
+  it('recalcula al cambiar cantidad y al añadir', () => {
+    const r = previewModifyDraftAmount({
+      items: [
+        { id: I1, quantity: 1, unitPrice: 2, pricePending: false },
+        { id: I2, quantity: 1, unitPrice: 0, pricePending: true },
+      ],
+      qtyDraft: { [I1]: '3', [I2]: '1' },
+      removed: {},
+      adds: [{ quantity: '2', unitPrice: 1.5, pricePending: false }],
+    });
+    assert.equal(r.newAmount, 9); // 3×2 + 2×1.5
+    assert.equal(r.hasPending, true);
   });
 });
 

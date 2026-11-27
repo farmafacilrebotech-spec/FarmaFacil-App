@@ -7,10 +7,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatEuro } from '@/lib/orders/labels';
+import { PRICE_COPY } from '@/lib/catalog/price-display';
 import {
   isLineAwaitingValuation,
   listLinesAwaitingValuation,
-  previewKioskTotal,
+  parseUnitPriceInput,
+  previewValuedSubtotal,
   validateKioskLinePrices,
 } from '@/lib/orders/order-line-pricing';
 import type { PharmacyOrderDetail } from '@/lib/orders/types';
@@ -57,9 +59,7 @@ export function OrderKioskValuationSection({
     items: detail.items.map((i) => ({ id: i.id, productName: i.productName })),
     drafts,
   });
-  const liveTotal = validated.ok
-    ? previewKioskTotal(detail.items, validated.lines)
-    : null;
+  const live = previewValuedSubtotal({ items: detail.items, drafts });
 
   async function save() {
     if (!validated.ok) {
@@ -123,9 +123,15 @@ export function OrderKioskValuationSection({
           <tbody className="divide-y divide-border">
             {detail.items.map((item) => {
               const awaiting = isLineAwaitingValuation(item);
-              const unit = validated.ok
-                ? validated.lines.find((l) => l.itemId === item.id)?.unitPrice
-                : undefined;
+              const raw = String(drafts[item.id] ?? '').trim();
+              const fromDraft =
+                raw === '' ? null : parseUnitPriceInput(raw);
+              const unit =
+                fromDraft != null
+                  ? fromDraft
+                  : !awaiting
+                    ? item.unitPrice
+                    : null;
               const sub =
                 unit != null
                   ? Math.round(unit * item.quantity * 100) / 100
@@ -136,7 +142,7 @@ export function OrderKioskValuationSection({
                     <p className="font-medium text-foreground">
                       {item.productName}
                     </p>
-                    {awaiting ? (
+                    {awaiting && fromDraft == null ? (
                       <Badge
                         variant="outline"
                         className="mt-1 border-amber-200 bg-amber-50 text-[10px] text-amber-900"
@@ -153,7 +159,7 @@ export function OrderKioskValuationSection({
                       <Input
                         type="text"
                         inputMode="decimal"
-                        placeholder="0,00"
+                        placeholder="Pendiente"
                         aria-label={`Precio unitario ${item.productName}`}
                         disabled={busy}
                         value={drafts[item.id] ?? ''}
@@ -180,7 +186,9 @@ export function OrderKioskValuationSection({
                     </div>
                   </td>
                   <td className="px-3 py-2 align-top text-xs font-medium tabular-nums">
-                    {sub != null ? formatEuro(sub, detail.currency) : '—'}
+                    {sub != null
+                      ? formatEuro(sub, detail.currency)
+                      : PRICE_COPY.pendingValuation}
                   </td>
                 </tr>
               );
@@ -188,11 +196,29 @@ export function OrderKioskValuationSection({
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold">
-          Total calculado:{' '}
-          {liveTotal != null ? formatEuro(liveTotal, detail.currency) : '—'}
-        </p>
+      <div className="space-y-1 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+        <div className="flex flex-wrap justify-between gap-2">
+          <span className="text-muted-foreground">
+            {live.hasPending ? PRICE_COPY.valuedSubtotal : 'Total'}
+          </span>
+          <span className="tabular-nums font-semibold">
+            {formatEuro(live.valuedSubtotal, detail.currency)}
+          </span>
+        </div>
+        {live.hasPending ? (
+          <p className="text-xs text-amber-900">
+            {PRICE_COPY.definitivePending}
+            {live.pendingNames.length > 0
+              ? ` (${live.pendingNames.slice(0, 3).join(', ')}${
+                  live.pendingNames.length > 3
+                    ? ` y ${live.pendingNames.length - 3} más`
+                    : ''
+                })`
+              : ''}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button
           type="button"
           size="sm"
@@ -203,9 +229,9 @@ export function OrderKioskValuationSection({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Indica el precio de todas las líneas. Un precio 0 se guarda como{' '}
-        <strong>gratis</strong> de forma expresa (botón «Gratis»); un campo vacío
-        sigue «sin valorar». No se realiza ningún cobro al guardar.
+        Las líneas con precio conocido muestran su subtotal desde el primer
+        momento. Un campo vacío = sin valorar; el botón «Gratis» (0) es
+        gratuidad expresa. No se realiza ningún cobro al guardar.
       </p>
       {error ? (
         <p className="text-sm text-red-700" role="alert">

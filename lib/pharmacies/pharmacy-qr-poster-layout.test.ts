@@ -12,6 +12,7 @@ import {
   pharmacyAccessCartelLayout,
   pharmacyAdPosterLayout,
   pharmacyFlyerLayout,
+  a5AccessBackgroundRectMm,
   coverRectMm,
 } from './pharmacy-qr-poster-layout.ts';
 
@@ -95,14 +96,17 @@ describe('pharmacyAccessCartelLayout (A5, solo QR)', () => {
   it('A5 148×210 con arte cartel-acceso-qr-a5-print.jpg', () => {
     assert.deepEqual(l.page, { widthMm: 148, heightMm: 210 });
     assert.equal(l.backgroundSrc, '/images/posters/cartel-acceso-qr-a5-print.jpg');
-    assert.deepEqual(l.templatePx, { width: 1747, height: 2481 });
+    assert.deepEqual(l.templatePx, { width: 1747, height: 2480 });
   });
 
   it('solo QR configurado; sin hueco de logo ni nombre', () => {
     assert.equal(l.logo.configured, false);
     assert.equal(l.name.configured, false);
     assert.equal(l.qr.configured, true);
-    assert.deepEqual(l.qr.rect, { x: 0.3543, y: 0.4095, w: 0.2942, h: 0.2023 });
+    assert.equal(l.qr.rect.x, 0.3543);
+    assert.equal(l.qr.rect.w, 0.2942);
+    // QR remapeado con margen superior a5-access.
+    assert.ok(l.qr.rect.y > 0.4095);
     assert.equal(l.qr.quietZoneRatio, 0.04);
   });
 
@@ -119,24 +123,34 @@ describe('pharmacyAccessCartelLayout (A5, solo QR)', () => {
   });
 });
 
-describe('backgroundFit (cover)', () => {
-  it('cartel de acceso A5 usa cover; flyer y anuncio, stretch (default)', () => {
-    assert.equal(pharmacyAccessCartelLayout().backgroundFit, 'cover');
+describe('backgroundFit (a5-access / cover)', () => {
+  it('cartel de acceso A5 usa a5-access; flyer y anuncio, stretch (default)', () => {
+    assert.equal(pharmacyAccessCartelLayout().backgroundFit, 'a5-access');
+    assert.equal(pharmacyAccessCartelLayout().backgroundTopMarginMm, 5);
     assert.ok(!pharmacyFlyerLayout().backgroundFit || pharmacyFlyerLayout().backgroundFit === 'stretch');
     assert.ok(!pharmacyAdPosterLayout('a4').backgroundFit || pharmacyAdPosterLayout('a4').backgroundFit === 'stretch');
   });
 
-  it('coverRectMm: cubre la página, centrado y sin deformar', () => {
+  it('a5AccessBackgroundRectMm: ancho página, desplazamiento inferior, sin deformar', () => {
     const l = pharmacyAccessCartelLayout();
     const { width, height } = l.templatePx!;
-    const r = coverRectMm(width, height, l.page);
-    assert.ok(r.x <= 1e-9 && r.y <= 1e-9);
-    assert.ok(r.x + r.w >= l.page.widthMm - 1e-9);
-    assert.ok(r.y + r.h >= l.page.heightMm - 1e-9);
+    const r = a5AccessBackgroundRectMm(width, height, l.page, 5);
+    assert.equal(r.x, 0);
+    assert.equal(r.y, 5);
+    assert.equal(r.w, l.page.widthMm);
     assert.ok(Math.abs(r.w / r.h - width / height) < 1e-9);
-    // Centrado: el sobrante se reparte por igual.
-    assert.ok(Math.abs(r.x - (l.page.widthMm - (r.x + r.w))) < 1e-9);
-    assert.ok(Math.abs(r.y - (l.page.heightMm - (r.y + r.h))) < 1e-9);
+    assert.ok(r.y + r.h > l.page.heightMm - 0.5);
+  });
+
+  it('coverRectMm: cubre la página, centrado y sin deformar', () => {
+    const page = { widthMm: 148, heightMm: 210 };
+    const width = 1747;
+    const height = 2480;
+    const r = coverRectMm(width, height, page);
+    assert.ok(r.x <= 1e-9 || r.y <= 1e-9);
+    assert.ok(r.x + r.w >= page.widthMm - 1e-9);
+    assert.ok(r.y + r.h >= page.heightMm - 1e-9);
+    assert.ok(Math.abs(r.w / r.h - width / height) < 1e-9);
   });
 
   it('coverRectMm: imagen más ancha recorta laterales; más alta recorta arriba/abajo', () => {

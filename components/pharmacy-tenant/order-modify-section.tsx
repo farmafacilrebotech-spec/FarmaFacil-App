@@ -4,28 +4,22 @@ import * as React from 'react';
 
 import { modifyPharmacyOrderLinesAction } from '@/app/f/[pharmacyId]/pedidos/actions';
 import { OrderProductSearch } from '@/components/pharmacy-tenant/order-product-search';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatEuro } from '@/lib/orders/labels';
 import { formatOrderLinePriceLabel } from '@/lib/catalog/price-display';
 import {
   buildModifyOpsFromDraft,
+  previewModifyDraftAmount,
   type ModifyAddDraft,
 } from '@/lib/orders/modify-order-lines-draft';
-import {
-  validateModifyOrderOps,
-  type ModifyOrderLinesResult,
-} from '@/lib/orders/modify-order-lines-map';
-import { formatValuationRequiredMessage } from '@/lib/orders/order-line-pricing';
+import { validateModifyOrderOps } from '@/lib/orders/modify-order-lines-map';
 import type { PharmacyOrderDetail } from '@/lib/orders/types';
-
-type Preview = Extract<ModifyOrderLinesResult, { ok: true }>;
 
 /**
  * «Modificar pedido» (pedido sin cobrar, no public_qr). RPC 106.
- * Flujo: editar → vista previa (dry_run) → confirmar → guardar.
- * Altas: buscador del catálogo de la farmacia (nombre / marca / CN / EAN).
+ * Importes vivos + confirmación permanentes; dry-run interno al guardar.
+ * Altas: buscador del catálogo (nombre / marca / CN / EAN).
  */
 export function OrderModifySection({
   pharmacyId,
@@ -40,11 +34,11 @@ export function OrderModifySection({
   const [qty, setQty] = React.useState<Record<string, string>>({});
   const [removed, setRemoved] = React.useState<Record<string, boolean>>({});
   const [adds, setAdds] = React.useState<ModifyAddDraft[]>([]);
-  const [preview, setPreview] = React.useState<Preview | null>(null);
   const [confirmed, setConfirmed] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const addKey = React.useRef(0);
+  const savingRef = React.useRef(false);
 
   function reset() {
     const q: Record<string, string> = {};
@@ -52,20 +46,16 @@ export function OrderModifySection({
     setQty(q);
     setRemoved({});
     setAdds([]);
-    setPreview(null);
     setConfirmed(false);
     setError(null);
   }
 
-  // Reinicia el borrador al cambiar la versión del pedido en servidor.
   React.useEffect(() => {
     reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.id, detail.updatedAt]);
 
   function touch() {
-    // Cualquier edición invalida la vista previa y la confirmación.
-    setPreview(null);
     setConfirmed(false);
     setError(null);
   }
@@ -96,39 +86,59 @@ export function OrderModifySection({
       ? validation.message
       : null;
   const hasChanges = built.ok && built.ops.length > 0;
+  const live = previewModifyDraftAmount({
+    items: detail.items,
+    qtyDraft: qty,
+    removed,
+    adds,
+  });
+  const oldAmount = detail.totalAmount;
+  const delta = Math.round((live.newAmount - oldAmount) * 100) / 100;
+  const canSave =
+    hasChanges && draftError == null && confirmed && !busy && !savingRef.current;
 
-  async function run(confirm: boolean) {
-    if (!built.ok || built.ops.length === 0) return;
+  async function save() {
+    if (!canSave || !built.ok || built.ops.length === 0) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setBusy(true);
     setError(null);
-    const result = await modifyPharmacyOrderLinesAction({
-      pharmacyId,
-      orderId: detail.id,
-      ops: built.ops,
-      confirm,
-      expectedUpdatedAt: detail.updatedAt,
-    });
-    if (!result.ok) {
-      setError(result.error);
-      setPreview(null);
-      setConfirmed(false);
-      if (result.code === 'concurrent_modification') {
-        await onChanged();
+    try {
+      // Dry-run interno (validación servidor) antes de confirmar.
+      const preview = await modifyPharmacyOrderLinesAction({
+        pharmacyId,
+        orderId: detail.id,
+        ops: built.ops,
+        confirm: false,
+        expectedUpdatedAt: detail.updatedAt,
+      });
+      if (!preview.ok) {
+        setError(preview.error);
+        setConfirmed(false);
+        if (preview.code === 'concurrent_modification') await onChanged();
+        return;
       }
+      const result = await modifyPharmacyOrderLinesAction({
+        pharmacyId,
+        orderId: detail.id,
+        ops: built.ops,
+        confirm: true,
+        expectedUpdatedAt: detail.updatedAt,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        setConfirmed(false);
+        if (result.code === 'concurrent_modification') await onChanged();
+        return;
+      }
+      setOpen(false);
+      await onChanged(
+        `Pedido modificado: ${formatEuro(result.totalAmount, detail.currency)} (antes ${formatEuro(result.oldTotalAmount, detail.currency)}).`
+      );
+    } finally {
+      savingRef.current = false;
       setBusy(false);
-      return;
     }
-    if (!confirm) {
-      setPreview(result);
-      setConfirmed(false);
-      setBusy(false);
-      return;
-    }
-    setOpen(false);
-    await onChanged(
-      `Pedido modificado: ${formatEuro(result.totalAmount, detail.currency)} (antes ${formatEuro(result.oldTotalAmount, detail.currency)}).`
-    );
-    setBusy(false);
   }
 
   if (!open) {
@@ -156,7 +166,9 @@ export function OrderModifySection({
   return (
     <div className="space-y-3 rounded-lg border border-border p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">Modificar pedido</p>
+        <p className="text-sm font-medium">
+          Modificar pedido #{detail.displayNumber}
+        </p>
         <Button
           type="button"
           variant="ghost"
@@ -167,7 +179,7 @@ export function OrderModifySection({
             reset();
           }}
         >
-          Cerrar
+          Cancelar
         </Button>
       </div>
 
@@ -178,23 +190,24 @@ export function OrderModifySection({
               <th className="px-3 py-2 font-medium">Producto</th>
               <th className="px-3 py-2 font-medium">Cantidad</th>
               <th className="px-3 py-2 font-medium">Precio</th>
-              <th className="px-3 py-2 font-medium" />
+              <th className="px-3 py-2 font-medium">Acción</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {detail.items.map((item) => {
-              const isRemoved = removed[item.id] === true;
+              const isRemoved = Boolean(removed[item.id]);
               const returned = item.returnedQuantity ?? 0;
               return (
-                <tr key={item.id} className={isRemoved ? 'opacity-50' : ''}>
-                  <td className="px-3 py-2 align-top">
-                    <span className={isRemoved ? 'line-through' : ''}>
-                      {item.productName}
-                    </span>
+                <tr
+                  key={item.id}
+                  className={isRemoved ? 'bg-red-50/50 opacity-60' : undefined}
+                >
+                  <td className="px-3 py-2 align-top text-sm">
+                    <span className="font-medium">{item.productName}</span>
                     {returned > 0 ? (
-                      <p className="text-[11px] text-muted-foreground">
-                        {returned} ud. devuelta(s)
-                      </p>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        Devueltas: {returned}
+                      </span>
                     ) : null}
                   </td>
                   <td className="px-3 py-2 align-top">
@@ -312,6 +325,8 @@ export function OrderModifySection({
               quantity: String(quantity),
               productName: product.name,
               priceLabel: product.priceLabel,
+              unitPrice: product.price,
+              pricePending: product.pricePending,
             },
           ]);
         }}
@@ -321,82 +336,83 @@ export function OrderModifySection({
         la línea queda «sin valorar» hasta confirmar precio.
       </p>
 
+      <div className="space-y-1 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+        <div className="flex flex-wrap justify-between gap-2">
+          <span className="text-muted-foreground">Importe anterior</span>
+          <span className="tabular-nums font-medium">
+            {formatEuro(oldAmount, detail.currency)}
+          </span>
+        </div>
+        <div className="flex flex-wrap justify-between gap-2">
+          <span className="text-muted-foreground">Nuevo importe</span>
+          <span className="tabular-nums font-semibold">
+            {formatEuro(live.newAmount, detail.currency)}
+            {live.hasPending ? (
+              <span className="ml-2 text-xs font-normal text-amber-800">
+                (+ pendientes)
+              </span>
+            ) : null}
+          </span>
+        </div>
+        <div className="flex flex-wrap justify-between gap-2 border-t border-border/60 pt-1">
+          <span className="text-muted-foreground">Diferencia</span>
+          <span
+            className={`tabular-nums font-medium ${
+              delta > 0
+                ? 'text-emerald-800'
+                : delta < 0
+                  ? 'text-amber-900'
+                  : ''
+            }`}
+          >
+            {delta > 0 ? '+' : ''}
+            {formatEuro(delta, detail.currency)}
+          </span>
+        </div>
+      </div>
+
       {draftError && hasChanges ? (
         <p className="text-xs text-amber-800" role="status">
           {draftError}
         </p>
       ) : null}
-      {!built.ok ? (
-        <p className="text-xs text-amber-800" role="status">
-          {built.message}
-        </p>
-      ) : null}
+
+      <label className="flex items-start gap-2 text-xs">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={confirmed}
+          disabled={busy || !hasChanges || draftError != null}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        <span>
+          Confirmo estos cambios sobre el pedido #{detail.displayNumber}. El
+          número y el QR se conservan.
+        </span>
+      </label>
 
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           size="sm"
-          variant="secondary"
-          disabled={busy || !hasChanges || draftError != null}
-          onClick={() => void run(false)}
+          disabled={!canSave}
+          onClick={() => void save()}
         >
-          Ver vista previa
+          {busy ? 'Guardando…' : 'Guardar cambios'}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            setOpen(false);
+            reset();
+          }}
+        >
+          Cancelar
         </Button>
       </div>
-
-      {preview ? (
-        <div className="space-y-2 rounded-md border border-sky-200 bg-sky-50/60 p-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">Vista previa (no guardado)</Badge>
-            <span className="tabular-nums">
-              {formatEuro(preview.oldTotalAmount, detail.currency)} →{' '}
-              <strong>{formatEuro(preview.totalAmount, detail.currency)}</strong>
-            </span>
-          </div>
-          <ul className="space-y-1 text-xs">
-            {preview.lines.map((l) => (
-              <li key={l.itemId} className="flex justify-between gap-3">
-                <span>
-                  {l.quantity}× {l.productName}
-                  {l.pricePending ? (
-                    <span className="ml-2 text-amber-800">(sin valorar)</span>
-                  ) : null}
-                </span>
-                <span className="tabular-nums">
-                  {l.pricePending
-                    ? 'Pendiente'
-                    : formatEuro(l.lineTotal, detail.currency)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {preview.pendingProductNames.length > 0 ? (
-            <p className="text-xs text-amber-900">
-              {formatValuationRequiredMessage(preview.pendingProductNames)}
-            </p>
-          ) : null}
-          <label className="flex items-start gap-2 text-xs">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={confirmed}
-              disabled={busy}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />
-            <span>
-              Confirmo estos cambios sobre el pedido #{detail.displayNumber}.
-            </span>
-          </label>
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy || !confirmed}
-            onClick={() => void run(true)}
-          >
-            Guardar cambios
-          </Button>
-        </div>
-      ) : null}
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">

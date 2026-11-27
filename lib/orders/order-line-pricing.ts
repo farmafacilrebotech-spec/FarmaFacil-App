@@ -107,6 +107,45 @@ export function validateKioskLinePrices(input: {
   return { ok: true, lines };
 }
 
+/**
+ * Subtotal de líneas ya valoradas / con precio en borrador.
+ * No exige que todas las líneas estén completas (a diferencia de validate*).
+ */
+export function previewValuedSubtotal(input: {
+  items: ReadonlyArray<{
+    id: string;
+    quantity: number;
+    unitPrice: number;
+    productName: string;
+    pricePending?: boolean;
+    availabilityStatus?: string | null;
+    pricedAt?: string | null;
+  }>;
+  drafts: Readonly<Record<string, string | undefined>>;
+}): { valuedSubtotal: number; pendingNames: string[]; hasPending: boolean } {
+  let cents = 0;
+  const pendingNames: string[] = [];
+  for (const item of input.items) {
+    if (item.availabilityStatus === 'unavailable') continue;
+    const raw = String(input.drafts[item.id] ?? '').trim();
+    const fromDraft = raw === '' ? null : parseUnitPriceInput(raw);
+    if (fromDraft != null) {
+      cents += Math.round(fromDraft * item.quantity * 100);
+      continue;
+    }
+    if (!isLineAwaitingValuation(item)) {
+      cents += Math.round(item.unitPrice * item.quantity * 100);
+      continue;
+    }
+    pendingNames.push(item.productName);
+  }
+  return {
+    valuedSubtotal: cents / 100,
+    pendingNames,
+    hasPending: pendingNames.length > 0,
+  };
+}
+
 /** Total de vista previa a partir de borradores ya validados. */
 export function previewKioskTotal(
   items: ReadonlyArray<{ id: string; quantity: number }>,
