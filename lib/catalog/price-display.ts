@@ -10,7 +10,8 @@ export const PRICE_COPY = {
   consultPrice: 'Consultar precio',
   pendingValuation: 'Pendiente de valoración',
   valuedSubtotal: 'Subtotal valorado',
-  definitivePending: 'Importe definitivo pendiente de confirmar',
+  /** Ticket térmico / pantallas cliente: texto de importe no cerrado. */
+  definitivePending: 'Importe definitivo pendiente de valoración',
   free: 'Gratis',
 } as const;
 

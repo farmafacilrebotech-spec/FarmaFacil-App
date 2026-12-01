@@ -12,14 +12,26 @@ import type { OrderProductSearchHit } from '@/lib/orders/search-products-for-ord
 type Props = {
   pharmacyId: string;
   disabled?: boolean;
+  /**
+   * Solo si la farmacia tiene habilitada la visualización de stock
+   * (mismo criterio que el catálogo: desactivado por defecto).
+   * El stock nunca bloquea la selección.
+   */
+  showStock?: boolean;
   onPick: (product: OrderProductSearchHit, quantity: number) => void;
 };
 
 /**
  * Buscador de catálogo (nombre / marca / CN / EAN / SKU) para añadir líneas
- * al modificar un pedido. Stock informativo, no bloqueante.
+ * al modificar un pedido. Stock informativo y no bloqueante; oculto salvo
+ * `showStock`.
  */
-export function OrderProductSearch({ pharmacyId, disabled, onPick }: Props) {
+export function OrderProductSearch({
+  pharmacyId,
+  disabled,
+  showStock = false,
+  onPick,
+}: Props) {
   const [q, setQ] = React.useState('');
   const [qty, setQty] = React.useState('1');
   const [hits, setHits] = React.useState<OrderProductSearchHit[]>([]);
@@ -175,10 +187,12 @@ export function OrderProductSearch({ pharmacyId, disabled, onPick }: Props) {
                     >
                       {hit.priceLabel}
                     </span>
-                    <span className="text-muted-foreground">
-                      Stock {hit.stock}
-                      {hit.stock <= 0 ? ' (no bloquea)' : ''}
-                    </span>
+                    {showStock ? (
+                      <span className="text-muted-foreground">
+                        Stock {hit.stock}
+                        {hit.stock <= 0 ? ' (no bloquea)' : ''}
+                      </span>
+                    ) : null}
                   </span>
                 </span>
               </button>

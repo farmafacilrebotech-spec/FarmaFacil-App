@@ -1,5 +1,13 @@
 import { isOrderLinePricePending } from '../catalog/price-display.ts';
 
+/** Resumen público de devoluciones (sin motivos ni auditoría). */
+export type PublicOrderReturnsSummary = {
+  hasReturns: boolean;
+  returnedAmount: number;
+  /** Última devolución registrada: parcial o total. */
+  kind?: 'partial' | 'total';
+};
+
 /** Snapshot público de pedido (mismo shape que `getOrderByAccessToken`). */
 export type PublicOrderSnapshot = {
   displayNumber: string;
@@ -16,7 +24,11 @@ export type PublicOrderSnapshot = {
     lineTotal: number;
     /** 106: false + 0 € = «Gratis»; ausente = legacy (0 € → pendiente). */
     pricePending?: boolean;
+    /** 108: unidades ya devueltas (0..quantity). */
+    returnedQuantity?: number;
   }>;
+  /** 108: agregados de devolución; ausente si la RPC aún no lo expone. */
+  returns?: PublicOrderReturnsSummary;
 };
 
 export type PublicOrderRefreshResult =
@@ -26,7 +38,10 @@ export type PublicOrderRefreshResult =
 /** Intervalo de sondeo mientras la pestaña está visible. */
 export const PUBLIC_ORDER_POLL_INTERVAL_MS = 20_000;
 
-/** Estados finales: no tiene sentido seguir consultando. */
+/**
+ * Estado operativo cerrado para la barra de progreso.
+ * Las devoluciones pueden ocurrir tras `delivered`: el sondeo NO se detiene aquí.
+ */
 export function isTerminalOrderStatus(status: string): boolean {
   return status === 'delivered' || status === 'cancelled';
 }
@@ -99,6 +114,10 @@ export function isOrderPaid(paymentStatus: string): boolean {
   return paymentStatus === 'paid';
 }
 
+export function isOrderRefunded(paymentStatus: string): boolean {
+  return paymentStatus === 'refunded';
+}
+
 export type PublicOrderTotals = {
   hasPending: boolean;
   valuedSubtotal: number;
@@ -114,14 +133,51 @@ export function computePublicOrderTotals(
   return { hasPending, valuedSubtotal };
 }
 
-/** Decide si el sondeo automático debe ejecutarse ahora. */
+export type PublicOrderMoneySummary = {
+  originalAmount: number;
+  returnedAmount: number;
+  netAmount: number;
+  hasReturns: boolean;
+  returnKind?: 'partial' | 'total';
+  /** Devolución registrada en farmacia (puede no implicar reembolso monetario). */
+  returnRegistered: boolean;
+  /** Reembolso monetario marcado en el pedido (`payment_status = refunded`). */
+  monetaryRefundDone: boolean;
+};
+
+/**
+ * Importes públicos tras devoluciones.
+ * Conserva el total histórico (`totalAmount`) como importe original.
+ */
+export function computePublicOrderMoneySummary(
+  order: Pick<PublicOrderSnapshot, 'totalAmount' | 'paymentStatus' | 'returns'>
+): PublicOrderMoneySummary {
+  const returnedAmount = Math.max(0, Number(order.returns?.returnedAmount ?? 0));
+  const hasReturns = Boolean(order.returns?.hasReturns) || returnedAmount > 0;
+  const originalAmount = Number(order.totalAmount) || 0;
+  const netAmount = Math.max(0, Math.round((originalAmount - returnedAmount) * 100) / 100);
+  return {
+    originalAmount,
+    returnedAmount,
+    netAmount,
+    hasReturns,
+    returnKind: order.returns?.kind,
+    returnRegistered: hasReturns,
+    monetaryRefundDone: isOrderRefunded(order.paymentStatus),
+  };
+}
+
+/**
+ * Decide si el sondeo automático debe ejecutarse ahora.
+ * Sigue activo en pedidos entregados (devoluciones posteriores).
+ * Solo exige pestaña visible; el enlace caducado lo corta el fetch.
+ */
 export function shouldPollOrder(opts: {
   visibilityState: string;
   orderStatus: string;
 }): boolean {
-  return (
-    opts.visibilityState === 'visible' && !isTerminalOrderStatus(opts.orderStatus)
-  );
+  void opts.orderStatus;
+  return opts.visibilityState === 'visible';
 }
 
 /**

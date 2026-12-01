@@ -102,7 +102,14 @@ export type PublicOrderByToken =
           lineTotal: number;
           /** 106: ausente si la RPC aún no lo devuelve (fallback unitPrice===0). */
           pricePending?: boolean;
+          /** 108: unidades devueltas. */
+          returnedQuantity?: number;
         }>;
+        returns?: {
+          hasReturns: boolean;
+          returnedAmount: number;
+          kind?: 'partial' | 'total';
+        };
       };
     }
   | { ok: false; error: string };
@@ -138,6 +145,10 @@ export async function getOrderByAccessToken(
 
   const order = payload.order as Record<string, unknown>;
   const itemsRaw = Array.isArray(order.items) ? order.items : [];
+  const returnsRaw =
+    order.returns && typeof order.returns === 'object'
+      ? (order.returns as Record<string, unknown>)
+      : null;
 
   return {
     ok: true,
@@ -160,8 +171,24 @@ export async function getOrderByAccessToken(
             typeof item.price_pending === 'boolean'
               ? item.price_pending
               : undefined,
+          returnedQuantity:
+            item.returned_quantity == null
+              ? undefined
+              : Number(item.returned_quantity) || 0,
         };
       }),
+      returns: returnsRaw
+        ? {
+            hasReturns: returnsRaw.has_returns === true,
+            returnedAmount: Number(returnsRaw.returned_amount ?? 0) || 0,
+            kind:
+              returnsRaw.kind === 'total'
+                ? 'total'
+                : returnsRaw.kind === 'partial'
+                  ? 'partial'
+                  : undefined,
+          }
+        : undefined,
     },
   };
 }

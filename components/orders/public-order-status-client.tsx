@@ -8,14 +8,16 @@ import {
   formatOrderLinePriceLabel,
   isOrderLinePricePending,
 } from '@/lib/catalog/price-display';
+import { orderLineUnitHint } from '@/lib/orders/order-line-amount-display';
 import {
   PUBLIC_ORDER_POLL_INTERVAL_MS,
+  computePublicOrderMoneySummary,
   computePublicOrderTotals,
   createOrderRefresher,
   formatLastUpdated,
   getOrderProgressSteps,
   isOrderPaid,
-  isTerminalOrderStatus,
+  isOrderRefunded,
   orderStatusLabel,
   shouldPollOrder,
   type PublicOrderSnapshot,
@@ -83,7 +85,6 @@ export function PublicOrderStatusClient({
   }, []);
 
   React.useEffect(() => {
-    if (isTerminalOrderStatus(orderStatus)) return;
     const refresher = refresherRef.current;
     if (!refresher) return;
 
@@ -116,7 +117,7 @@ export function PublicOrderStatusClient({
       }
     };
     const onFocus = () => {
-      if (canPoll()) void refresher.refresh();
+      if (document.visibilityState === 'visible') void refresher.refresh();
     };
 
     if (document.visibilityState === 'visible') start();
@@ -130,9 +131,12 @@ export function PublicOrderStatusClient({
   }, [orderStatus]);
 
   const { hasPending, valuedSubtotal } = computePublicOrderTotals(order.items);
+  const money = computePublicOrderMoneySummary(order);
   const steps = getOrderProgressSteps(orderStatus);
   const paid = isOrderPaid(order.paymentStatus);
+  const refunded = isOrderRefunded(order.paymentStatus);
   const unpaid = order.paymentStatus === 'unpaid';
+  const moneyFmt = (n: number) => formatMoney(n, order.currency);
 
   return (
     <div className="mx-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
@@ -196,30 +200,72 @@ export function PublicOrderStatusClient({
       <ul className="mt-6 divide-y divide-dashed divide-slate-200 border-t border-dashed border-slate-200">
         {order.items.map((item, idx) => {
           const pending = isOrderLinePricePending(item);
+          const returned = item.returnedQuantity ?? 0;
+          const unitHint =
+            !pending && item.unitPrice > 0
+              ? orderLineUnitHint(item, moneyFmt)
+              : null;
           return (
             <li key={`${item.productName}-${idx}`} className="py-3">
-              <p className="w-full break-words text-base font-medium text-[#0B0B0B]">
-                {item.quantity}× {item.productName}
-              </p>
-              <p
-                className={cn(
-                  'mt-0.5 text-sm',
-                  pending
-                    ? 'font-medium text-amber-800'
-                    : 'font-semibold text-slate-800'
-                )}
-              >
-                {pending || item.unitPrice === 0
-                  ? formatOrderLinePriceLabel(item)
-                  : formatMoney(item.unitPrice, order.currency)}
-              </p>
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 flex-1 break-words text-base font-medium text-[#0B0B0B]">
+                  {item.quantity}× {item.productName}
+                </p>
+                <p
+                  className={cn(
+                    'shrink-0 text-sm',
+                    pending
+                      ? 'font-medium text-amber-800'
+                      : 'font-semibold text-slate-800'
+                  )}
+                >
+                  {pending || item.unitPrice === 0
+                    ? formatOrderLinePriceLabel(item)
+                    : moneyFmt(item.lineTotal)}
+                </p>
+              </div>
+              {unitHint ? (
+                <p className="mt-0.5 text-sm text-slate-500">{unitHint}</p>
+              ) : null}
+              {returned > 0 ? (
+                <p className="mt-1 text-sm text-slate-600">
+                  {returned} de {item.quantity}{' '}
+                  {returned === 1 ? 'unidad devuelta' : 'unidades devueltas'}
+                </p>
+              ) : null}
             </li>
           );
         })}
       </ul>
 
       <div className="border-t border-dashed border-slate-200 pt-4">
-        {hasPending ? (
+        {money.hasReturns ? (
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between gap-3">
+              <span>Importe original</span>
+              <span className="shrink-0 font-medium">
+                {moneyFmt(money.originalAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span>
+                Devoluciones
+                {money.returnKind === 'total'
+                  ? ' (total)'
+                  : money.returnKind === 'partial'
+                    ? ' (parcial)'
+                    : ''}
+              </span>
+              <span className="shrink-0 font-medium">
+                −{moneyFmt(money.returnedAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3 text-base font-bold">
+              <span>Importe neto</span>
+              <span className="shrink-0">{moneyFmt(money.netAmount)}</span>
+            </div>
+          </div>
+        ) : hasPending ? (
           <>
             <div className="flex justify-between gap-3 text-base font-semibold">
               <span>{PRICE_COPY.valuedSubtotal}</span>
@@ -241,20 +287,34 @@ export function PublicOrderStatusClient({
         )}
       </div>
 
-      {paid ? (
+      {money.returnRegistered ? (
+        <p className="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-800">
+          Devolución registrada en farmacia
+          {money.returnKind === 'total'
+            ? ' (total)'
+            : money.returnKind === 'partial'
+              ? ' (parcial)'
+              : ''}
+        </p>
+      ) : null}
+
+      {refunded ? (
+        <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-center text-base font-semibold text-emerald-900">
+          Reembolso realizado
+        </p>
+      ) : paid ? (
         <p className="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-center text-base font-semibold text-emerald-900">
           Pagado
         </p>
-      ) : unpaid && orderStatus !== 'pending_payment' && orderStatus !== 'cancelled' ? (
+      ) : unpaid &&
+        orderStatus !== 'pending_payment' &&
+        orderStatus !== 'cancelled' ? (
         <p className="mt-5 rounded-2xl bg-amber-50 px-4 py-3 text-center text-base font-semibold text-amber-950">
           Pago pendiente en mostrador
         </p>
       ) : null}
 
-      <p
-        className="mt-5 text-center text-xs text-slate-400"
-        aria-live="off"
-      >
+      <p className="mt-5 text-center text-xs text-slate-400" aria-live="off">
         {lastUpdated ? (
           <>
             Actualizado a las {formatLastUpdated(lastUpdated)}
@@ -265,7 +325,7 @@ export function PublicOrderStatusClient({
         )}
       </p>
       <p className="mt-2 text-center text-sm text-slate-500">
-        Tu farmacia, más cerca de tus clientes
+        Gracias por confiar en tu farmacia
       </p>
     </div>
   );

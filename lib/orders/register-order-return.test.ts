@@ -61,6 +61,44 @@ describe('validateReturnRequest', () => {
     assert.equal(r.ok === false && r.code, 'return_quantity_exceeded');
   });
 
+  it('parcial: deja unidades restantes devolvibles', () => {
+    const r = validateReturnRequest({
+      items: [{ itemId: I1, quantity: 1 }],
+      reason: 'parcial',
+      lines,
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.deepEqual(r.items, [{ itemId: I1, quantity: 1 }]);
+    // Tras devolver 1 de las 2 restantes (ya había 1 devuelta), quedan 1.
+    const after = [{ id: I1, quantity: 3, returnedQuantity: 2 }, lines[1]];
+    assert.equal(returnableQuantity(after[0]), 1);
+  });
+
+  it('total acumulada: agota lo devolvible de todas las líneas', () => {
+    const r = validateReturnRequest({
+      items: [
+        { itemId: I1, quantity: 2 },
+        { itemId: I2, quantity: 2 },
+      ],
+      reason: 'total',
+      lines,
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(r.items.length, 2);
+  });
+
+  it('prevención de devolución duplicada tras agotar línea', () => {
+    const exhausted = [{ id: I1, quantity: 3, returnedQuantity: 3 }, lines[1]];
+    const r = validateReturnRequest({
+      items: [{ itemId: I1, quantity: 1 }],
+      reason: 'otra vez',
+      lines: exhausted,
+    });
+    assert.equal(r.ok === false && r.code, 'return_quantity_exceeded');
+  });
+
   it('línea ajena, duplicada, negativa o NaN', () => {
     const base = { reason: 'x', lines };
     assert.equal(

@@ -14,36 +14,30 @@ import kotlin.math.roundToInt
 /**
  * Renderer de ticket kiosko (producción, papel 80 mm).
  *
- * Composición restaurada del diseño físico aceptado (ticket ~0186):
- * márgenes estrechos, pedido moderado, TOTAL destacado.
- *
- * Diferencias funcionales K02 sobre ese diseño (sin rediseñar):
- * - logo monocromo corporativo (sin texto «FARMAFÁCIL» debajo)
- * - «Pendiente de valoración» si importe 0
- * - un único mensaje «Pago pendiente en mostrador» cuando corresponde
- * - QR seguro de seguimiento + CTA
- * - eslogan corporativo al final
- *
- * Usado por [IcodUsbPrinter.printKioskTicket] y por la prueba debug.
+ * Jerarquía Pedido 0015:
+ * logo circular → FARMAFÁCIL → farmacia → Pedido N → líneas → TOTAL/SUBTOTAL →
+ * pago → QR grande → «Escanea…» → «Gracias por confiar en tu farmacia».
  */
 object KioskTicketBitmap {
 
-    /** Marca de texto: ya NO se imprime (el logo la incluye). Solo referencia debug. */
     const val BRAND = "FARMAFÁCIL"
 
     const val PENDING_VALUATION = "Pendiente de valoración"
-    const val VALUED_SUBTOTAL_PREFIX = "Subtotal valorado:"
-    const val DEFINITIVE_PENDING = "Importe definitivo pendiente de confirmar"
+    const val SUBTOTAL_PREFIX = "SUBTOTAL:"
+    const val TOTAL_PREFIX = "TOTAL:"
+    const val DEFINITIVE_PENDING = "Importe definitivo pendiente de valoración"
     const val PAYMENT_PENDING_COUNTER = "Pago pendiente en mostrador"
-    const val QR_CAPTION = "Consulta el estado de tu pedido"
-    const val SLOGAN = "Tu farmacia, más cerca de tus clientes"
+    const val QR_CAPTION = "Escanea para consultar el estado de tu pedido"
+    const val SLOGAN = "Gracias por confiar en tu farmacia"
 
-    /** Diámetro del logo ≈ 48 % del ancho imprimible (mismo ratio 0186). */
+    /** Diámetro del logo ≈ 48 % del ancho imprimible. */
     private const val LOGO_WIDTH_RATIO = 0.48f
 
     data class ItemLine(
         val left: String,
         val right: String,
+        /** p. ej. «7,93 € / ud.» cuando qty > 1. */
+        val detail: String? = null,
     )
 
     /**
@@ -52,8 +46,7 @@ object KioskTicketBitmap {
      */
     data class Content(
         val headline: String,
-        /** Vacío en producción: el logo ya incluye la marca. */
-        val brand: String = "",
+        val brand: String = BRAND,
         val pharmacyName: String,
         val ticketNumber: String,
         val items: List<ItemLine>,
@@ -77,6 +70,11 @@ object KioskTicketBitmap {
                     } else {
                         valuedCents += (item.lineTotal * 100.0).roundToInt()
                     }
+                    val detail = if (!pending && item.quantity > 1) {
+                        "${formatMoney(item.unitPrice, payload.currency)} / ud."
+                    } else {
+                        null
+                    }
                     ItemLine(
                         left = "${item.quantity}× ${item.productName}",
                         right = if (pending) {
@@ -84,13 +82,14 @@ object KioskTicketBitmap {
                         } else {
                             formatMoney(item.lineTotal, payload.currency)
                         },
+                        detail = detail,
                     )
                 }
                 // Misma lógica que el ticket web: sin TOTAL si hay pendientes.
                 val totalLabel = if (anyPending) {
-                    "$VALUED_SUBTOTAL_PREFIX ${formatMoney(valuedCents / 100.0, payload.currency)}"
+                    "$SUBTOTAL_PREFIX ${formatMoney(valuedCents / 100.0, payload.currency)}"
                 } else {
-                    "TOTAL: ${formatMoney(payload.totalAmount, payload.currency)}"
+                    "$TOTAL_PREFIX ${formatMoney(payload.totalAmount, payload.currency)}"
                 }
                 val footers = buildList {
                     if (anyPending) add(DEFINITIVE_PENDING)
@@ -98,7 +97,7 @@ object KioskTicketBitmap {
                 }
                 return Content(
                     headline = "Pedido ${payload.displayNumber}",
-                    brand = "",
+                    brand = BRAND,
                     pharmacyName = payload.pharmacyName,
                     ticketNumber = payload.displayNumber,
                     items = items,
@@ -116,14 +115,14 @@ object KioskTicketBitmap {
             fun sampleDebugV2(): Content {
                 return Content(
                     headline = "PRUEBA GRANDE V2",
-                    brand = "",
+                    brand = BRAND,
                     pharmacyName = "Farmacia de prueba",
                     ticketNumber = "FF-0001",
                     items = listOf(
                         ItemLine("1× Ibuprofeno 400 mg", "4,50 €"),
                         ItemLine("1× Crema hidratante", "8,00 €"),
                     ),
-                    totalLabel = "TOTAL: 12,50 €",
+                    totalLabel = "$TOTAL_PREFIX 12,50 €",
                     paymentLine = formatPaymentLine("unpaid"),
                     footerLines = paymentFooterLines("unpaid"),
                     qrPayload = "FARMAFACIL-DEBUG-QR",
@@ -180,6 +179,7 @@ object KioskTicketBitmap {
             for (item in content.items) {
                 add(item.left)
                 add(item.right)
+                item.detail?.let { add(it) }
             }
             add(content.totalLabel)
             content.paymentLine?.let { add(it) }
@@ -207,18 +207,18 @@ object KioskTicketBitmap {
      */
     fun render(widthDots: Int, content: Content, logo: Bitmap? = null): Bitmap {
         val w = widthDots.coerceIn(192, 832)
-        // Márgenes del diseño 0186 (estrechos; no el 5 % de la regresión 0187).
         val edge = max(2, (w * 0.015f).roundToInt())
         val contentWidth = (w - 2 * edge).toFloat()
 
-        // Tipografía 0186: pedido moderado; TOTAL el elemento más grande.
-        val brandPaint = paint(Typeface.BOLD, sizeFor(w, 0.07f, 22f, 34f))
-        val pharmacyPaint = paint(Typeface.NORMAL, sizeFor(w, 0.055f, 18f, 28f))
-        val headlinePaint = paint(Typeface.BOLD, sizeFor(w, 0.10f, 32f, 48f))
+        // Tipografía 0015: FARMAFÁCIL bold; Pedido destacado; TOTAL el mayor.
+        val brandPaint = paint(Typeface.BOLD, sizeFor(w, 0.065f, 20f, 32f))
+        val pharmacyPaint = paint(Typeface.NORMAL, sizeFor(w, 0.050f, 16f, 26f))
+        val headlinePaint = paint(Typeface.BOLD, sizeFor(w, 0.095f, 30f, 46f))
         val productPaint = paint(Typeface.NORMAL, sizeFor(w, 0.052f, 17f, 26f))
+        val detailPaint = paint(Typeface.NORMAL, sizeFor(w, 0.042f, 14f, 20f))
         val totalPaint = paint(Typeface.BOLD, sizeFor(w, 0.13f, 40f, 64f))
         val smallPaint = paint(Typeface.NORMAL, sizeFor(w, 0.045f, 15f, 22f))
-        val sloganPaint = paint(Typeface.BOLD, sizeFor(w, 0.042f, 14f, 22f))
+        val sloganPaint = paint(Typeface.NORMAL, sizeFor(w, 0.042f, 14f, 22f))
         val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             strokeWidth = max(3f, w / 120f)
@@ -245,8 +245,12 @@ object KioskTicketBitmap {
 
         val rowWidth = contentWidth
         fun itemHeight(item: ItemLine): Int {
-            var rowH = h(productPaint) + 2
-            if (needsSecondLine(item, productPaint, rowWidth)) rowH += h(productPaint)
+            val leftLines = wrapText(item.left, productPaint, rowWidth * 0.62f).size.coerceAtLeast(1)
+            var rowH = h(productPaint) * leftLines + 2
+            if (needsSecondLine(item, productPaint, rowWidth) && leftLines == 1) {
+                rowH += h(productPaint)
+            }
+            if (!item.detail.isNullOrBlank()) rowH += h(detailPaint)
             return rowH
         }
 
@@ -283,11 +287,11 @@ object KioskTicketBitmap {
             measured += gap
             measured += qrSize
             measured += gap / 2
-            measured += h(smallPaint)
+            measured += h(smallPaint) * wrapText(content.qrCaption, smallPaint, contentWidth).size.coerceAtLeast(1)
         }
         if (content.slogan.isNotBlank()) {
             measured += gap
-            measured += h(sloganPaint)
+            measured += h(sloganPaint) * wrapText(content.slogan, sloganPaint, contentWidth).size.coerceAtLeast(1)
         }
         measured += gap
         measured += edge
@@ -321,7 +325,7 @@ object KioskTicketBitmap {
         y += gap.toFloat()
 
         for (item in content.items) {
-            y = drawProductRow(canvas, item, x0, x1, y, productPaint)
+            y = drawProductRow(canvas, item, x0, x1, y, productPaint, detailPaint)
         }
 
         if (content.items.isNotEmpty()) {
@@ -351,17 +355,16 @@ object KioskTicketBitmap {
                 KioskTicketQr.targetSize(w, contentWidth.toInt()),
             )
             val qx = ((w - qrBitmap.width) / 2f).coerceAtLeast(0f)
-            // Sin filtro: módulos nítidos.
             canvas.drawBitmap(qrBitmap, qx, y, null)
             y += qrBitmap.height.toFloat()
             if (!qrBitmap.isRecycled) qrBitmap.recycle()
             y += gap / 2f
-            y = drawCentered(canvas, content.qrCaption, w, y, smallPaint)
+            y = drawCenteredWrapped(canvas, content.qrCaption, w, y, smallPaint, contentWidth)
         }
 
         if (content.slogan.isNotBlank()) {
             y += gap.toFloat()
-            drawCentered(canvas, content.slogan, w, y, sloganPaint)
+            drawCenteredWrapped(canvas, content.slogan, w, y, sloganPaint, contentWidth)
         }
 
         return bitmap
@@ -402,11 +405,6 @@ object KioskTicketBitmap {
             .coerceAtLeast(paint.textSize.roundToInt() + 4)
     }
 
-    /**
-     * Centrado al estilo 0186. Solo reduce tamaño si el texto no cabe
-     * (p. ej. «TOTAL: Pendiente de valoración»), sin cambiar la jerarquía
-     * tipográfica cuando sí cabe.
-     */
     private fun drawCentered(
         canvas: Canvas,
         text: String,
@@ -429,6 +427,21 @@ object KioskTicketBitmap {
         return top + baseHeight
     }
 
+    private fun drawCenteredWrapped(
+        canvas: Canvas,
+        text: String,
+        width: Int,
+        top: Float,
+        paint: Paint,
+        maxWidth: Float,
+    ): Float {
+        var y = top
+        for (line in wrapText(text, paint, maxWidth)) {
+            y = drawCentered(canvas, line, width, y, paint)
+        }
+        return y
+    }
+
     /** Importes largos («Pendiente de valoración») pasan a una segunda línea alineada a la derecha. */
     private fun needsSecondLine(item: ItemLine, paint: Paint, rowWidth: Float): Boolean {
         val rightW = paint.measureText(item.right)
@@ -442,24 +455,73 @@ object KioskTicketBitmap {
         x1: Float,
         y: Float,
         paint: Paint,
+        detailPaint: Paint,
     ): Float {
         val fm = paint.fontMetrics
         val rowWidth = x1 - x0
         val rightW = paint.measureText(item.right)
-        val twoLines = needsSecondLine(item, paint, rowWidth)
-        var cursor = y
-        if (twoLines) {
-            val leftText = ellipsize(item.left, paint, rowWidth)
-            canvas.drawText(leftText, x0, cursor - fm.ascent, paint)
-            cursor += lineHeight(paint)
-            canvas.drawText(item.right, x1 - rightW, cursor - fm.ascent, paint)
+        val twoLinesPrice = needsSecondLine(item, paint, rowWidth)
+        val maxLeft = if (twoLinesPrice) {
+            rowWidth
         } else {
-            val maxLeft = (rowWidth - rightW - 12f).coerceAtLeast(40f)
-            val leftText = ellipsize(item.left, paint, maxLeft)
-            canvas.drawText(leftText, x0, cursor - fm.ascent, paint)
-            canvas.drawText(item.right, x1 - rightW, cursor - fm.ascent, paint)
+            (rowWidth - rightW - 12f).coerceAtLeast(40f)
         }
-        return cursor + lineHeight(paint) + 2f
+        val leftLines = wrapText(item.left, paint, maxLeft)
+        var cursor = y
+        leftLines.forEachIndexed { index, line ->
+            canvas.drawText(line, x0, cursor - fm.ascent, paint)
+            if (!twoLinesPrice && index == 0) {
+                canvas.drawText(item.right, x1 - rightW, cursor - fm.ascent, paint)
+            }
+            cursor += lineHeight(paint)
+        }
+        if (twoLinesPrice) {
+            canvas.drawText(item.right, x1 - rightW, cursor - fm.ascent, paint)
+            cursor += lineHeight(paint)
+        }
+        if (!item.detail.isNullOrBlank()) {
+            val dfm = detailPaint.fontMetrics
+            canvas.drawText(item.detail, x0, cursor - dfm.ascent, detailPaint)
+            cursor += lineHeight(detailPaint)
+        }
+        return cursor + 2f
+    }
+
+    /** Parte el texto en varias líneas por palabras; no trunca con «…» si cabe en 4 líneas. */
+    private fun wrapText(text: String, paint: Paint, maxWidth: Float): List<String> {
+        if (text.isEmpty()) return listOf("")
+        if (paint.measureText(text) <= maxWidth) return listOf(text)
+        val words = text.split(' ')
+        val lines = ArrayList<String>()
+        var current = StringBuilder()
+        for (word in words) {
+            val candidate = if (current.isEmpty()) word else "${current} $word"
+            if (paint.measureText(candidate) <= maxWidth) {
+                current = StringBuilder(candidate)
+            } else {
+                if (current.isNotEmpty()) lines.add(current.toString())
+                if (paint.measureText(word) <= maxWidth) {
+                    current = StringBuilder(word)
+                } else {
+                    // Palabra más larga que el ancho: parte por caracteres.
+                    var chunk = ""
+                    for (ch in word) {
+                        val next = chunk + ch
+                        if (paint.measureText(next) <= maxWidth) {
+                            chunk = next
+                        } else {
+                            if (chunk.isNotEmpty()) lines.add(chunk)
+                            chunk = ch.toString()
+                        }
+                    }
+                    current = StringBuilder(chunk)
+                }
+            }
+            if (lines.size >= 4) break
+        }
+        if (current.isNotEmpty() && lines.size < 4) lines.add(current.toString())
+        if (lines.isEmpty()) lines.add(ellipsize(text, paint, maxWidth))
+        return lines
     }
 
     private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {

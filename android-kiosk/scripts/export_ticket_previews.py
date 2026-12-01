@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
-Previsualización 80 mm alineada con KioskTicketBitmap (métricas diseño 0186 + K02).
+Previsualización 80 mm alineada con KioskTicketBitmap (jerarquía Pedido 0015).
 
 No sustituye la prueba física; replica tipografía/márgenes/QR del renderer nativo
 para aprobación visual previa al APK.
 """
 from __future__ import annotations
 
-import math
 import os
 from pathlib import Path
 
@@ -32,6 +31,11 @@ LOGO_CANDIDATES = [
 ]
 OUT_DIR = Path(os.environ.get("TICKET_PREVIEW_DIR", str(Path.home() / "Desktop")))
 QR_URL = "https://farmafacil-staging.vercel.app/o/abcdefghijklmnopqrstuvwxyz0123456789ABCD"
+
+BRAND = "FARMAFÁCIL"
+QR_CAPTION = "Escanea para consultar el estado de tu pedido"
+SLOGAN = "Gracias por confiar en tu farmacia"
+DEFINITIVE_PENDING = "Importe definitivo pendiente de valoración"
 
 
 def size_for(w: int, ratio: float, mn: float, mx: float) -> float:
@@ -59,11 +63,9 @@ def load_logo(target: int) -> Image.Image:
         if path.is_file():
             img = Image.open(path).convert("RGBA")
             img = img.resize((target, target), Image.Resampling.LANCZOS)
-            # Asegurar B/N puro sobre blanco
             bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
             composed = Image.alpha_composite(bg, img).convert("L")
             return composed.convert("RGB")
-    # Fallback disco
     img = Image.new("RGB", (target, target), (255, 255, 255))
     d = ImageDraw.Draw(img)
     d.ellipse((4, 4, target - 5, target - 5), outline=(0, 0, 0), width=max(3, target // 40))
@@ -113,7 +115,6 @@ def draw_centered(
     max_w = float(width - 2 * edge)
     use_font = font
     tw, th = text_size(draw, text, use_font)
-    # Reduce solo si no cabe (TOTAL largo con pendiente de valoración).
     if tw > max_w and hasattr(font, "size"):
         size = int(getattr(font, "size"))
         while tw > max_w and size > 12:
@@ -128,23 +129,32 @@ def draw_centered(
     return y + th + 4
 
 
-def ellipsize(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_w: float) -> str:
+def wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_w: float) -> list[str]:
     if text_size(draw, text, font)[0] <= max_w:
-        return text
-    end = len(text)
-    while end > 1:
-        end -= 1
-        candidate = text[:end] + "…"
+        return [text]
+    words = text.split(" ")
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        candidate = word if not current else f"{current} {word}"
         if text_size(draw, candidate, font)[0] <= max_w:
-            return candidate
-    return "…"
+            current = candidate
+        else:
+            if current:
+                lines.append(current)
+            current = word
+            if len(lines) >= 4:
+                break
+    if current and len(lines) < 4:
+        lines.append(current)
+    return lines or [text]
 
 
 def render_ticket(
     *,
     pharmacy: str,
     display: str,
-    items: list[tuple[str, str]],
+    items: list[tuple[str, str, str | None]],
     total: str,
     payment_footer: str | None,
     qr_payload: str,
@@ -154,39 +164,47 @@ def render_ticket(
     content_w = WIDTH - 2 * edge
     logo_size = max(96, min(WIDTH - 16, int(round(WIDTH * LOGO_RATIO))))
 
-    pharmacy_font = load_font(size_for(WIDTH, 0.055, 18, 28), bold=False)
-    headline_font = load_font(size_for(WIDTH, 0.10, 32, 48), bold=True)
+    brand_font = load_font(size_for(WIDTH, 0.065, 20, 32), bold=True)
+    pharmacy_font = load_font(size_for(WIDTH, 0.050, 16, 26), bold=False)
+    headline_font = load_font(size_for(WIDTH, 0.095, 30, 46), bold=True)
     product_font = load_font(size_for(WIDTH, 0.052, 17, 26), bold=False)
+    detail_font = load_font(size_for(WIDTH, 0.042, 14, 20), bold=False)
     total_font = load_font(size_for(WIDTH, 0.13, 40, 64), bold=True)
     small_font = load_font(size_for(WIDTH, 0.045, 15, 22), bold=False)
-    slogan_font = load_font(size_for(WIDTH, 0.042, 14, 22), bold=True)
+    slogan_font = load_font(size_for(WIDTH, 0.042, 14, 22), bold=False)
 
-    gap = max(10, int(round(size_for(WIDTH, 0.10, 32, 48) * 0.55)))
+    gap = max(10, int(round(size_for(WIDTH, 0.095, 30, 46) * 0.55)))
     qr_target = max(64, min(content_w, int(WIDTH * QR_RATIO)))
     qr_img = make_qr(qr_payload, qr_target)
     logo = load_logo(logo_size)
 
-    # Medición aproximada de altura
     probe = Image.new("RGB", (WIDTH, 10), (255, 255, 255))
     pd = ImageDraw.Draw(probe)
+    h_brand = text_size(pd, BRAND, brand_font)[1] + 4
     h_ph = text_size(pd, pharmacy, pharmacy_font)[1] + 4
     h_hd = text_size(pd, f"Pedido {display}", headline_font)[1] + 4
     h_tot = text_size(pd, total, total_font)[1] + 4
     h_sm = text_size(pd, "Pago pendiente en mostrador", small_font)[1] + 4
-    h_sg = text_size(pd, "Tu farmacia, más cerca de tus clientes", slogan_font)[1] + 4
+    h_sg = text_size(pd, SLOGAN, slogan_font)[1] + 4
     h_prod = text_size(pd, "1× Producto", product_font)[1] + 6
+    h_det = text_size(pd, "7,93 € / ud.", detail_font)[1] + 4
 
     height = edge
     height += gap + logo_size + int(gap * 0.6)
-    height += h_ph + gap // 3 + h_hd + gap + 3 + gap
-    for left, right in items:
+    height += h_brand + gap // 3 + h_ph + gap // 3 + h_hd + gap + 3 + gap
+    for left, right, detail in items:
+        left_lines = wrap_text(pd, left, product_font, content_w * 0.62)
+        height += h_prod * max(1, len(left_lines))
         tw = text_size(pd, right, product_font)[0]
-        height += h_prod * (2 if tw > content_w * 0.40 else 1)
+        if tw > content_w * 0.40 and len(left_lines) == 1:
+            height += h_prod
+        if detail:
+            height += h_det
     height += gap + 3 + gap + h_tot
     footer_lines = [ln for ln in (payment_footer or "").split("\n") if ln.strip()]
     if footer_lines:
         height += gap // 2 + h_sm * len(footer_lines)
-    height += gap + qr_img.height + gap // 2 + h_sm
+    height += gap + qr_img.height + gap // 2 + h_sm * 2
     height += gap + h_sg + gap + edge
 
     img = Image.new("RGB", (WIDTH, height), (255, 255, 255))
@@ -198,6 +216,8 @@ def render_ticket(
     img.paste(logo, (lx, int(y)))
     y += logo_size + gap * 0.6
 
+    y = draw_centered(draw, BRAND, WIDTH, y, brand_font)
+    y += gap / 3
     y = draw_centered(draw, pharmacy, WIDTH, y, pharmacy_font)
     y += gap / 3
     y = draw_centered(draw, f"Pedido {display}", WIDTH, y, headline_font)
@@ -205,21 +225,22 @@ def render_ticket(
     draw.line((edge, y, WIDTH - edge, y), fill=(0, 0, 0), width=max(3, WIDTH // 120))
     y += gap
 
-    for left, right in items:
+    for left, right, detail in items:
         right_w = text_size(draw, right, product_font)[0]
         two_lines = right_w > content_w * 0.40
+        max_left = content_w if two_lines else max(40, content_w - right_w - 12)
+        left_lines = wrap_text(draw, left, product_font, max_left)
+        for i, line in enumerate(left_lines):
+            draw.text((edge, y), line, fill=(0, 0, 0), font=product_font)
+            if not two_lines and i == 0:
+                draw.text((WIDTH - edge - right_w, y), right, fill=(0, 0, 0), font=product_font)
+            y += h_prod
         if two_lines:
-            left_text = ellipsize(draw, left, product_font, content_w)
-            draw.text((edge, y), left_text, fill=(0, 0, 0), font=product_font)
-            y += h_prod
             draw.text((WIDTH - edge - right_w, y), right, fill=(0, 0, 0), font=product_font)
             y += h_prod
-        else:
-            max_left = max(40, content_w - right_w - 12)
-            left_text = ellipsize(draw, left, product_font, max_left)
-            draw.text((edge, y), left_text, fill=(0, 0, 0), font=product_font)
-            draw.text((WIDTH - edge - right_w, y), right, fill=(0, 0, 0), font=product_font)
-            y += h_prod
+        if detail:
+            draw.text((edge, y), detail, fill=(0, 0, 0), font=detail_font)
+            y += h_det
 
     y += gap
     draw.line((edge, y, WIDTH - edge, y), fill=(0, 0, 0), width=max(3, WIDTH // 120))
@@ -235,9 +256,10 @@ def render_ticket(
     qx = (WIDTH - qr_img.width) // 2
     img.paste(qr_img, (qx, int(y)))
     y += qr_img.height + gap / 2
-    y = draw_centered(draw, "Consulta el estado de tu pedido", WIDTH, y, small_font)
+    for line in wrap_text(draw, QR_CAPTION, small_font, content_w):
+        y = draw_centered(draw, line, WIDTH, y, small_font)
     y += gap
-    draw_centered(draw, "Tu farmacia, más cerca de tus clientes", WIDTH, y, slogan_font)
+    draw_centered(draw, SLOGAN, WIDTH, y, slogan_font)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, format="PNG")
@@ -248,37 +270,42 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     render_ticket(
         pharmacy="Farmacia Fase7 QR Requests",
-        display="0187",
+        display="0192",
         items=[
-            ("1× Ibuprofeno 400 mg", "4,50 €"),
-            ("1× Crema hidratante", "8,00 €"),
+            ("2× Producto ejemplo A", "15,86 €", "7,93 € / ud."),
+            ("1× Producto ejemplo B", "16,21 €", None),
+            ("1× Producto ejemplo C", "23,26 €", None),
         ],
-        total="TOTAL: 12,50 €",
+        total="TOTAL: 55,33 €",
         payment_footer="Pago pendiente en mostrador",
         qr_payload=QR_URL,
         out_path=OUT_DIR / "Ticket_Propuesta_Precios_Conocidos.png",
     )
     render_ticket(
         pharmacy="Farmacia Fase7 QR Requests",
-        display="0188",
+        display="0193",
         items=[
-            ("1× Medicamento con receta", "Pendiente de valoración"),
-            ("1× Agua 1,5 L", "1,00 €"),
+            ("1× Medicamento con receta", "Pendiente de valoración", None),
+            ("1× Agua 1,5 L", "1,00 €", None),
         ],
-        total="Subtotal valorado: 1,00 €",
-        payment_footer="Importe definitivo pendiente de confirmar\nPago pendiente en mostrador",
+        total="SUBTOTAL: 1,00 €",
+        payment_footer=f"{DEFINITIVE_PENDING}\nPago pendiente en mostrador",
         qr_payload=QR_URL,
         out_path=OUT_DIR / "Ticket_Propuesta_Pendiente_Valoracion.png",
     )
     render_ticket(
         pharmacy="Farmacia Fase7 QR Requests",
-        display="0189",
+        display="0194",
         items=[
-            ("1× Medicamento con receta", "Pendiente de valoración"),
-            ("1× Consulta farmacéutica", "Pendiente de valoración"),
+            (
+                "1× Crema hidratante facial de larga duración con protector",
+                "Pendiente de valoración",
+                None,
+            ),
+            ("1× Consulta farmacéutica", "Pendiente de valoración", None),
         ],
-        total="Subtotal valorado: 0,00 €",
-        payment_footer="Importe definitivo pendiente de confirmar\nPago pendiente en mostrador",
+        total="SUBTOTAL: 0,00 €",
+        payment_footer=f"{DEFINITIVE_PENDING}\nPago pendiente en mostrador",
         qr_payload=QR_URL,
         out_path=OUT_DIR / "Ticket_Propuesta_Todo_Pendiente.png",
     )

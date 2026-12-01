@@ -1099,26 +1099,41 @@ export function PharmacyOrdersPanel({
                       key={item.id}
                       className="flex items-start justify-between gap-3 rounded-md bg-muted/40 px-3 py-2 text-sm"
                     >
-                      <span>
-                        {item.quantity}× {item.productName}
+                      <span className="min-w-0">
+                        <span className="block break-words">
+                          {item.quantity}× {item.productName}
+                        </span>
                         {item.availabilityStatus === 'unavailable' ? (
-                          <span className="ml-2 text-xs text-muted-foreground">
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
                             (no disponible)
                           </span>
                         ) : null}
                         {(item.returnedQuantity ?? 0) > 0 ? (
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            ({item.returnedQuantity} devuelta(s))
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            ({item.returnedQuantity} de {item.quantity}{' '}
+                            devuelta(s))
                           </span>
                         ) : null}
                         {detail.source !== 'public_qr' &&
                         isLineAwaitingValuation(item) ? (
                           <Badge
                             variant="outline"
-                            className="ml-2 border-amber-200 bg-amber-50 text-[10px] text-amber-900"
+                            className="mt-1 border-amber-200 bg-amber-50 text-[10px] text-amber-900"
                           >
                             Sin valorar
                           </Badge>
+                        ) : null}
+                        {item.quantity > 1 &&
+                        !(
+                          detail.source === 'public_qr' && amountPending
+                        ) &&
+                        !isLineAwaitingValuation(item) &&
+                        !(
+                          item.pricePending === false && item.unitPrice === 0
+                        ) ? (
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {formatEuro(item.unitPrice, detail.currency)} / ud.
+                          </span>
                         ) : null}
                       </span>
                       <span className="shrink-0 font-medium">

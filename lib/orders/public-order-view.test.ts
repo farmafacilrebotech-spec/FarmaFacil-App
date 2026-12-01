@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  computePublicOrderMoneySummary,
   computePublicOrderTotals,
   createOrderRefresher,
   getOrderProgressSteps,
   isOrderPaid,
+  isOrderRefunded,
   shouldPollOrder,
   type PublicOrderSnapshot,
 } from './public-order-view.ts';
@@ -23,7 +25,7 @@ const order = (over: Partial<PublicOrderSnapshot> = {}): PublicOrderSnapshot => 
 });
 
 describe('shouldPollOrder', () => {
-  it('solo con pestaña visible y pedido no terminal', () => {
+  it('sigue sondeando con pestaña visible también tras entregado', () => {
     assert.equal(
       shouldPollOrder({ visibilityState: 'visible', orderStatus: 'preparing' }),
       true
@@ -34,7 +36,11 @@ describe('shouldPollOrder', () => {
     );
     assert.equal(
       shouldPollOrder({ visibilityState: 'visible', orderStatus: 'delivered' }),
-      false
+      true
+    );
+    assert.equal(
+      shouldPollOrder({ visibilityState: 'visible', orderStatus: 'cancelled' }),
+      true
     );
   });
 });
@@ -123,8 +129,66 @@ describe('helpers de presentación', () => {
     assert.equal(getOrderProgressSteps('cancelled'), null);
   });
 
-  it('pagado', () => {
+  it('pagado / reembolsado', () => {
     assert.equal(isOrderPaid('paid'), true);
     assert.equal(isOrderPaid('unpaid'), false);
+    assert.equal(isOrderRefunded('refunded'), true);
+    assert.equal(isOrderRefunded('paid'), false);
+  });
+});
+
+describe('computePublicOrderMoneySummary', () => {
+  it('sin devoluciones conserva el total histórico', () => {
+    const s = computePublicOrderMoneySummary(
+      order({ totalAmount: 55.33, paymentStatus: 'paid' })
+    );
+    assert.equal(s.hasReturns, false);
+    assert.equal(s.originalAmount, 55.33);
+    assert.equal(s.returnedAmount, 0);
+    assert.equal(s.netAmount, 55.33);
+    assert.equal(s.returnRegistered, false);
+    assert.equal(s.monetaryRefundDone, false);
+  });
+
+  it('devolución parcial: distingue registro vs reembolso monetario', () => {
+    const s = computePublicOrderMoneySummary(
+      order({
+        totalAmount: 55.33,
+        paymentStatus: 'paid',
+        returns: { hasReturns: true, returnedAmount: 15.86, kind: 'partial' },
+      })
+    );
+    assert.equal(s.hasReturns, true);
+    assert.equal(s.originalAmount, 55.33);
+    assert.equal(s.returnedAmount, 15.86);
+    assert.equal(s.netAmount, 39.47);
+    assert.equal(s.returnKind, 'partial');
+    assert.equal(s.returnRegistered, true);
+    assert.equal(s.monetaryRefundDone, false);
+  });
+
+  it('devolución total con refunded: reembolso monetario', () => {
+    const s = computePublicOrderMoneySummary(
+      order({
+        totalAmount: 32.07,
+        paymentStatus: 'refunded',
+        returns: { hasReturns: true, returnedAmount: 32.07, kind: 'total' },
+      })
+    );
+    assert.equal(s.netAmount, 0);
+    assert.equal(s.returnKind, 'total');
+    assert.equal(s.monetaryRefundDone, true);
+  });
+
+  it('devoluciones acumuladas suman el importe registrado', () => {
+    const s = computePublicOrderMoneySummary(
+      order({
+        totalAmount: 55.33,
+        paymentStatus: 'paid',
+        returns: { hasReturns: true, returnedAmount: 23.79, kind: 'partial' },
+      })
+    );
+    assert.equal(s.returnedAmount, 23.79);
+    assert.equal(s.netAmount, 31.54);
   });
 });

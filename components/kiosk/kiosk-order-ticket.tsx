@@ -7,6 +7,7 @@ import {
   formatLinePriceLabel,
   isPricePending,
 } from '@/lib/catalog/price-display';
+import { orderLineUnitHint } from '@/lib/orders/order-line-amount-display';
 import { formatEuro } from '@/lib/orders/labels';
 
 export type KioskTicketData = {
@@ -28,7 +29,8 @@ export type KioskTicketData = {
 
 /**
  * Vista de ticket (pantalla + CSS @media print).
- * El ticket térmico nativo (ICOD) usa el mismo contenido vía bridge.
+ * Jerarquía alineada con el ticket térmico (Pedido 0015):
+ * logo → FARMAFÁCIL → farmacia → Pedido → líneas → TOTAL/SUBTOTAL → pago → QR.
  */
 export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
   const hasPending = ticket.items.some((item) =>
@@ -38,6 +40,7 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
     .filter((item) => !isPricePending(item.unitPrice))
     .reduce((sum, item) => sum + item.lineTotal, 0);
   const unpaid = ticket.paymentStatus === 'unpaid' || !ticket.paymentStatus;
+  const money = (n: number) => formatEuro(n, ticket.currency);
 
   return (
     <div
@@ -48,39 +51,47 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
         <div className="flex justify-center">
           <BrandLogo size={72} />
         </div>
-        <h2 className="mt-3 text-2xl font-bold">{ticket.pharmacyName}</h2>
-        <p className="mt-3 text-sm text-slate-500">Número de pedido</p>
-        <p className="text-5xl font-black tracking-tight text-[#1ABBB3]">
-          {ticket.displayNumber}
+        <p className="mt-2 text-lg font-bold tracking-wide">FARMAFÁCIL</p>
+        <p className="mt-1 text-base font-normal text-slate-700">
+          {ticket.pharmacyName}
+        </p>
+        <p className="mt-3 text-3xl font-bold tracking-tight">
+          Pedido {ticket.displayNumber}
         </p>
       </div>
 
       <ul className="mt-4 space-y-3 border-b border-dashed border-slate-300 pb-4">
-        {ticket.items.map((item, idx) => (
-          <li key={`${item.productName}-${idx}`} className="text-base">
-            <div className="flex justify-between gap-3">
-              <span className="font-medium">
-                {item.quantity}× {item.productName}
-              </span>
-              <span className="shrink-0 font-semibold">
-                {formatLinePriceLabel(item.unitPrice)}
-              </span>
-            </div>
-            {!isPricePending(item.unitPrice) ? (
-              <p className="text-sm text-slate-500">
-                {formatEuro(item.unitPrice, ticket.currency)} / ud.
-              </p>
-            ) : null}
-          </li>
-        ))}
+        {ticket.items.map((item, idx) => {
+          const pending = isPricePending(item.unitPrice);
+          const unitHint = !pending
+            ? orderLineUnitHint(item, money)
+            : null;
+          return (
+            <li key={`${item.productName}-${idx}`} className="text-base">
+              <div className="flex items-start justify-between gap-3">
+                <span className="min-w-0 flex-1 break-words font-medium">
+                  {item.quantity}× {item.productName}
+                </span>
+                <span className="shrink-0 font-semibold">
+                  {pending
+                    ? formatLinePriceLabel(item.unitPrice)
+                    : money(item.lineTotal)}
+                </span>
+              </div>
+              {unitHint ? (
+                <p className="mt-0.5 text-sm text-slate-500">{unitHint}</p>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
 
       <div className="mt-4 space-y-2">
         {hasPending ? (
           <>
             <div className="flex items-center justify-between text-lg font-bold">
-              <span>{PRICE_COPY.valuedSubtotal}</span>
-              <span>{formatEuro(valuedSubtotal, ticket.currency)}</span>
+              <span>SUBTOTAL</span>
+              <span>{money(valuedSubtotal)}</span>
             </div>
             <p className="text-center text-sm font-medium text-amber-800">
               {PRICE_COPY.definitivePending}
@@ -88,8 +99,8 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
           </>
         ) : (
           <div className="flex items-center justify-between text-xl font-bold">
-            <span>Total</span>
-            <span>{formatEuro(ticket.totalAmount, ticket.currency)}</span>
+            <span>TOTAL</span>
+            <span>{money(ticket.totalAmount)}</span>
           </div>
         )}
       </div>
@@ -106,7 +117,7 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
         <div className="mt-6 flex flex-col items-center gap-3">
           <ScannableQr value={ticket.accessUrl} size={200} />
           <p className="text-center text-base font-medium text-slate-700">
-            Consulta el estado de tu pedido
+            Escanea para consultar el estado de tu pedido
           </p>
         </div>
       ) : (
@@ -116,8 +127,8 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
         </p>
       )}
 
-      <p className="mt-5 text-center text-sm italic text-slate-500">
-        Tu farmacia, más cerca de tus clientes
+      <p className="mt-5 text-center text-sm text-slate-600">
+        Gracias por confiar en tu farmacia
       </p>
 
       {ticket.createdLabel ? (
