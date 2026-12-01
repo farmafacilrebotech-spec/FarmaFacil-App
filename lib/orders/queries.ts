@@ -469,10 +469,10 @@ async function listPharmacyOrderReturns(input: {
       .in('id', actorIds);
     for (const p of (profiles as Array<Record<string, unknown>> | null) ?? []) {
       const id = String(p.id);
-      const label =
-        (p.full_name && String(p.full_name).trim()) ||
-        (p.email && String(p.email).trim()) ||
-        '';
+      const fullName =
+        typeof p.full_name === 'string' ? p.full_name.trim() : '';
+      const email = typeof p.email === 'string' ? p.email.trim() : '';
+      const label = fullName || email;
       if (label) actorLabelById.set(id, label);
     }
   }
