@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { KioskAssistantDisabled } from '@/components/kiosk/kiosk-assistant-disabled';
 import { KioskAssistantView } from '@/components/kiosk/kiosk-assistant-view';
 import { KioskCartProvider } from '@/components/kiosk/kiosk-cart-provider';
+import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
 import {
   DEMO_ASSISTANT_NAME,
   DEMO_WELCOME_MESSAGE,
@@ -77,6 +78,7 @@ export default async function KioskAssistantPage() {
         welcomeText={welcomeText}
         mode={context.mode}
         pharmacistConsultEnabled={context.pharmacistConsultEnabled}
+        voiceEnabled={isAssistantVoiceDictationEnabled()}
         sessionBinding={{
           pharmacyId: session.session.pharmacyId,
           deviceId: session.session.deviceId,

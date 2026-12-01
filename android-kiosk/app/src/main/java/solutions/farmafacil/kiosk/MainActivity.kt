@@ -11,8 +11,11 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import android.Manifest
+import android.content.pm.PackageManager
 import android.webkit.CookieManager
 import android.webkit.ConsoleMessage
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -21,8 +24,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import solutions.farmafacil.kiosk.admin.DiagnosticAccessGate
 import solutions.farmafacil.kiosk.bridge.KioskPrintBridge
 import solutions.farmafacil.kiosk.bridge.PrintOriginPolicy
@@ -48,6 +53,20 @@ class MainActivity : AppCompatActivity() {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var hasLoadedOnce = false
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+
+    private val requestRecordAudio = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val req = pendingWebPermissionRequest
+        pendingWebPermissionRequest = null
+        if (req == null) return@registerForActivityResult
+        if (granted) {
+            req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+        } else {
+            req.deny()
+        }
+    }
     private lateinit var lockTaskController: KioskLockTaskController
     private lateinit var printer: IcodUsbPrinter
     private var printBridge: KioskPrintBridge? = null
@@ -183,6 +202,38 @@ class MainActivity : AppCompatActivity() {
                     StagingPerfProbe.markConsoleLine(consoleMessage?.message())
                 }
                 return super.onConsoleMessage(consoleMessage)
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val host = request.origin?.host
+                val allowed = host != null && PrintOriginPolicy.isHostAllowed(
+                    host,
+                    BuildConfig.ALLOWED_ORIGIN_HOST,
+                    strict = BuildConfig.STRICT_ORIGIN,
+                )
+                val wantsAudio = request.resources?.contains(
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE,
+                ) == true
+                if (!allowed || !wantsAudio) {
+                    Log.w(TAG, "Denied WebView permission origin=$host")
+                    request.deny()
+                    return
+                }
+                if (BuildConfig.IS_STAGING && PrintOriginPolicy.isProductionHost(host)) {
+                    request.deny()
+                    return
+                }
+                val hasMic = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasMic) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else {
+                    pendingWebPermissionRequest = request
+                    requestRecordAudio.launch(Manifest.permission.RECORD_AUDIO)
+                }
             }
         }
         binding.webView.webViewClient = object : WebViewClient() {

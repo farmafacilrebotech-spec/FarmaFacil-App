@@ -1,0 +1,270 @@
+import { formatAssistantCatalogPortForPrompt } from '@/lib/assistant/catalog-port';
+import { createPublicQrCatalogPort } from '@/lib/assistant/ports/public-qr-catalog-port';
+import {
+  isCustomerAssistantWebEnabled,
+} from '@/lib/assistant/channels';
+import { estimateAssistantCostCents } from '@/lib/kiosk/assistant/cost';
+import { getAssistantOpenAiConfig } from '@/lib/kiosk/assistant/config';
+import {
+  normalizeUserMessage,
+  sanitizeHistoryForModel,
+} from '@/lib/kiosk/assistant/history';
+import { callOpenAiChatCompletion } from '@/lib/kiosk/assistant/openai';
+import { buildAssistantSystemPrompt } from '@/lib/kiosk/assistant/prompt';
+import { checkAssistantRateLimit } from '@/lib/kiosk/assistant/rate-limit';
+import {
+  beginCustomerAssistantTurn,
+  finalizeCustomerAssistantTurn,
+  loadCustomerAssistantRuntimeStatus,
+  releaseCustomerAssistantTurn,
+} from '@/lib/kiosk/assistant/customer-runtime';
+import {
+  evaluateAssistantSafety,
+  resolveConsultPharmacistReply,
+} from '@/lib/kiosk/assistant/safety';
+import {
+  canReserveQuota,
+  demoSafePromptSettings,
+  resolveQuotaAfterProviderCall,
+} from '@/lib/kiosk/assistant/turn-gates';
+import type {
+  AssistantProductCard,
+  AssistantSendResult,
+} from '@/lib/kiosk/assistant/types';
+import { getCustomerProfile } from '@/lib/customer/queries';
+import { headers } from 'next/headers';
+
+function clientBucketKey(publicId: string): string {
+  try {
+    const h = headers();
+    const fwd = h.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const ip = fwd || h.get('x-real-ip') || 'unknown';
+    return `ip:${ip}:${publicId}`;
+  } catch {
+    return `anon:${publicId}`;
+  }
+}
+
+/**
+ * Turno del asistente en canal customer_portal.
+ * Reutiliza safety/prompt/openai/cost/gates del motor kiosko.
+ * pharmacy_id solo desde publicId (RPC); nunca del cliente.
+ */
+export async function sendCustomerAssistantMessage(input: {
+  publicId: string;
+  message: string;
+  history?: unknown;
+  intent?: 'consult_pharmacist';
+}): Promise<AssistantSendResult & { requiresAccount?: boolean }> {
+  if (!isCustomerAssistantWebEnabled()) {
+    return {
+      ok: false,
+      code: 'module_disabled',
+      message:
+        'El asistente digital no está disponible. Acércate al mostrador.',
+    };
+  }
+
+  const publicId = input.publicId.trim().toLowerCase();
+  if (!publicId) {
+    return {
+      ok: false,
+      code: 'session_invalid',
+      message: 'Código de farmacia no válido.',
+    };
+  }
+
+  const customer = await getCustomerProfile();
+  const isAuthenticated = customer.ok;
+
+  if (input.intent === 'consult_pharmacist') {
+    if (!isAuthenticated) {
+      return {
+        ok: false,
+        code: 'session_missing',
+        message:
+          'Inicia sesión en Mi cuenta para enviar una consulta al farmacéutico.',
+        requiresAccount: true,
+      };
+    }
+    const runtime = await loadCustomerAssistantRuntimeStatus(publicId);
+    const mode =
+      runtime.ok && runtime.context.mode === 'contracted'
+        ? 'contracted'
+        : 'demo';
+    const pharmacistConsultEnabled =
+      runtime.ok &&
+      runtime.context.mode === 'contracted' &&
+      runtime.context.pharmacistConsultEnabled === true;
+    return {
+      ok: true,
+      reply: resolveConsultPharmacistReply({
+        mode,
+        pharmacistConsultEnabled,
+      }),
+      escalated: true,
+      products: [],
+    };
+  }
+
+  const normalized = normalizeUserMessage(input.message);
+  if (!normalized.ok) {
+    return {
+      ok: false,
+      code: normalized.reason === 'too_long' ? 'message_too_long' : 'empty_message',
+      message:
+        normalized.reason === 'too_long'
+          ? 'El mensaje es demasiado largo. Resúmelo un poco, por favor.'
+          : 'Escribe un mensaje para continuar.',
+    };
+  }
+
+  const rate = checkAssistantRateLimit({
+    pharmacyId: isAuthenticated ? publicId : `anon:${publicId}`,
+    deviceId: isAuthenticated
+      ? `cust:${customer.profile.id}`
+      : clientBucketKey(publicId),
+  });
+  if (!rate.allowed) {
+    return {
+      ok: false,
+      code: 'rate_limited',
+      message: isAuthenticated
+        ? 'Has enviado demasiadas consultas seguidas. Espera unos minutos o acércate al mostrador.'
+        : 'Has enviado demasiadas consultas. Espera, inicia sesión o acércate al mostrador.',
+    };
+  }
+
+  const safety = evaluateAssistantSafety(normalized.text);
+  if (safety.action === 'escalate_emergency') {
+    return { ok: true, reply: safety.reply, escalated: true, products: [] };
+  }
+  if (safety.action === 'escalate_pharmacist') {
+    return { ok: true, reply: safety.reply, escalated: true, products: [] };
+  }
+
+  const config = getAssistantOpenAiConfig();
+  const preReserve = canReserveQuota({
+    openAiConfigured: config.ok,
+    moduleUsable: true,
+    limitExceeded: false,
+  });
+  if (!preReserve.ok || !config.ok) {
+    return {
+      ok: false,
+      code: 'config_missing',
+      message:
+        'El asistente aún no está configurado en este entorno. Acércate al mostrador.',
+    };
+  }
+
+  const turn = await beginCustomerAssistantTurn(publicId);
+  if (!turn.ok) {
+    if (turn.code === 'module_disabled' || turn.code === 'limit_exceeded') {
+      return { ok: false, code: turn.code, message: turn.message };
+    }
+    if (turn.code === 'rpc_missing') {
+      return { ok: false, code: 'busy', message: turn.message };
+    }
+    if (turn.code === 'entrypoint_invalid') {
+      return { ok: false, code: 'session_invalid', message: turn.message };
+    }
+    return { ok: false, code: 'busy', message: turn.message };
+  }
+
+  const catalogPort = createPublicQrCatalogPort(publicId);
+  const catalog = await catalogPort.searchForAssistant({
+    userMessage: normalized.text,
+    pharmacyId: turn.context.pharmacyId,
+    mode: turn.context.mode,
+    catalogAccess: turn.context.catalogAccess,
+    limit: 6,
+  });
+
+  const productCards: AssistantProductCard[] = catalog.products.map((p) => ({
+    id: p.id,
+    name: p.name,
+    brand: p.brand,
+    price: p.price,
+    stock: p.stock,
+    available: p.available,
+    canAddToCart: false,
+    imageUrl: null,
+  }));
+
+  const catalogGrounding = catalog.sought
+    ? formatAssistantCatalogPortForPrompt(catalog.products)
+    : null;
+
+  const promptSettings = demoSafePromptSettings({
+    mode: turn.context.mode,
+    settings: {
+      assistantName: turn.context.settings.assistantName,
+      customInstructions: turn.context.settings.customInstructions,
+      faqs: turn.context.settings.faqs,
+      servicesInfo: turn.context.settings.servicesInfo,
+      hoursInfo: turn.context.settings.hoursInfo,
+    },
+  });
+
+  const prior = sanitizeHistoryForModel(input.history);
+  const messages = [
+    ...prior,
+    { role: 'user' as const, content: normalized.text },
+  ];
+
+  const completion = await callOpenAiChatCompletion({
+    config,
+    systemPrompt: buildAssistantSystemPrompt({
+      pharmacyName: turn.context.pharmacyName,
+      runtime: {
+        mode: turn.context.mode,
+        catalogAccess:
+          turn.context.mode === 'contracted' && turn.context.catalogAccess,
+        pharmacistConsultEnabled:
+          turn.context.mode === 'contracted' &&
+          turn.context.pharmacistConsultEnabled,
+        settings: promptSettings,
+      },
+      catalogGrounding,
+    }),
+    messages,
+  });
+
+  const quotaOutcome = resolveQuotaAfterProviderCall({
+    reserved: true,
+    providerOk: completion.ok,
+  });
+
+  if (quotaOutcome === 'release_reservation') {
+    await releaseCustomerAssistantTurn(publicId);
+  }
+
+  if (!completion.ok) {
+    return {
+      ok: false,
+      code: completion.code,
+      message: completion.message,
+    };
+  }
+
+  if (quotaOutcome === 'finalize_usage') {
+    const estimatedCostCents = estimateAssistantCostCents({
+      promptTokens: completion.promptTokens,
+      completionTokens: completion.completionTokens,
+    });
+    await finalizeCustomerAssistantTurn({
+      publicId,
+      promptTokens: completion.promptTokens,
+      completionTokens: completion.completionTokens,
+      estimatedCostCents,
+    });
+  }
+
+  return {
+    ok: true,
+    reply: completion.content,
+    escalated: false,
+    products: productCards,
+  };
+}

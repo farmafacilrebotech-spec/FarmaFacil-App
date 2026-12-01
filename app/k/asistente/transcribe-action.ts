@@ -1,0 +1,34 @@
+'use server';
+
+import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
+import { transcribeAssistantAudio } from '@/lib/kiosk/assistant/transcribe';
+import { requireValidKioskDeviceSession } from '@/lib/kiosk/device-session';
+
+export async function transcribeKioskAssistantAudioAction(input: {
+  audioBase64: string;
+  mimeType: string;
+  durationSeconds?: number;
+}) {
+  if (!isAssistantVoiceDictationEnabled()) {
+    return {
+      ok: false as const,
+      code: 'feature_disabled' as const,
+      message:
+        'Dictado desactivado hasta autorizar STT en staging (ASSISTANT_VOICE_DICTATION).',
+    };
+  }
+  const session = await requireValidKioskDeviceSession();
+  if (!session.ok) {
+    return {
+      ok: false as const,
+      code: 'not_authorized' as const,
+      message: 'Sesión de kiosko no válida.',
+    };
+  }
+  return transcribeAssistantAudio({
+    channel: 'kiosk',
+    audioBase64: input.audioBase64,
+    mimeType: input.mimeType,
+    durationSeconds: input.durationSeconds,
+  });
+}

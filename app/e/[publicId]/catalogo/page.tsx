@@ -1,10 +1,15 @@
 import Link from 'next/link';
 
 import { BrandLogo, PharmacyLogo } from '@/components/brand';
+import { CustomerAssistantSheet } from '@/components/customer/customer-assistant-sheet';
 import { CustomerStickyHeader } from '@/components/customer/customer-sticky-header';
 import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { SavePharmacyButton } from '@/components/customer/save-pharmacy-button';
 import { PublicCatalogRequestClient } from '@/components/kiosk/public-catalog-request-client';
+import {
+  isAssistantVoiceDictationEnabled,
+  isCustomerAssistantWebEnabled,
+} from '@/lib/assistant/channels';
 import { getCustomerProfile } from '@/lib/customer/queries';
 import { isPharmacySaved } from '@/lib/customer/saved-pharmacies';
 import { listPublicCatalog } from '@/lib/kiosk/public-catalog';
@@ -145,6 +150,12 @@ export default async function PublicPharmacyCatalogPage({
           items={catalog.items}
           authenticatedPrefill={checkoutPrefill}
         />
+        {isCustomerAssistantWebEnabled() ? (
+          <CustomerAssistantSheet
+            publicId={params.publicId}
+            voiceEnabled={isAssistantVoiceDictationEnabled()}
+          />
+        ) : null}
       </div>
     </div>
   );

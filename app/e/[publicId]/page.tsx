@@ -1,9 +1,14 @@
 import Link from 'next/link';
 
 import { BrandLogo } from '@/components/brand';
+import { CustomerAssistantSheet } from '@/components/customer/customer-assistant-sheet';
 import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { SavePharmacyButton } from '@/components/customer/save-pharmacy-button';
 import { PharmacyPublicIdentity } from '@/components/kiosk/pharmacy-public-identity';
+import {
+  isAssistantVoiceDictationEnabled,
+  isCustomerAssistantWebEnabled,
+} from '@/lib/assistant/channels';
 import { getCustomerProfile } from '@/lib/customer/queries';
 import { isPharmacySaved } from '@/lib/customer/saved-pharmacies';
 import { resolvePublicEntrypoint } from '@/lib/kiosk/resolve-public-entrypoint';
@@ -111,6 +116,12 @@ export default async function PublicPharmacyEntrypointPage({
           Acceso profesionales
         </Link>
       </div>
+      {isCustomerAssistantWebEnabled() ? (
+        <CustomerAssistantSheet
+          publicId={params.publicId}
+          voiceEnabled={isAssistantVoiceDictationEnabled()}
+        />
+      ) : null}
     </div>
   );
 }

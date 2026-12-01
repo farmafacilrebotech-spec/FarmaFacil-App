@@ -20,6 +20,8 @@ import {
   pollKioskPharmacistConsultAction,
 } from '@/app/k/asistente/consult-actions';
 import { sendKioskAssistantMessageAction } from '@/app/k/asistente/actions';
+import { transcribeKioskAssistantAudioAction } from '@/app/k/asistente/transcribe-action';
+import { VoiceDictationControl } from '@/components/assistant/voice-dictation-control';
 import { CONSULT_PHARMACIST_QUICK_REPLY } from '@/lib/kiosk/assistant/safety';
 import { KioskAssistantProductCards } from '@/components/kiosk/kiosk-assistant-product-cards';
 import { useKioskCart } from '@/components/kiosk/kiosk-cart-provider';
@@ -117,6 +119,7 @@ export function KioskAssistantView({
   welcomeText,
   mode = 'demo',
   pharmacistConsultEnabled = false,
+  voiceEnabled = false,
   sessionBinding,
 }: {
   pharmacyName: string;
@@ -125,6 +128,8 @@ export function KioskAssistantView({
   mode?: 'demo' | 'contracted';
   /** CONTRATADO + permiso comercial: habilita envío digital. */
   pharmacistConsultEnabled?: boolean;
+  /** Dictado STT; off hasta ASSISTANT_VOICE_DICTATION. */
+  voiceEnabled?: boolean;
   sessionBinding: AssistantConversationBinding;
 }) {
   const router = useRouter();
@@ -772,42 +777,61 @@ export function KioskAssistantView({
             </p>
           </div>
 
-          <form onSubmit={onSubmit} className="flex items-end gap-2 sm:gap-3">
-            <label className="sr-only" htmlFor="kiosk-assistant-input">
-              Escribe tu consulta
-            </label>
-            <textarea
-              id="kiosk-assistant-input"
-              ref={inputRef}
-              rows={2}
-              value={draft}
-              maxLength={ASSISTANT_MAX_USER_CHARS}
-              disabled={sending}
-              onChange={(e) => {
-                touchActivity();
-                setDraft(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void sendMessage(draft);
-                }
-              }}
-              placeholder="Escribe tu consulta…"
-              className="min-h-[4rem] flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-3 text-lg text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:min-h-[5rem] sm:text-xl lg:text-2xl"
-            />
-            <button
-              type="submit"
-              disabled={sending || !draft.trim()}
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#1ABBB3] text-white shadow-md active:scale-95 disabled:opacity-50 sm:h-20 sm:w-20"
-              aria-label="Enviar"
-            >
-              {sending ? (
-                <Loader2 className="h-7 w-7 animate-spin" />
-              ) : (
-                <Send className="h-7 w-7" />
-              )}
-            </button>
+          <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:gap-3">
+            {voiceEnabled ? (
+              <VoiceDictationControl
+                disabled={sending}
+                onAudioReady={async (audio) => {
+                  const r = await transcribeKioskAssistantAudioAction(audio);
+                  if (!r.ok) return { ok: false, message: r.message };
+                  return { ok: true, text: r.text };
+                }}
+                onTranscript={(text) => {
+                  touchActivity();
+                  setDraft((prev) =>
+                    prev.trim() ? `${prev.trim()} ${text}` : text
+                  );
+                }}
+                onError={(msg) => setError(msg)}
+              />
+            ) : null}
+            <div className="flex items-end gap-2 sm:gap-3">
+              <label className="sr-only" htmlFor="kiosk-assistant-input">
+                Escribe tu consulta
+              </label>
+              <textarea
+                id="kiosk-assistant-input"
+                ref={inputRef}
+                rows={2}
+                value={draft}
+                maxLength={ASSISTANT_MAX_USER_CHARS}
+                disabled={sending}
+                onChange={(e) => {
+                  touchActivity();
+                  setDraft(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void sendMessage(draft);
+                  }
+                }}
+                placeholder="Escribe tu consulta… (revisa el dictado antes de enviar)"
+                className="min-h-[4rem] flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-3 text-lg text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:min-h-[5rem] sm:text-xl lg:text-2xl"
+              />
+              <button
+                type="submit"
+                disabled={sending || !draft.trim()}
+                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#1ABBB3] text-white shadow-md active:scale-95 disabled:opacity-50 sm:h-20 sm:w-20"
+                aria-label="Enviar"
+              >
+                {sending ? (
+                  <Loader2 className="h-7 w-7 animate-spin" />
+                ) : (
+                  <Send className="h-7 w-7" />
+                )}
+              </button>
+            </div>
           </form>
 
           <p className="flex items-start gap-2 text-xs leading-snug text-slate-500 sm:text-sm">
