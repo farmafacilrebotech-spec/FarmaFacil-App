@@ -5,6 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { canTransitionQuoteStatus } from './quote-meta.ts';
 import {
   DEFAULT_COMMERCIAL_TARIFF_CONFIG,
   calculateQuote,
@@ -37,15 +38,24 @@ describe('presupuesto comercial · importes congelables', () => {
 
   it('transiciones de estado permitidas (contrato de seguimiento)', () => {
     const allowed: Record<string, string[]> = {
-      draft: ['sent', 'rejected', 'expired'],
+      draft: ['sent', 'accepted', 'rejected', 'expired'],
       sent: ['accepted', 'rejected', 'expired', 'draft'],
       accepted: ['expired'],
       rejected: ['draft'],
       expired: ['draft'],
     };
     assert.ok(allowed.draft.includes('sent'));
+    assert.ok(allowed.draft.includes('accepted'));
     assert.ok(allowed.sent.includes('accepted'));
     assert.equal(allowed.rejected.includes('accepted'), false);
     assert.equal(allowed.accepted.includes('sent'), false);
+  });
+
+  it('canTransitionQuoteStatus: draft → accepted permitido', () => {
+    assert.equal(canTransitionQuoteStatus('draft', 'accepted'), true);
+    assert.equal(canTransitionQuoteStatus('sent', 'accepted'), true);
+    assert.equal(canTransitionQuoteStatus('rejected', 'accepted'), false);
+    assert.equal(canTransitionQuoteStatus('accepted', 'accepted'), false);
+    assert.equal(canTransitionQuoteStatus('cancelled', 'draft'), false);
   });
 });

@@ -57,7 +57,16 @@ describe('alta comercial SuperAdmin', () => {
       COMMERCIAL_ONBOARDING_PLAN_CODES,
       PLAN_CATALOG_EXPECTATIONS.map((p) => p.planCode)
     );
-    assert.ok(modalities.every((m) => m.creatable));
+    assert.deepEqual(
+      modalities.filter((m) => m.creatable).map((m) => m.planCode),
+      ['piloto']
+    );
+    for (const m of modalities.filter((x) => x.planCode !== 'piloto')) {
+      assert.equal(m.creatable, false);
+    }
+    for (const m of modalities) {
+      assert.doesNotMatch(m.summary, /ff_assign|ff_create|\bready\b|readiness/i);
+    }
 
     const piloto = resolveCreatePharmacyRoute('piloto');
     assert.equal(piloto.ok, true);

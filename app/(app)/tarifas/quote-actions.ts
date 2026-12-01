@@ -20,6 +20,7 @@ import {
   buildCommercialQuotePdf,
   pdfBytesToBase64,
 } from '@/lib/commercial/quote-pdf';
+import { formatHtmlToPdfError } from '@/lib/pdf/html-to-pdf';
 import {
   appendEmailSend,
   appendStatusHistory,
@@ -62,8 +63,10 @@ export type QuoteActionResult<T = Record<string, unknown>> =
   | ({ ok: true } & T)
   | { ok: false; error: string; code?: string };
 
-function revalidateQuotes() {
+function revalidateQuotes(quoteId?: string) {
   revalidatePath('/tarifas');
+  revalidatePath('/presupuestos');
+  if (quoteId) revalidatePath(`/presupuestos/${quoteId}`);
 }
 
 async function requireQuotesManage(): Promise<
@@ -462,7 +465,7 @@ export async function updateCommercialQuoteStatusAction(input: {
     return { ok: false, error: 'No se ha podido actualizar el estado.' };
   }
 
-  revalidateQuotes();
+  revalidateQuotes(input.quoteId);
   return { ok: true, status: to };
 }
 
@@ -497,11 +500,18 @@ export async function getCommercialQuoteDocumentAction(
 
   const referenceCode =
     (row.reference_code as string | null) ?? quoteId.slice(0, 8);
-  const pdf = await buildCommercialQuotePdf({
-    referenceCode,
-    createdAt: row.created_at as string,
-    snapshot,
-  });
+
+  let pdf: Awaited<ReturnType<typeof buildCommercialQuotePdf>>;
+  try {
+    pdf = await buildCommercialQuotePdf({
+      referenceCode,
+      createdAt: row.created_at as string,
+      snapshot,
+    });
+  } catch (err) {
+    console.error('[commercial-quotes] pdf', err);
+    return { ok: false, error: formatHtmlToPdfError(err), code: 'pdf_failed' };
+  }
 
   const sha256 = createHash('sha256').update(pdf.bytes).digest('hex');
   const profile = await getCurrentProfile();
@@ -552,6 +562,7 @@ export async function getCommercialQuoteDocumentAction(
     });
   }
 
+  revalidateQuotes(quoteId);
   return {
     ok: true,
     pdfBase64: pdfBytesToBase64(pdf.bytes),
@@ -559,6 +570,31 @@ export async function getCommercialQuoteDocumentAction(
     referenceCode,
     mimeType: 'application/pdf',
   };
+}
+
+/**
+ * Registro explícito de aceptación comercial (draft|sent → accepted).
+ * Conserva el snapshot económico; no genera contrato automáticamente.
+ */
+export async function acceptCommercialQuoteAction(input: {
+  quoteId: string;
+  note?: string | null;
+  confirmed: boolean;
+}): Promise<QuoteActionResult<{ status: CommercialQuoteStatus }>> {
+  if (!input.confirmed) {
+    return {
+      ok: false,
+      error: 'Debes confirmar la aceptación del presupuesto.',
+      code: 'confirmation_required',
+    };
+  }
+  return updateCommercialQuoteStatusAction({
+    quoteId: input.quoteId,
+    status: 'accepted',
+    note:
+      input.note?.trim() ||
+      'Aceptación registrada explícitamente desde SuperAdmin.',
+  });
 }
 
 /**
@@ -689,11 +725,21 @@ export async function sendCommercialQuoteEmailAction(input: {
     };
   }
 
-  const pdf = await buildCommercialQuotePdf({
-    referenceCode,
-    createdAt: row.created_at as string,
-    snapshot,
-  });
+  let pdf: Awaited<ReturnType<typeof buildCommercialQuotePdf>>;
+  try {
+    pdf = await buildCommercialQuotePdf({
+      referenceCode,
+      createdAt: row.created_at as string,
+      snapshot,
+    });
+  } catch (err) {
+    console.error('[commercial-quotes] email pdf', err);
+    return {
+      ok: false,
+      error: formatHtmlToPdfError(err),
+      code: 'pdf_failed',
+    };
+  }
   const sha256 = createHash('sha256').update(pdf.bytes).digest('hex');
   const storagePath = `commercial-quotes/${input.quoteId}/${pdf.filename}`;
   const { error: uploadError } = await supabase.storage

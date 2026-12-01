@@ -69,7 +69,7 @@ export function NewPharmacyForm() {
     if (!commercialPlan || submitting) return;
     if (!selectedModality?.creatable) {
       setError(
-        'Esta modalidad aún no se puede dar de alta. Elige Piloto o espera la asignación de plan (056).'
+        'Esta modalidad aún no está disponible en el alta. Elige Piloto; el resto de planes se asignan después desde la ficha de la farmacia.'
       );
       return;
     }
@@ -128,8 +128,9 @@ export function NewPharmacyForm() {
           Nueva farmacia
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Alta comercial: Piloto prepara 15 días sin iniciar el reloj. Catálogo
-          genérico (100) y QR listos; la activación exige readiness.
+          Alta comercial: el Piloto se prepara sin iniciar los 15 días. Catálogo
+          genérico (100) y QR listos; antes de activarlo hay que completar el
+          acceso del propietario.
         </p>
       </div>
 
@@ -245,8 +246,8 @@ export function NewPharmacyForm() {
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
               Modalidad comercial. Solo <strong>Piloto</strong> está disponible
-              para el alta inicial (preparación sin reloj). General,
-              Personalizado e IA personalizado se asignan después desde la
+              para el alta inicial. General, Personalizado e IA personalizado
+              aparecen como <em>Próximamente</em> y se asignan después desde la
               ficha de la farmacia.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -293,8 +294,9 @@ export function NewPharmacyForm() {
             </div>
             <div className="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
               Tras crear: invita al propietario → reenvía el email si hace falta
-              → primer acceso con contraseña → membership active → checklist de
-              readiness → «Activar piloto» (15 días) en Tarifas.
+              → el propietario crea su contraseña y entra por primera vez →
+              revisa la lista de requisitos → «Activar piloto» (15 días) en
+              Tarifas.
             </div>
           </div>
         )}

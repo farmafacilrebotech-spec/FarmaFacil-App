@@ -54,8 +54,8 @@ export type OnboardingModalityAvailability =
   | {
       planCode: Exclude<CommercialOnboardingPlanCode, 'piloto'>;
       label: string;
-      creatable: true;
-      createVia: typeof PLAN_ASSIGN_RPC;
+      /** Aún no disponible en el alta inicial (se asigna después desde la ficha). */
+      creatable: false;
       startsClock: false;
       attachesMasterCatalog: boolean;
       summary: string;
@@ -81,18 +81,17 @@ export function modalityAvailability(
       attachesMasterCatalog: true,
       expectedCatalogCount: COMMERCIAL_PILOT_MASTER_CATALOG_COUNT,
       summary:
-        'Prepara piloto 15 días (ready). El plan de prueba (G/P/IA) se elige al activar. Sin suscripción de pago ni plaza automática.',
+        'Prepara un piloto de 15 días. El plan de prueba (General, Personalizado o IA) se elige al activarlo. Sin suscripción de pago ni plaza automática.',
     };
   }
 
   return {
     planCode,
     label,
-    creatable: true,
-    createVia: PLAN_ASSIGN_RPC,
+    creatable: false,
     startsClock: false,
     attachesMasterCatalog: planCode === 'general',
-    summary: `${label}: asignación vía ${PLAN_ASSIGN_RPC}. No reserva plaza ni finaliza pilotos sin confirmación explícita.`,
+    summary: `${label}: próximamente en el alta inicial. Por ahora se asigna después desde la ficha de la farmacia, sin reservar plaza ni finalizar pilotos sin confirmación.`,
   };
 }
 

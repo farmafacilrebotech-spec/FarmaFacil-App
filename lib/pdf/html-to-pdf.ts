@@ -2,6 +2,9 @@
  * Generador HTML → PDF reutilizable (Chromium).
  * - Local / integración: Google Chrome o CHROME_EXECUTABLE_PATH.
  * - Vercel / serverless: @sparticuz/chromium + puppeteer-core.
+ *
+ * Nota staging (Fluid Compute): @sparticuz/chromium ≥133 extrae libs AL2023
+ * cuando `VERCEL` está definido y Node ≥20. Sin eso falla con libnss3.so.
  */
 
 import type { Browser, LaunchOptions } from 'puppeteer-core';
@@ -63,12 +66,18 @@ async function resolveExecutablePath(): Promise<{
   headless: boolean | 'shell';
 }> {
   if (isServerlessRuntime()) {
-    const chromium = await import('@sparticuz/chromium');
-    const executablePath = await chromium.default.executablePath();
+    const chromiumMod = await import('@sparticuz/chromium');
+    const chromium = chromiumMod.default as typeof chromiumMod.default & {
+      setGraphicsMode?: (enabled: boolean) => void;
+      headless?: boolean | 'shell';
+    };
+    // Evita dependencias de GPU; reduce fallos en Fluid Compute.
+    chromium.setGraphicsMode?.(false);
+    const executablePath = await chromium.executablePath();
     return {
       executablePath,
-      args: chromium.default.args,
-      headless: chromium.default.headless ?? true,
+      args: chromium.args,
+      headless: chromium.headless ?? true,
     };
   }
 
@@ -157,4 +166,19 @@ export async function renderHtmlToPdf(
   } finally {
     await browser.close().catch(() => undefined);
   }
+}
+
+/** Mensaje de usuario a partir de errores de Chromium/puppeteer. */
+export function formatHtmlToPdfError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (/libnss3|shared libraries|Failed to launch the browser/i.test(msg)) {
+    return 'No se ha podido iniciar el motor PDF en el servidor (Chromium). Reintenta en unos segundos; si persiste, avisa a plataforma.';
+  }
+  if (/No se encontró Chromium/i.test(msg)) {
+    return msg;
+  }
+  if (/timeout|Navigation/i.test(msg)) {
+    return 'La generación del PDF ha tardado demasiado. Reintenta.';
+  }
+  return msg.slice(0, 280) || 'No se ha podido generar el PDF.';
 }

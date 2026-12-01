@@ -63,7 +63,8 @@ export function appendEmailSend(
 }
 
 const ALLOWED: Record<CommercialQuoteStatus, CommercialQuoteStatus[]> = {
-  draft: ['sent', 'rejected', 'expired', 'cancelled'],
+  // Aceptación explícita también desde borrador (registro comercial sin exigir envío).
+  draft: ['sent', 'accepted', 'rejected', 'expired', 'cancelled'],
   sent: ['accepted', 'rejected', 'expired', 'cancelled'],
   accepted: ['expired', 'cancelled'],
   rejected: ['draft', 'cancelled'],

@@ -63,9 +63,6 @@ export function TarifasWorkspace({
     canViewInternalCosts ? initialConfig : withoutInternalCosts(initialConfig)
   );
   const [tab, setTab] = React.useState('planes');
-  const [contractPharmacyId, setContractPharmacyId] = React.useState<
-    string | null
-  >(null);
 
   function onConfigChange(next: CommercialTariffConfig) {
     setConfig(canViewInternalCosts ? next : withoutInternalCosts(next));
@@ -105,7 +102,7 @@ export function TarifasWorkspace({
         <PlanAssignmentPanel
           canManage={canManageTrials || canWriteMaster}
           pharmacies={quotePharmacies}
-          initialPharmacyId={contractPharmacyId}
+          initialPharmacyId={null}
           availableSkuKeys={availableSkuKeys}
         />
       </TabsContent>
@@ -127,14 +124,8 @@ export function TarifasWorkspace({
         <QuotesPanel
           quotes={quotes.rows}
           loadError={quotes.error}
-          canManage={canManageQuotes}
           emailReady={emailReady}
           emailMissing={emailMissing}
-          emailDryRun={emailDryRun}
-          onPrepareContract={(pharmacyId) => {
-            setContractPharmacyId(pharmacyId);
-            setTab('contratacion');
-          }}
         />
       </TabsContent>
       <TabsContent value="pilotos" className="mt-0 focus-visible:outline-none">

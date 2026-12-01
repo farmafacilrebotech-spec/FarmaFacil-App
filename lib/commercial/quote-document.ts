@@ -213,27 +213,48 @@ export function buildQuoteDocumentHtml(input: {
   return renderCommercialQuoteHtmlFromSnapshot(input);
 }
 
-/** Abre el documento en una ventana para imprimir / guardar como PDF. */
+/**
+ * Abre el documento en una ventana para imprimir / guardar como PDF.
+ * Usa blob URL: `noopener` en window.open('') devolvía null y rompía Imprimir.
+ */
 export function openQuotePrintWindow(html: string): void {
   html = absolutizeQuoteLogo(html);
-  const win = window.open('', '_blank', 'noopener,noreferrer,width=900,height=1000');
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, '_blank', 'width=900,height=1000');
   if (!win) {
+    URL.revokeObjectURL(url);
     throw new Error(
       'No se ha podido abrir la ventana de impresión. Revisa el bloqueo de ventanas emergentes.'
     );
   }
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  // Esperar estilos antes de imprimir
   win.focus();
+  const revoke = () => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* ignore */
+    }
+  };
+  win.addEventListener('load', () => {
+    setTimeout(() => {
+      try {
+        win.print();
+      } catch {
+        /* el usuario puede imprimir manualmente */
+      }
+      // Mantener el blob un poco por si el diálogo de impresión tarda.
+      setTimeout(revoke, 60_000);
+    }, 300);
+  });
+  // Fallback si load no dispara (algunos navegadores).
   setTimeout(() => {
     try {
-      win.print();
+      if (!win.closed) win.print();
     } catch {
-      /* el usuario puede imprimir manualmente */
+      /* ignore */
     }
-  }, 250);
+  }, 800);
 }
 
 export function downloadQuoteHtmlFile(
