@@ -2,6 +2,9 @@
 
 **Entorno:** solo STAGING (`farmafacil-staging` / Supabase `dazfdcj…`)  
 **Rama:** `fix/qa-cierre-pedidos-material-2026-11-27`  
+**Commit:** `a997a20`  
+**Deploy:** `dpl_2UPs7i7ETUgyK4dUgKfaEJbb8LeV` → https://farmafacil-staging.vercel.app  
+**Inspector:** https://vercel.com/pilars-projects-4b376277/farmafacil-staging/2UPs7i7ETUgyK4dUgKfaEJbb8LeV  
 **Restricciones:** sin producción, sin APK, sin tocar bloque pedidos/kiosko 0192.
 
 ---
