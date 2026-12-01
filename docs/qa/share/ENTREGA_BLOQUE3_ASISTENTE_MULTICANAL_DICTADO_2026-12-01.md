@@ -3,6 +3,7 @@
 **Entorno objetivo:** solo STAGING (`farmafacil-staging`)  
 **Base:** tag `farmafacil-staging-consolidado-bloques-1-2-20261201` · commit `e979db0` · rama `fix/qa-cierre-pedidos-material-2026-11-27`  
 **Rama de desarrollo:** `feature/assistant-multichannel-dictation`  
+**Commit entrega:** `95483bb`  
 **Restricciones respetadas:** sin deploy, sin aplicar migraciones remotas, sin compilar APK, sin integrar `feature/catalogo-maestro-cima`, sin llamadas de pago a OpenAI sin autorización.
 
 Documentos de partida revisados:
@@ -115,7 +116,7 @@ Cobertura añadida:
 
 ## 4. Commits
 
-Ver historial en `feature/assistant-multichannel-dictation` tras el commit de entrega de este bloque.
+- `95483bb` — `feat(assistant): multicanal customer_portal + dictado STT gated`
 
 ---
 
