@@ -454,13 +454,13 @@ async function listPharmacyOrderReturns(input: {
   }
 
   const rows = (data as Array<Record<string, unknown>> | null) ?? [];
-  const actorIds = [
-    ...new Set(
+  const actorIds = Array.from(
+    new Set(
       rows
         .map((r) => (r.actor_id == null ? null : String(r.actor_id)))
         .filter((id): id is string => Boolean(id))
-    ),
-  ];
+    )
+  );
   const actorLabelById = new Map<string, string>();
   if (actorIds.length > 0) {
     const { data: profiles } = await supabase
