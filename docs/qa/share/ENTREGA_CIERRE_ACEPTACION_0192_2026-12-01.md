@@ -32,5 +32,8 @@
 
 ## Despliegue
 - Web: únicamente `farmafacil-staging`.
-- SQL 108: aplicar en proyecto staging (`dazfdcj`) antes o junto al deploy.
-- Android: cambios en repo; esperar OK de muestras PNG antes de APK.
+- Deploy: `dpl_BFyLH85M4Bj6iDszwQ9iJWM5HfeS` → https://farmafacil-staging.vercel.app
+- Inspector: https://vercel.com/pilars-projects-4b376277/farmafacil-staging/BFyLH85M4Bj6iDszwQ9iJWM5HfeS
+- Commit: `0eac27b`
+- SQL **108 aplicada** en staging `dazfdcj…` (`returned_quantity` en RPC verificado).
+- Android: código en repo; **APK no compilado** (pendiente OK muestras PNG).
