@@ -19,6 +19,7 @@ import java.io.FileOutputStream
  *   EXPORT_TICKET_PREVIEWS=1 ./gradlew :app:testStagingDebugUnitTest --tests '*.KioskTicketPreviewExportTest'
  *
  * Destino por defecto: ~/Desktop (o TICKET_PREVIEW_DIR).
+ * Muestras con parafarmacia (sin medicamentos con receta).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,14 +46,15 @@ class KioskTicketPreviewExportTest {
 
         val known = KioskTicketBitmap.Content.fromPayload(
             KioskTicketPayload(
-                displayNumber = "0187",
+                displayNumber = "0192",
                 pharmacyName = "Farmacia Fase7 QR Requests",
-                totalAmount = 12.50,
+                totalAmount = 55.33,
                 currency = "EUR",
                 paymentStatus = "unpaid",
                 items = listOf(
-                    KioskTicketPayload.Item("Ibuprofeno 400 mg", 1, 4.50, 4.50),
-                    KioskTicketPayload.Item("Crema hidratante", 1, 8.00, 8.00),
+                    KioskTicketPayload.Item("Crema hidratante facial", 2, 7.93, 15.86),
+                    KioskTicketPayload.Item("Protector solar FPS50", 1, 16.21, 16.21),
+                    KioskTicketPayload.Item("Gel higiene íntima", 1, 23.26, 23.26),
                 ),
                 qrPayload = qr,
             ),
@@ -62,23 +64,47 @@ class KioskTicketPreviewExportTest {
             KioskTicketBitmap.render(width, known, logo),
         )
 
-        val pending = KioskTicketBitmap.Content.fromPayload(
+        val mixed = KioskTicketBitmap.Content.fromPayload(
             KioskTicketPayload(
-                displayNumber = "0188",
+                displayNumber = "0193",
                 pharmacyName = "Farmacia Fase7 QR Requests",
-                totalAmount = 0.0,
+                totalAmount = 4.93,
                 currency = "EUR",
                 paymentStatus = "unpaid",
                 items = listOf(
-                    KioskTicketPayload.Item("Medicamento con receta", 1, 0.0, 0.0),
-                    KioskTicketPayload.Item("Consulta farmacéutica", 1, 0.0, 0.0),
+                    KioskTicketPayload.Item("Serum vitamina C", 1, 0.0, 0.0),
+                    KioskTicketPayload.Item("Agua micelar 400 ml", 1, 4.93, 4.93),
                 ),
                 qrPayload = qr,
             ),
         )
         writePng(
             File(outDir, "Ticket_Propuesta_Pendiente_Valoracion.png"),
-            KioskTicketBitmap.render(width, pending, logo),
+            KioskTicketBitmap.render(width, mixed, logo),
+        )
+
+        val allPending = KioskTicketBitmap.Content.fromPayload(
+            KioskTicketPayload(
+                displayNumber = "0194",
+                pharmacyName = "Farmacia Fase7 QR Requests",
+                totalAmount = 0.0,
+                currency = "EUR",
+                paymentStatus = "unpaid",
+                items = listOf(
+                    KioskTicketPayload.Item(
+                        "Crema hidratante facial de larga duración con protector",
+                        1,
+                        0.0,
+                        0.0,
+                    ),
+                    KioskTicketPayload.Item("Champú anticaspa suave", 1, 0.0, 0.0),
+                ),
+                qrPayload = qr,
+            ),
+        )
+        writePng(
+            File(outDir, "Ticket_Propuesta_Todo_Pendiente.png"),
+            KioskTicketBitmap.render(width, allPending, logo),
         )
 
         if (!logo.isRecycled) logo.recycle()

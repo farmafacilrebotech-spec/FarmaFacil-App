@@ -116,8 +116,30 @@ export type PharmacyOrderItem = {
   returnedQuantity?: number;
 };
 
+/** Devolución registrada (panel farmacia; mig. 106). */
+export type PharmacyOrderReturnItem = {
+  itemId: string;
+  productName: string;
+  quantity: number;
+  unitPriceApplied: number;
+  lineAmount: number;
+};
+
+export type PharmacyOrderReturnRecord = {
+  id: string;
+  kind: 'partial' | 'total';
+  totalAmount: number;
+  reason: string;
+  createdAt: string;
+  actorId: string | null;
+  actorLabel: string | null;
+  items: PharmacyOrderReturnItem[];
+};
+
 export type PharmacyOrderDetail = PharmacyOrderSummary & {
   items: PharmacyOrderItem[];
+  /** Histórico de devoluciones (más reciente primero). */
+  returns?: PharmacyOrderReturnRecord[];
 };
 
 export type CreateOrderOk = {

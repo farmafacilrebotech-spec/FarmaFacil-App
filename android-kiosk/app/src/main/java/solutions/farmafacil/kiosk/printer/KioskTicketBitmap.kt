@@ -14,15 +14,17 @@ import kotlin.math.roundToInt
 /**
  * Renderer de ticket kiosko (producción, papel 80 mm).
  *
- * Jerarquía Pedido 0015:
- * logo circular → FARMAFÁCIL → farmacia → Pedido N → líneas → TOTAL/SUBTOTAL →
- * pago → QR grande → «Escanea…» → «Gracias por confiar en tu farmacia».
+ * Jerarquía aceptada (Pedido 0015 + cierre 0192):
+ * logo circular (incluye marca) → farmacia → Pedido N → líneas →
+ * TOTAL / SUBTOTAL / PENDIENTE DE VALORACIÓN → pago → QR → «Gracias…».
  */
 object KioskTicketBitmap {
 
+    /** Solo referencia; el logo monocromo ya incluye la marca (no se imprime). */
     const val BRAND = "FARMAFÁCIL"
 
     const val PENDING_VALUATION = "Pendiente de valoración"
+    const val ALL_PENDING_TOTAL = "PENDIENTE DE VALORACIÓN"
     const val SUBTOTAL_PREFIX = "SUBTOTAL:"
     const val TOTAL_PREFIX = "TOTAL:"
     const val DEFINITIVE_PENDING = "Importe definitivo pendiente de valoración"
@@ -46,7 +48,8 @@ object KioskTicketBitmap {
      */
     data class Content(
         val headline: String,
-        val brand: String = BRAND,
+        /** Vacío en producción: el logo ya incluye FARMAFÁCIL. */
+        val brand: String = "",
         val pharmacyName: String,
         val ticketNumber: String,
         val items: List<ItemLine>,
@@ -61,12 +64,12 @@ object KioskTicketBitmap {
         companion object {
             /** Mapeo 1:1 del contrato [KioskTicketPayload] (orden de ítems preservado). */
             fun fromPayload(payload: KioskTicketPayload): Content {
-                var anyPending = false
+                var pendingCount = 0
                 var valuedCents = 0
                 val items = payload.items.map { item ->
                     val pending = isPendingValuation(item)
                     if (pending) {
-                        anyPending = true
+                        pendingCount += 1
                     } else {
                         valuedCents += (item.lineTotal * 100.0).roundToInt()
                     }
@@ -85,19 +88,21 @@ object KioskTicketBitmap {
                         detail = detail,
                     )
                 }
-                // Misma lógica que el ticket web: sin TOTAL si hay pendientes.
-                val totalLabel = if (anyPending) {
-                    "$SUBTOTAL_PREFIX ${formatMoney(valuedCents / 100.0, payload.currency)}"
-                } else {
-                    "$TOTAL_PREFIX ${formatMoney(payload.totalAmount, payload.currency)}"
+                val allPending = payload.items.isNotEmpty() && pendingCount == payload.items.size
+                val anyPending = pendingCount > 0
+                // Todo pendiente → sin importe 0,00 €. Mixto → SUBTOTAL. Todo valorado → TOTAL.
+                val totalLabel = when {
+                    allPending -> ALL_PENDING_TOTAL
+                    anyPending -> "$SUBTOTAL_PREFIX ${formatMoney(valuedCents / 100.0, payload.currency)}"
+                    else -> "$TOTAL_PREFIX ${formatMoney(payload.totalAmount, payload.currency)}"
                 }
                 val footers = buildList {
-                    if (anyPending) add(DEFINITIVE_PENDING)
+                    if (anyPending && !allPending) add(DEFINITIVE_PENDING)
                     addAll(paymentFooterLines(payload.paymentStatus))
                 }
                 return Content(
                     headline = "Pedido ${payload.displayNumber}",
-                    brand = BRAND,
+                    brand = "",
                     pharmacyName = payload.pharmacyName,
                     ticketNumber = payload.displayNumber,
                     items = items,
@@ -115,14 +120,14 @@ object KioskTicketBitmap {
             fun sampleDebugV2(): Content {
                 return Content(
                     headline = "PRUEBA GRANDE V2",
-                    brand = BRAND,
+                    brand = "",
                     pharmacyName = "Farmacia de prueba",
                     ticketNumber = "FF-0001",
                     items = listOf(
-                        ItemLine("1× Ibuprofeno 400 mg", "4,50 €"),
-                        ItemLine("1× Crema hidratante", "8,00 €"),
+                        ItemLine("1× Crema hidratante facial", "8,00 €"),
+                        ItemLine("1× Protector solar FPS50", "12,50 €"),
                     ),
-                    totalLabel = "$TOTAL_PREFIX 12,50 €",
+                    totalLabel = "$TOTAL_PREFIX 20,50 €",
                     paymentLine = formatPaymentLine("unpaid"),
                     footerLines = paymentFooterLines("unpaid"),
                     qrPayload = "FARMAFACIL-DEBUG-QR",
@@ -207,16 +212,17 @@ object KioskTicketBitmap {
      */
     fun render(widthDots: Int, content: Content, logo: Bitmap? = null): Bitmap {
         val w = widthDots.coerceIn(192, 832)
-        val edge = max(2, (w * 0.015f).roundToInt())
+        // Márgenes laterales seguros 80 mm (~3–4 mm) para no recortar importes ICOD.
+        val edge = max(20, (w * 0.038f).roundToInt())
         val contentWidth = (w - 2 * edge).toFloat()
 
-        // Tipografía 0015: FARMAFÁCIL bold; Pedido destacado; TOTAL el mayor.
+        // Pedido destacado; TOTAL el mayor. Marca solo en el logo.
         val brandPaint = paint(Typeface.BOLD, sizeFor(w, 0.065f, 20f, 32f))
         val pharmacyPaint = paint(Typeface.NORMAL, sizeFor(w, 0.050f, 16f, 26f))
         val headlinePaint = paint(Typeface.BOLD, sizeFor(w, 0.095f, 30f, 46f))
-        val productPaint = paint(Typeface.NORMAL, sizeFor(w, 0.052f, 17f, 26f))
-        val detailPaint = paint(Typeface.NORMAL, sizeFor(w, 0.042f, 14f, 20f))
-        val totalPaint = paint(Typeface.BOLD, sizeFor(w, 0.13f, 40f, 64f))
+        val productPaint = paint(Typeface.NORMAL, sizeFor(w, 0.050f, 16f, 24f))
+        val detailPaint = paint(Typeface.NORMAL, sizeFor(w, 0.040f, 13f, 19f))
+        val totalPaint = paint(Typeface.BOLD, sizeFor(w, 0.12f, 36f, 58f))
         val smallPaint = paint(Typeface.NORMAL, sizeFor(w, 0.045f, 15f, 22f))
         val sloganPaint = paint(Typeface.NORMAL, sizeFor(w, 0.042f, 14f, 22f))
         val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -412,7 +418,7 @@ object KioskTicketBitmap {
         top: Float,
         paint: Paint,
     ): Float {
-        val maxWidth = (width - 2 * max(2, (width * 0.015f).roundToInt())).toFloat()
+        val maxWidth = (width - 2 * max(20, (width * 0.038f).roundToInt())).toFloat()
         val baseHeight = lineHeight(paint)
         val fit = Paint(paint)
         val minSize = max(10f, paint.textSize * 0.55f)

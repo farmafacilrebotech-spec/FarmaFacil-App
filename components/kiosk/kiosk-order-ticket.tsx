@@ -29,13 +29,16 @@ export type KioskTicketData = {
 
 /**
  * Vista de ticket (pantalla + CSS @media print).
- * Jerarquía alineada con el ticket térmico (Pedido 0015):
- * logo → FARMAFÁCIL → farmacia → Pedido → líneas → TOTAL/SUBTOTAL → pago → QR.
+ * Alineada con el ticket térmico: logo (marca incluida) → farmacia → Pedido →
+ * líneas → TOTAL / SUBTOTAL / PENDIENTE DE VALORACIÓN → pago → QR → gracias.
  */
 export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
-  const hasPending = ticket.items.some((item) =>
+  const pendingFlags = ticket.items.map((item) =>
     isPricePending(item.unitPrice)
   );
+  const hasPending = pendingFlags.some(Boolean);
+  const allPending =
+    ticket.items.length > 0 && pendingFlags.every(Boolean);
   const valuedSubtotal = ticket.items
     .filter((item) => !isPricePending(item.unitPrice))
     .reduce((sum, item) => sum + item.lineTotal, 0);
@@ -45,14 +48,13 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
   return (
     <div
       id="kiosk-order-ticket"
-      className="rounded-3xl bg-white p-6 text-[#0B0B0B] shadow-lg print:rounded-none print:shadow-none"
+      className="rounded-3xl bg-white px-7 py-6 text-[#0B0B0B] shadow-lg print:rounded-none print:px-6 print:shadow-none"
     >
       <div className="border-b border-dashed border-slate-300 pb-4 text-center">
         <div className="flex justify-center">
           <BrandLogo size={72} />
         </div>
-        <p className="mt-2 text-lg font-bold tracking-wide">FARMAFÁCIL</p>
-        <p className="mt-1 text-base font-normal text-slate-700">
+        <p className="mt-2 text-base font-normal text-slate-700">
           {ticket.pharmacyName}
         </p>
         <p className="mt-3 text-3xl font-bold tracking-tight">
@@ -87,7 +89,11 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
       </ul>
 
       <div className="mt-4 space-y-2">
-        {hasPending ? (
+        {allPending ? (
+          <p className="text-center text-xl font-bold uppercase tracking-wide">
+            Pendiente de valoración
+          </p>
+        ) : hasPending ? (
           <>
             <div className="flex items-center justify-between text-lg font-bold">
               <span>SUBTOTAL</span>

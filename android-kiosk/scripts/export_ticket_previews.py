@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
-Previsualización 80 mm alineada con KioskTicketBitmap (jerarquía Pedido 0015).
+Previsualización 80 mm alineada con KioskTicketBitmap (aceptación 01/12/2026).
 
-No sustituye la prueba física; replica tipografía/márgenes/QR del renderer nativo
-para aprobación visual previa al APK.
+Sin texto FARMAFÁCIL bajo el logo (la marca va en el logo).
+Todo pendiente → «PENDIENTE DE VALORACIÓN» sin importe 0,00 €.
+Mixto → SUBTOTAL + importe definitivo pendiente.
+Valorado → TOTAL.
+Muestras con productos de parafarmacia (sin medicamentos con receta).
 """
 from __future__ import annotations
 
@@ -19,7 +22,8 @@ except ImportError:
 
 # IcodPrintableWidth.SDK_80MM_PRINTABLE_DOTS = (80 - 8) * 8
 WIDTH = 576
-EDGE_RATIO = 0.015
+EDGE_RATIO = 0.038
+EDGE_MIN = 20
 LOGO_RATIO = 0.48
 QR_RATIO = 0.50
 
@@ -32,10 +36,14 @@ LOGO_CANDIDATES = [
 OUT_DIR = Path(os.environ.get("TICKET_PREVIEW_DIR", str(Path.home() / "Desktop")))
 QR_URL = "https://farmafacil-staging.vercel.app/o/abcdefghijklmnopqrstuvwxyz0123456789ABCD"
 
-BRAND = "FARMAFÁCIL"
 QR_CAPTION = "Escanea para consultar el estado de tu pedido"
 SLOGAN = "Gracias por confiar en tu farmacia"
 DEFINITIVE_PENDING = "Importe definitivo pendiente de valoración"
+ALL_PENDING_TOTAL = "PENDIENTE DE VALORACIÓN"
+
+
+def edge_for(width: int) -> int:
+    return max(EDGE_MIN, int(round(width * EDGE_RATIO)))
 
 
 def size_for(w: int, ratio: float, mn: float, mx: float) -> float:
@@ -111,7 +119,7 @@ def draw_centered(
     y: float,
     font: ImageFont.ImageFont,
 ) -> float:
-    edge = max(2, int(round(width * EDGE_RATIO)))
+    edge = edge_for(width)
     max_w = float(width - 2 * edge)
     use_font = font
     tw, th = text_size(draw, text, use_font)
@@ -160,16 +168,15 @@ def render_ticket(
     qr_payload: str,
     out_path: Path,
 ) -> None:
-    edge = max(2, int(round(WIDTH * EDGE_RATIO)))
+    edge = edge_for(WIDTH)
     content_w = WIDTH - 2 * edge
     logo_size = max(96, min(WIDTH - 16, int(round(WIDTH * LOGO_RATIO))))
 
-    brand_font = load_font(size_for(WIDTH, 0.065, 20, 32), bold=True)
     pharmacy_font = load_font(size_for(WIDTH, 0.050, 16, 26), bold=False)
     headline_font = load_font(size_for(WIDTH, 0.095, 30, 46), bold=True)
-    product_font = load_font(size_for(WIDTH, 0.052, 17, 26), bold=False)
-    detail_font = load_font(size_for(WIDTH, 0.042, 14, 20), bold=False)
-    total_font = load_font(size_for(WIDTH, 0.13, 40, 64), bold=True)
+    product_font = load_font(size_for(WIDTH, 0.050, 16, 24), bold=False)
+    detail_font = load_font(size_for(WIDTH, 0.040, 13, 19), bold=False)
+    total_font = load_font(size_for(WIDTH, 0.12, 36, 58), bold=True)
     small_font = load_font(size_for(WIDTH, 0.045, 15, 22), bold=False)
     slogan_font = load_font(size_for(WIDTH, 0.042, 14, 22), bold=False)
 
@@ -180,7 +187,6 @@ def render_ticket(
 
     probe = Image.new("RGB", (WIDTH, 10), (255, 255, 255))
     pd = ImageDraw.Draw(probe)
-    h_brand = text_size(pd, BRAND, brand_font)[1] + 4
     h_ph = text_size(pd, pharmacy, pharmacy_font)[1] + 4
     h_hd = text_size(pd, f"Pedido {display}", headline_font)[1] + 4
     h_tot = text_size(pd, total, total_font)[1] + 4
@@ -191,7 +197,7 @@ def render_ticket(
 
     height = edge
     height += gap + logo_size + int(gap * 0.6)
-    height += h_brand + gap // 3 + h_ph + gap // 3 + h_hd + gap + 3 + gap
+    height += h_ph + gap // 3 + h_hd + gap + 3 + gap
     for left, right, detail in items:
         left_lines = wrap_text(pd, left, product_font, content_w * 0.62)
         height += h_prod * max(1, len(left_lines))
@@ -216,8 +222,6 @@ def render_ticket(
     img.paste(logo, (lx, int(y)))
     y += logo_size + gap * 0.6
 
-    y = draw_centered(draw, BRAND, WIDTH, y, brand_font)
-    y += gap / 3
     y = draw_centered(draw, pharmacy, WIDTH, y, pharmacy_font)
     y += gap / 3
     y = draw_centered(draw, f"Pedido {display}", WIDTH, y, headline_font)
@@ -268,31 +272,34 @@ def render_ticket(
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    # Parafarmacia — precios conocidos
     render_ticket(
         pharmacy="Farmacia Fase7 QR Requests",
         display="0192",
         items=[
-            ("2× Producto ejemplo A", "15,86 €", "7,93 € / ud."),
-            ("1× Producto ejemplo B", "16,21 €", None),
-            ("1× Producto ejemplo C", "23,26 €", None),
+            ("2× Crema hidratante facial", "15,86 €", "7,93 € / ud."),
+            ("1× Protector solar FPS50", "16,21 €", None),
+            ("1× Gel higiene íntima", "23,26 €", None),
         ],
         total="TOTAL: 55,33 €",
         payment_footer="Pago pendiente en mostrador",
         qr_payload=QR_URL,
         out_path=OUT_DIR / "Ticket_Propuesta_Precios_Conocidos.png",
     )
+    # Mixto: valorado + pendiente
     render_ticket(
         pharmacy="Farmacia Fase7 QR Requests",
         display="0193",
         items=[
-            ("1× Medicamento con receta", "Pendiente de valoración", None),
-            ("1× Agua 1,5 L", "1,00 €", None),
+            ("1× Serum vitamina C", "Pendiente de valoración", None),
+            ("1× Agua micelar 400 ml", "4,93 €", None),
         ],
-        total="SUBTOTAL: 1,00 €",
+        total="SUBTOTAL: 4,93 €",
         payment_footer=f"{DEFINITIVE_PENDING}\nPago pendiente en mostrador",
         qr_payload=QR_URL,
         out_path=OUT_DIR / "Ticket_Propuesta_Pendiente_Valoracion.png",
     )
+    # Todo pendiente — sin SUBTOTAL 0,00 €
     render_ticket(
         pharmacy="Farmacia Fase7 QR Requests",
         display="0194",
@@ -302,10 +309,10 @@ def main() -> None:
                 "Pendiente de valoración",
                 None,
             ),
-            ("1× Consulta farmacéutica", "Pendiente de valoración", None),
+            ("1× Champú anticaspa suave", "Pendiente de valoración", None),
         ],
-        total="SUBTOTAL: 0,00 €",
-        payment_footer=f"{DEFINITIVE_PENDING}\nPago pendiente en mostrador",
+        total=ALL_PENDING_TOTAL,
+        payment_footer="Pago pendiente en mostrador",
         qr_payload=QR_URL,
         out_path=OUT_DIR / "Ticket_Propuesta_Todo_Pendiente.png",
     )

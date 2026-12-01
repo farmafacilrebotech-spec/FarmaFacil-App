@@ -7,6 +7,7 @@ import type {
   PaymentStatus,
   PharmacyOrderDetail,
   PharmacyOrderItem,
+  PharmacyOrderReturnRecord,
   PharmacyOrderSummary,
 } from '@/lib/orders/types';
 
@@ -395,11 +396,111 @@ export async function getPharmacyOrderDetail(
     return { ok: false, error: 'No se han podido cargar las líneas del pedido.' };
   }
 
+  const items = (itemRows ?? []).map(mapItem);
+  const returns = await listPharmacyOrderReturns({
+    pharmacyId,
+    orderId,
+    items,
+  });
+
   return {
     ok: true,
     order: {
       ...mapOrder(orderRow as OrderRow),
-      items: (itemRows ?? []).map(mapItem),
+      items,
+      returns,
     },
   };
+}
+
+async function listPharmacyOrderReturns(input: {
+  pharmacyId: string;
+  orderId: string;
+  items: PharmacyOrderItem[];
+}): Promise<PharmacyOrderReturnRecord[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('pharmacy_order_returns')
+    .select(
+      `
+      id,
+      kind,
+      total_amount,
+      reason,
+      created_at,
+      actor_id,
+      items:pharmacy_order_return_items (
+        item_id,
+        quantity,
+        unit_price_applied,
+        line_amount
+      )
+    `
+    )
+    .eq('order_id', input.orderId)
+    .eq('pharmacy_id', input.pharmacyId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    // Tabla ausente en entornos sin 106: no bloquea el detalle.
+    if (
+      isMissingOptionalColumnError(error.message) ||
+      /does not exist|relationship/i.test(error.message)
+    ) {
+      return [];
+    }
+    console.error('[orders] returns', error.message);
+    return [];
+  }
+
+  const rows = (data as Array<Record<string, unknown>> | null) ?? [];
+  const actorIds = [
+    ...new Set(
+      rows
+        .map((r) => (r.actor_id == null ? null : String(r.actor_id)))
+        .filter((id): id is string => Boolean(id))
+    ),
+  ];
+  const actorLabelById = new Map<string, string>();
+  if (actorIds.length > 0) {
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('id, full_name, email')
+      .in('id', actorIds);
+    for (const p of (profiles as Array<Record<string, unknown>> | null) ?? []) {
+      const id = String(p.id);
+      const label =
+        (p.full_name && String(p.full_name).trim()) ||
+        (p.email && String(p.email).trim()) ||
+        '';
+      if (label) actorLabelById.set(id, label);
+    }
+  }
+
+  const byItemId = new Map(input.items.map((i) => [i.id, i.productName]));
+
+  return rows.map((row) => {
+    const actorId = row.actor_id == null ? null : String(row.actor_id);
+    const rawItems = Array.isArray(row.items) ? row.items : [];
+    return {
+      id: String(row.id),
+      kind: row.kind === 'total' ? 'total' : 'partial',
+      totalAmount: Number(row.total_amount ?? 0),
+      reason: String(row.reason ?? ''),
+      createdAt: String(row.created_at ?? ''),
+      actorId,
+      actorLabel: actorId ? actorLabelById.get(actorId) ?? null : null,
+      items: rawItems.map((raw) => {
+        const it = raw as Record<string, unknown>;
+        const itemId = String(it.item_id ?? '');
+        return {
+          itemId,
+          productName: byItemId.get(itemId) ?? 'Producto',
+          quantity: Number(it.quantity ?? 0),
+          unitPriceApplied: Number(it.unit_price_applied ?? 0),
+          lineAmount: Number(it.line_amount ?? 0),
+        };
+      }),
+    };
+  });
 }

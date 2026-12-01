@@ -1298,7 +1298,8 @@ export function PharmacyOrdersPanel({
                     </p>
                   ) : null}
                 </div>
-                {showReturn && detail ? (
+                {detail &&
+                (showReturn || (detail.returns?.length ?? 0) > 0) ? (
                   <OrderReturnSection
                     pharmacyId={pharmacyId}
                     detail={detail}
