@@ -50,7 +50,7 @@ class KioskTicketBitmapTest {
         assertEquals("7,50 €", content.items[1].right)
         assertEquals("TOTAL: 12,50 €", content.totalLabel)
 
-        assertEquals(listOf("Farmacia Test", "Pedido 0009"), texts.take(2))
+        assertEquals(listOf("FARMAFÁCIL", "Farmacia Test", "Pedido 0009"), texts.take(3))
         assertTrue(texts.contains("TOTAL: 12,50 €"))
 
         assertNull(content.paymentLine)
@@ -243,7 +243,7 @@ class KioskTicketBitmapTest {
     fun debugFacadeUsesSameSampleMarkers() {
         val sample = KioskTicketBitmap.Content.sampleDebugV2()
         assertEquals(DebugSizeTicketBitmap.MARKER_TITLE, sample.headline)
-        assertEquals("", sample.brand)
+        assertEquals(DebugSizeTicketBitmap.MARKER_BRAND, sample.brand)
         assertTrue(DebugSizeTicketBitmap.MARKER_BRAND_IN_LOGO)
         assertEquals(DebugSizeTicketBitmap.MARKER_TICKET, sample.ticketNumber)
         assertEquals(DebugSizeTicketBitmap.MARKER_TOTAL, sample.totalLabel)
