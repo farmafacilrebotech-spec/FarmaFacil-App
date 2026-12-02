@@ -5,8 +5,9 @@ import {
   parseKioskSessionCookie,
   readKioskSessionCookie,
 } from '@/lib/kiosk/session-cookie';
-import { rateLimitUserMessage } from '@/lib/kiosk/assistant/consults/rate-limit-policy';
+import type { ConsultRateLimitScope } from '@/lib/kiosk/assistant/consults/rate-limit-policy';
 import type {
+  KioskConsultCreated,
   KioskConsultPoll,
   PharmacistConsultStatus,
 } from '@/lib/kiosk/assistant/consults/types';
