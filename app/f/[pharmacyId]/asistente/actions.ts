@@ -66,5 +66,5 @@ export async function savePharmacyAssistantSettingsAction(input: {
   }
 
   revalidatePath(`/f/${pharmacyId}/asistente`);
-  return { ok: true, message: 'Configuración del Asistente IA guardada.' };
+  return { ok: true, message: 'Configuración del asistente virtual guardada.' };
 }

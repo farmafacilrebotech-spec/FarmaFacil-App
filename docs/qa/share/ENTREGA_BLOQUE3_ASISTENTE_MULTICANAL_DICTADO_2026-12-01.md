@@ -185,3 +185,45 @@ Cobertura añadida:
 - Reutilizar clave OpenAI de producción
 - Llamadas de pago sin presupuesto autorizado
 - Reproducción de voz (TTS) y retención de grabaciones
+
+---
+
+## 10. Mejora panel farmacia — datos públicos + FAQs (2026-12-02)
+
+Auditoría SoT: [Explore pharmacy public data](4eb70b34-312a-4d5e-b4e5-401b7b55667d) (worktree).
+
+### Implementado
+
+- Contexto público dinámico (`lib/assistant/pharmacy-public-context.ts`) desde `pharmacies` + `pharmacy_settings` (+ `services_info` / consult flag).
+- Defaults idempotentes nombre/bienvenida (`lib/assistant/default-settings.ts` + RPC `ff_ensure_pharmacy_assistant_defaults_v1`).
+- 10 FAQs automáticas deterministas sin OpenAI (`lib/assistant/auto-faqs.ts`); personalizadas separadas en UI.
+- Prompt kiosko + `/e` inyectan bloque público + FAQs auto; mismo contenido en ambos canales.
+- Panel «Asistente virtual»: estado/canales, cupo del mes (sin tokens/coste/modelo), personalización, sync, FAQs auto/custom, guardar.
+- Eliminado editor duplicado de horarios (`hours_info`); horario = `pharmacy_settings.schedule`.
+- Nav tenant: «Asistente virtual».
+- Fix prep. mig. 119: `visible_name` desde `pharmacy_settings` (columna no está en `pharmacies`).
+
+### Migraciones adicionales
+
+| Archivo | Estado |
+|---------|--------|
+| `119_…` (ajuste visible_name) | Pendiente apply |
+| `120_assistant_public_context_defaults_faqs_v1.sql` | Pendiente apply — RPC contexto + ensure defaults |
+
+### Campos / modelos inexistentes (documentados)
+
+| Necesidad | Estado |
+|-----------|--------|
+| Promociones vigentes | Placeholder UI; **sin tabla**. El asistente indica que no hay promociones publicadas. |
+| Servicios estructurados | Solo `services_info` (texto). Panel lo edita como SoT provisional. |
+| Política pedidos/recogida configurable | Copy fijo `CLIENT_AVAILABILITY_COPY` (stock-policy). |
+| Editor tenant de horario/teléfono/email | RLS permite; **UI Configuración** limitada; identidad SA-only. Enlaces a Configuración/Catálogo desde el panel. |
+
+### Checklist panel (manual)
+
+- [ ] Farmacia nueva / existente sin settings → nombre «Asistente de {nombre}» + bienvenida plantilla
+- [ ] Personalización existente no se sobrescribe
+- [ ] Cambiar horario/teléfono en ficha → FAQ/prompt reflejan el cambio (sin redeploy)
+- [ ] «¿Cuál es vuestro horario?» sin consumo OpenAI
+- [ ] Sin tokens/coste/modelo en panel farmacia
+- [ ] Módulo no contratado → mensaje claro; sin upsell agresivo

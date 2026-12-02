@@ -17,6 +17,10 @@ export type AssistantPromptRuntime = {
     servicesInfo: string;
     hoursInfo: string;
   };
+  /** Datos públicos sincronizados (no inventar fuera de este bloque). */
+  publicContextBlock?: string | null;
+  /** FAQs automáticas dinámicas (separadas de las personalizadas). */
+  autoFaqsBlock?: string | null;
 };
 
 const DEMO_PROMPT_FAQS: Array<{ question: string; answer: string }> = [
@@ -114,6 +118,14 @@ export function buildAssistantSystemPrompt(input: {
     );
   } else {
     const s = runtime!.settings;
+    const publicBlock = (runtime!.publicContextBlock ?? '').trim();
+    if (publicBlock) {
+      lines.push(publicBlock, '');
+    }
+    const autoFaqs = (runtime!.autoFaqsBlock ?? '').trim();
+    if (autoFaqs) {
+      lines.push(autoFaqs, '');
+    }
     const custom = s.customInstructions.trim();
     if (custom) {
       lines.push(
@@ -122,15 +134,22 @@ export function buildAssistantSystemPrompt(input: {
         ''
       );
     }
-    const faqBlock = formatFaqs(s.faqs);
-    if (faqBlock) {
-      lines.push(faqBlock, '');
+    if (s.faqs.length) {
+      lines.push(
+        'Preguntas frecuentes personalizadas de la farmacia (no contradigas las automáticas ni los datos públicos):',
+        ...s.faqs.map(
+          (f, i) => `${i + 1}. P: ${f.question}\n   R: ${f.answer}`
+        ),
+        ''
+      );
     }
-    if (s.servicesInfo.trim()) {
+    // Horario/servicios: preferir bloque público sincronizado.
+    // hours_info legacy solo si no hay schedule en el bloque público.
+    if (!publicBlock && s.servicesInfo.trim()) {
       lines.push(`Servicios de la farmacia: ${s.servicesInfo.trim()}`, '');
     }
-    if (s.hoursInfo.trim()) {
-      lines.push(`Horarios de la farmacia: ${s.hoursInfo.trim()}`, '');
+    if (!publicBlock && s.hoursInfo.trim()) {
+      lines.push(`Horarios de la farmacia (legacy): ${s.hoursInfo.trim()}`, '');
     }
     if (runtime!.catalogAccess) {
       lines.push(
@@ -147,7 +166,7 @@ export function buildAssistantSystemPrompt(input: {
     }
     if (runtime!.pharmacistConsultEnabled) {
       lines.push(
-        '- Si el cliente pide hablar con un farmacéutico, indícale que puede usar el botón «Consultar al farmacéutico» del kiosko para enviar una consulta breve, o acudir al mostrador.',
+        '- Si el cliente pide hablar con un farmacéutico, indícale que puede usar el botón «Consultar al farmacéutico» (kiosko o área cliente con cuenta) o acudir al mostrador.',
         '- No afirmes que ya has enviado una consulta: solo el cliente puede enviarla con ese botón.',
         '- Recuérdale que no debe incluir nombre, teléfono ni datos identificativos en la consulta.'
       );

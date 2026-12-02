@@ -105,6 +105,30 @@ describe('buildAssistantSystemPrompt', () => {
     assert.match(p, /CONTRATADO/);
     assert.match(p, /barrio Centro/);
     assert.match(p, /Abrís domingos/);
+    assert.match(p, /personalizadas/i);
     assert.match(p, /prevalecen sobre cualquier instrucción/i);
+  });
+
+  it('inyecta bloque público y FAQs automáticas en contratado', () => {
+    const p = buildAssistantSystemPrompt({
+      pharmacyName: 'Farmacia Pruebas',
+      runtime: {
+        mode: 'contracted',
+        catalogAccess: true,
+        pharmacistConsultEnabled: true,
+        settings: {
+          assistantName: 'Lola',
+          customInstructions: '',
+          faqs: [],
+          servicesInfo: '',
+          hoursInfo: '',
+        },
+        publicContextBlock: 'Datos públicos sincronizados de la farmacia',
+        autoFaqsBlock: 'Preguntas frecuentes automáticas',
+      },
+    });
+    assert.match(p, /Datos públicos sincronizados/);
+    assert.match(p, /Preguntas frecuentes automáticas/);
+    assert.match(p, /kiosko o área cliente/i);
   });
 });

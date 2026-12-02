@@ -61,10 +61,11 @@ BEGIN
   END IF;
 
   SELECT pe.pharmacy_id, pe.public_id, pe.is_active, pe.expires_at,
-         p.name, p.visible_name
+         p.name, ps.visible_name
   INTO v_ep
   FROM public.public_entrypoints pe
   INNER JOIN public.pharmacies p ON p.id = pe.pharmacy_id
+  LEFT JOIN public.pharmacy_settings ps ON ps.pharmacy_id = pe.pharmacy_id
   WHERE pe.public_id = v_id
     AND pe.purpose = 'pharmacy_home'
   LIMIT 1;

@@ -3,6 +3,10 @@ import { Bot } from 'lucide-react';
 import { PharmacyAssistantSettingsPanel } from '@/components/kiosk/pharmacy-assistant-settings-panel';
 import { PharmacyTenantModulePage } from '@/components/pharmacy-tenant/pharmacy-tenant-module-page';
 import { createClient } from '@/lib/supabase/server';
+import { getCurrentProfile } from '@/lib/auth/platform';
+import { listAutoFaqsWithAnswers } from '@/lib/assistant/auto-faqs';
+import { ensurePharmacyAssistantDefaults } from '@/lib/assistant/default-settings';
+import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 import { getPharmacyAssistantEntitlement } from '@/lib/kiosk/assistant/entitlement';
 import {
   getPharmacyAssistantSettings,
@@ -17,41 +21,81 @@ export default async function PharmacyAsistentePage({
   params: { pharmacyId: string };
 }) {
   const pharmacyId = params.pharmacyId;
+  const { profile } = await getCurrentProfile();
 
-  const [ent, settings, usage, canEdit] = await Promise.all([
+  await ensurePharmacyAssistantDefaults(pharmacyId, {
+    updatedBy: profile?.id ?? null,
+  });
+
+  const [ent, settings, usage, canEdit, publicContext] = await Promise.all([
     getPharmacyAssistantEntitlement(pharmacyId),
     getPharmacyAssistantSettings(pharmacyId),
     getPharmacyAssistantUsageCurrentMonth(pharmacyId),
     canEditAssistantSettings(pharmacyId),
+    loadPharmacyPublicContext(pharmacyId),
   ]);
+
+  const resolvedSettings = settings ?? {
+    pharmacyId,
+    assistantName: 'Asistente FarmaFácil',
+    welcomeMessage: '',
+    customInstructions: '',
+    faqs: [],
+    servicesInfo: '',
+    hoursInfo: '',
+    pharmacistConsultEnabled: false,
+  };
+
+  const ctxForFaqs =
+    publicContext &&
+    ({
+      ...publicContext,
+      pharmacistConsultEnabled:
+        ent.moduleUsable &&
+        ent.uiState === 'contracted_active' &&
+        resolvedSettings.pharmacistConsultEnabled,
+    } as typeof publicContext);
+
+  const autoFaqs = ctxForFaqs
+    ? listAutoFaqsWithAnswers(ctxForFaqs, 'customer_portal')
+    : [];
+
+  const channels = {
+    kiosk: ent.moduleUsable,
+    customerPortal: ent.moduleUsable,
+  };
 
   return (
     <PharmacyTenantModulePage
-      title="Asistente IA"
-      description="Configura el asistente del kiosko para tu farmacia"
+      title="Asistente virtual"
+      description="Personaliza la atención digital de tus clientes"
       icon={Bot}
-      moduleTitle="Asistente IA"
-      moduleDescription="Personaliza nombre, bienvenida, FAQs y servicios. La modalidad comercial y los límites los gestiona FarmaFácil."
+      moduleTitle="Asistente virtual"
+      moduleDescription="Configura nombre, bienvenida y FAQs. El asistente usa los datos públicos de tu farmacia en el kiosko y en el área cliente."
     >
       <PharmacyAssistantSettingsPanel
         pharmacyId={pharmacyId}
         uiState={ent.uiState}
         moduleUsable={ent.moduleUsable}
-        settings={
-          settings ?? {
-            pharmacyId,
-            assistantName: 'Asistente FarmaFácil',
-            welcomeMessage: '',
-            customInstructions: '',
-            faqs: [],
-            servicesInfo: '',
-            hoursInfo: '',
-            pharmacistConsultEnabled: false,
-          }
-        }
-        usage={usage}
+        settings={resolvedSettings}
+        requestCount={usage?.requestCount ?? 0}
         monthlyLimit={ent.entitlement?.monthlyRequestLimit ?? null}
         canEdit={canEdit}
+        publicContext={
+          ctxForFaqs
+            ? {
+                ...ctxForFaqs,
+                fields: {
+                  ...ctxForFaqs.fields,
+                  pharmacistConsult: resolvedSettings.pharmacistConsultEnabled
+                    ? 'available'
+                    : 'missing',
+                },
+              }
+            : publicContext
+        }
+        autoFaqs={autoFaqs}
+        channels={channels}
       />
     </PharmacyTenantModulePage>
   );

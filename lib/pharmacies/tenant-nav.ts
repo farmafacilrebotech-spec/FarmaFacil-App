@@ -61,10 +61,10 @@ export const tenantNavItems: TenantNavItem[] = [
     description: 'Campañas y descuentos',
   },
   {
-    label: 'Asistente',
+    label: 'Asistente virtual',
     segment: 'asistente',
     icon: Bot,
-    description: 'Asistente de farmacia',
+    description: 'Atención digital kiosko y área cliente',
   },
   {
     label: 'Usuarios y accesos',

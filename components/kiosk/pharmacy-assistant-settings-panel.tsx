@@ -2,7 +2,14 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Loader2, MessageSquarePlus, Plus, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  CircleAlert,
+  Loader2,
+  MessageSquarePlus,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 
@@ -15,26 +22,76 @@ import type { AssistantCommercialUiState } from '@/lib/kiosk/assistant/entitleme
 import type {
   AssistantFaqItem,
   PharmacyAssistantSettings,
-  PharmacyAssistantUsageMonthly,
 } from '@/lib/kiosk/assistant/settings';
+import type { PharmacyPublicContext } from '@/lib/assistant/pharmacy-public-context';
+import { formatPharmacyAddress } from '@/lib/assistant/pharmacy-public-context';
+import type { AutoFaqId } from '@/lib/assistant/auto-faqs';
 import { tenantHref } from '@/lib/pharmacies/tenant-nav';
+
+type AutoFaqPreview = {
+  id: AutoFaqId;
+  question: string;
+  answer: string;
+};
+
+function FieldStatus({
+  available,
+  label,
+  href,
+  hrefLabel,
+}: {
+  available: boolean;
+  label: string;
+  href?: string;
+  hrefLabel?: string;
+}) {
+  return (
+    <li className="flex items-start gap-2 text-sm">
+      {available ? (
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+      ) : (
+        <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      )}
+      <div>
+        <p className="text-foreground">
+          <span className="font-medium">{label}</span>
+          {available ? ' — disponible' : ' — falta completar'}
+        </p>
+        {!available && href ? (
+          <Link
+            href={href}
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            {hrefLabel ?? 'Completar'}
+          </Link>
+        ) : null}
+      </div>
+    </li>
+  );
+}
 
 export function PharmacyAssistantSettingsPanel({
   pharmacyId,
   uiState,
   moduleUsable,
   settings,
-  usage,
+  requestCount,
   monthlyLimit,
   canEdit,
+  publicContext,
+  autoFaqs,
+  channels,
 }: {
   pharmacyId: string;
   uiState: AssistantCommercialUiState;
   moduleUsable: boolean;
   settings: PharmacyAssistantSettings;
-  usage: PharmacyAssistantUsageMonthly | null;
+  requestCount: number;
   monthlyLimit: number | null;
   canEdit: boolean;
+  publicContext: PharmacyPublicContext | null;
+  autoFaqs: AutoFaqPreview[];
+  channels: { kiosk: boolean; customerPortal: boolean };
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
@@ -48,17 +105,16 @@ export function PharmacyAssistantSettingsPanel({
     settings.customInstructions
   );
   const [servicesInfo, setServicesInfo] = React.useState(settings.servicesInfo);
-  const [hoursInfo, setHoursInfo] = React.useState(settings.hoursInfo);
   const [faqs, setFaqs] = React.useState<AssistantFaqItem[]>(
     settings.faqs.length ? settings.faqs : []
   );
 
   const statusCopy =
     uiState === 'demo_active'
-      ? 'Modo DEMO activo (contenido genérico en kiosko; puedes preparar textos para cuando se contrate).'
+      ? 'Modo demostración activo. El contenido personalizado se prepara aquí; en demo el cliente ve orientación genérica.'
       : uiState === 'contracted_active'
-        ? 'Módulo contratado. Los cambios se aplican al asistente del kiosko.'
-        : 'El módulo no está disponible. Contacta con FarmaFácil para activar DEMO o contratar.';
+        ? 'Servicio contratado. Los cambios se aplican al asistente del kiosko y del área cliente.'
+        : 'El asistente virtual no está contratado. Contacta con FarmaFácil para activarlo.';
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
@@ -71,7 +127,7 @@ export function PharmacyAssistantSettingsPanel({
       customInstructions,
       faqs,
       servicesInfo,
-      hoursInfo,
+      hoursInfo: '',
     });
     setBusy(false);
     if (!result.ok) {
@@ -82,128 +138,248 @@ export function PharmacyAssistantSettingsPanel({
     router.refresh();
   }
 
+  const address = publicContext ? formatPharmacyAddress(publicContext) : null;
+  const cfgHref = tenantHref(pharmacyId, 'configuracion');
+  const catalogHref = tenantHref(pharmacyId, 'catalogo');
+
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-border bg-card p-4">
-        <h2 className="text-base font-semibold text-foreground">Asistente IA</h2>
+      {/* 1. Estado y canales */}
+      <section className="rounded-xl border border-border bg-card p-4">
+        <h2 className="text-base font-semibold text-foreground">
+          Estado del asistente
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">{statusCopy}</p>
-        <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
-          <p>
-            Uso del mes ({usage?.periodYm ?? '—'}):{' '}
+        <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <li>
+            Canal kiosko:{' '}
             <span className="font-medium text-foreground">
-              {usage?.requestCount ?? 0}
-              {monthlyLimit != null ? ` / ${monthlyLimit}` : ''}
+              {channels.kiosk ? 'Habilitado' : 'No disponible'}
             </span>
-          </p>
-          <p>
-            Tokens in/out:{' '}
+          </li>
+          <li>
+            Canal área cliente (móvil / web):{' '}
             <span className="font-medium text-foreground">
-              {usage?.promptTokens ?? 0} / {usage?.completionTokens ?? 0}
+              {channels.customerPortal ? 'Habilitado' : 'No disponible'}
             </span>
-          </p>
-          <p>
-            Coste est. (¢ USD):{' '}
-            <span className="font-medium text-foreground">
-              {usage?.estimatedCostCents ?? 0}
-            </span>
-          </p>
-          <p>
+          </li>
+          <li>
             Consultas al farmacéutico:{' '}
             <span className="font-medium text-foreground">
-              {settings.pharmacistConsultEnabled ? 'Activadas' : 'Desactivadas'}
+              {settings.pharmacistConsultEnabled
+                ? 'Activadas'
+                : 'Solo mostrador'}
             </span>
-            <span className="block text-[11px] font-normal">
-              Solo FarmaFácil puede cambiar este permiso.
+            <span className="mt-0.5 block text-[11px] text-muted-foreground">
+              FarmaFácil gestiona este permiso comercial.
             </span>
-          </p>
-        </div>
+          </li>
+        </ul>
         {!moduleUsable ? (
           <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">
-            Sin módulo activo no se realizan llamadas a OpenAI desde el kiosko.
+            Sin servicio activo el asistente no atiende a clientes. Puedes
+            preparar la configuración igualmente.
           </p>
         ) : null}
-      </div>
+      </section>
 
-      <form onSubmit={onSave} className="space-y-4 rounded-xl border border-border bg-card p-4">
-        <fieldset disabled={!canEdit || busy} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="asst-name">Nombre del asistente</Label>
-            <Input
-              id="asst-name"
-              value={assistantName}
-              onChange={(e) => setAssistantName(e.target.value)}
-              maxLength={80}
+      {/* 2. Uso del mes */}
+      <section className="rounded-xl border border-border bg-card p-4">
+        <h2 className="text-base font-semibold text-foreground">
+          Consultas este mes
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Cupo compartido entre kiosko y área cliente.
+        </p>
+        <p className="mt-2 text-2xl font-semibold tabular-nums text-foreground">
+          {requestCount}
+          {monthlyLimit != null ? (
+            <span className="text-base font-medium text-muted-foreground">
+              {' '}
+              / {monthlyLimit}
+            </span>
+          ) : null}
+        </p>
+      </section>
+
+      <form onSubmit={onSave} className="space-y-6">
+        {/* 3. Personalización */}
+        <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+          <h2 className="text-base font-semibold text-foreground">
+            Personalización
+          </h2>
+          <fieldset disabled={!canEdit || busy} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="asst-name">Nombre del asistente</Label>
+              <Input
+                id="asst-name"
+                value={assistantName}
+                onChange={(e) => setAssistantName(e.target.value)}
+                maxLength={80}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="asst-welcome">Mensaje de bienvenida</Label>
+              <Textarea
+                id="asst-welcome"
+                value={welcomeMessage}
+                onChange={(e) => setWelcomeMessage(e.target.value)}
+                rows={3}
+                maxLength={800}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="asst-instructions">
+                Instrucciones personalizadas
+              </Label>
+              <Textarea
+                id="asst-instructions"
+                value={customInstructions}
+                onChange={(e) => setCustomInstructions(e.target.value)}
+                rows={4}
+                maxLength={2000}
+                placeholder="Tono, barrio, avisos… Nunca anulan las reglas sanitarias de FarmaFácil."
+              />
+            </div>
+          </fieldset>
+        </section>
+
+        {/* 4. Información sincronizada */}
+        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <h2 className="text-base font-semibold text-foreground">
+            Información sincronizada automáticamente
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            El asistente usa estos datos públicos de la ficha de la farmacia. No
+            se duplican aquí. Los datos identificativos los gestiona FarmaFácil
+            (SuperAdmin).
+          </p>
+          <ul className="space-y-2">
+            <FieldStatus
+              available={publicContext?.fields.displayName === 'available'}
+              label={`Nombre comercial: ${publicContext?.displayName ?? '—'}`}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="asst-welcome">Mensaje de bienvenida</Label>
-            <Textarea
-              id="asst-welcome"
-              value={welcomeMessage}
-              placeholder="¡Hola! Soy el asistente de tu farmacia. ¿En qué puedo ayudarte hoy?"
-              onChange={(e) => setWelcomeMessage(e.target.value)}
-              rows={3}
-              maxLength={800}
+            <FieldStatus
+              available={publicContext?.fields.address === 'available'}
+              label={`Dirección: ${address ?? '—'}`}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="asst-hours">Horarios</Label>
-            <Textarea
-              id="asst-hours"
-              value={hoursInfo}
-              onChange={(e) => setHoursInfo(e.target.value)}
-              rows={2}
-              maxLength={1000}
+            <FieldStatus
+              available={publicContext?.fields.phone === 'available'}
+              label={`Teléfono / WhatsApp: ${
+                [publicContext?.phone, publicContext?.whatsapp]
+                  .filter(Boolean)
+                  .join(' · ') || '—'
+              }`}
+              href={cfgHref}
+              hrefLabel="Ir a Configuración"
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="asst-services">Servicios</Label>
+            <FieldStatus
+              available={publicContext?.fields.email === 'available'}
+              label={`Correo público: ${publicContext?.email ?? '—'}`}
+              href={cfgHref}
+              hrefLabel="Ir a Configuración"
+            />
+            <FieldStatus
+              available={publicContext?.fields.schedule === 'available'}
+              label={`Horario: ${publicContext?.schedule ?? '—'}`}
+              href={cfgHref}
+              hrefLabel="Ir a Configuración"
+            />
+            <FieldStatus
+              available={publicContext?.fields.catalog === 'available'}
+              label={`Catálogo: modo ${
+                publicContext?.catalogMode === 'own' ? 'propio' : 'genérico'
+              }`}
+              href={catalogHref}
+              hrefLabel="Ir al catálogo"
+            />
+            <FieldStatus
+              available={false}
+              label="Promociones vigentes: aún no hay módulo de promociones"
+              href={tenantHref(pharmacyId, 'promociones')}
+              hrefLabel="Ver promociones"
+            />
+            <FieldStatus
+              available={publicContext?.fields.pharmacistConsult === 'available'}
+              label="Consultas al farmacéutico (canal digital)"
+            />
+          </ul>
+
+          <div className="space-y-1.5 border-t border-border pt-4">
+            <Label htmlFor="asst-services">
+              Servicios publicados (texto para el asistente)
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              No existe aún un listado general de servicios fuera del asistente.
+              Este texto es la fuente pública de servicios.
+            </p>
             <Textarea
               id="asst-services"
               value={servicesInfo}
+              disabled={!canEdit || busy}
               onChange={(e) => setServicesInfo(e.target.value)}
               rows={3}
               maxLength={2000}
+              placeholder="Ej.: toma de tensión, sistemas personalizados de dosificación…"
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="asst-instructions">
-              Instrucciones personalizadas
-            </Label>
-            <Textarea
-              id="asst-instructions"
-              value={customInstructions}
-              onChange={(e) => setCustomInstructions(e.target.value)}
-              rows={4}
-              maxLength={2000}
-              placeholder="Tono, barrio, avisos de la farmacia… Nunca anulan las reglas sanitarias de FarmaFácil."
-            />
-          </div>
+        </section>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Preguntas frecuentes</Label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={faqs.length >= 20}
-                onClick={() =>
-                  setFaqs((prev) => [
-                    ...prev,
-                    { question: '', answer: '' },
-                  ])
-                }
+        {/* 5. FAQs automáticas */}
+        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <h2 className="text-base font-semibold text-foreground">
+            Preguntas frecuentes automáticas
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Se responden con los datos públicos vigentes. No se pueden eliminar
+            ni sobrescribir. Cuando es posible, no consumen IA.
+          </p>
+          <ul className="space-y-3">
+            {autoFaqs.map((faq) => (
+              <li
+                key={faq.id}
+                className="rounded-lg border border-border/70 bg-muted/20 p-3"
               >
-                <Plus className="mr-1 h-4 w-4" />
-                Añadir
-              </Button>
-            </div>
-            {faqs.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Todavía no hay FAQs propias.
+                <p className="text-sm font-medium text-foreground">
+                  {faq.question}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">{faq.answer}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* 6. FAQs personalizadas */}
+        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">
+                Preguntas frecuentes personalizadas
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Añade, edita o elimina preguntas propias. No deben contradecir
+                las automáticas ni los datos públicos.
               </p>
-            ) : null}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!canEdit || busy || faqs.length >= 20}
+              onClick={() =>
+                setFaqs((prev) => [...prev, { question: '', answer: '' }])
+              }
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              Añadir
+            </Button>
+          </div>
+          {faqs.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Todavía no hay FAQs personalizadas.
+            </p>
+          ) : null}
+          <fieldset disabled={!canEdit || busy} className="space-y-3">
             {faqs.map((faq, idx) => (
               <div
                 key={idx}
@@ -248,19 +424,24 @@ export function PharmacyAssistantSettingsPanel({
                 </Button>
               </div>
             ))}
-          </div>
-        </fieldset>
+          </fieldset>
+        </section>
 
-        {canEdit ? (
-          <Button type="submit" disabled={busy}>
-            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Guardar configuración
-          </Button>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            No tienes permiso para editar la configuración del asistente.
-          </p>
-        )}
+        {/* 7. Guardar */}
+        <div className="rounded-xl border border-border bg-card p-4">
+          {canEdit ? (
+            <Button type="submit" disabled={busy}>
+              {busy ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              Guardar configuración
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No tienes permiso para editar la configuración del asistente.
+            </p>
+          )}
+        </div>
       </form>
 
       <div className="rounded-xl border border-dashed border-border bg-muted/30 p-4">
@@ -268,12 +449,12 @@ export function PharmacyAssistantSettingsPanel({
           <MessageSquarePlus className="mt-0.5 h-5 w-5 text-muted-foreground" />
           <div>
             <h3 className="text-sm font-semibold text-foreground">
-              Consultas al farmacéutico
+              Bandeja de consultas
             </h3>
             <p className="mt-1 text-sm text-muted-foreground">
               {settings.pharmacistConsultEnabled
-                ? 'Bandeja de mensajes del kiosko. FarmaFácil gestiona la activación comercial.'
-                : 'La bandeja existe, pero las consultas digitales están desactivadas para esta farmacia. FarmaFácil gestiona la activación.'}
+                ? 'Mensajes de clientes desde kiosko o área cliente.'
+                : 'La bandeja existe, pero el canal digital está desactivado. FarmaFácil gestiona la activación.'}
             </p>
             <Link
               href={tenantHref(pharmacyId, 'asistente/consultas')}

@@ -34,6 +34,12 @@ import type {
 import { loadAssistantRuntimeStatus } from '@/lib/kiosk/assistant/runtime';
 import { requireValidKioskDeviceSession } from '@/lib/kiosk/device-session';
 import { loadKioskHomeContext } from '@/lib/kiosk/home-context';
+import { matchDeterministicAutoFaq } from '@/lib/assistant/auto-faqs';
+import {
+  formatAutoFaqsForPrompt,
+} from '@/lib/assistant/auto-faqs';
+import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
+import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 
 /**
  * Envía un turno al asistente. La farmacia sale solo de la sesión validada.
@@ -128,6 +134,32 @@ export async function sendKioskAssistantMessageAction(input: {
     return { ok: true, reply: safety.reply, escalated: true, products: [] };
   }
 
+  const runtimePeek = await loadAssistantRuntimeStatus();
+  const publicCtx =
+    runtimePeek.ok
+      ? await loadPharmacyPublicContext(session.session.pharmacyId)
+      : null;
+  if (publicCtx && runtimePeek.ok) {
+    const auto = matchDeterministicAutoFaq(
+      normalized.text,
+      {
+        ...publicCtx,
+        pharmacistConsultEnabled:
+          runtimePeek.context.mode === 'contracted' &&
+          runtimePeek.context.pharmacistConsultEnabled,
+      },
+      'kiosk'
+    );
+    if (auto) {
+      return {
+        ok: true,
+        reply: auto.answer,
+        escalated: false,
+        products: [],
+      };
+    }
+  }
+
   const config = getAssistantOpenAiConfig();
   const preReserve = canReserveQuota({
     openAiConfigured: config.ok,
@@ -218,6 +250,28 @@ export async function sendKioskAssistantMessageAction(input: {
     { role: 'user' as const, content: normalized.text },
   ];
 
+  const publicContextBlock =
+    turn.context.mode === 'contracted' && publicCtx
+      ? formatPharmacyPublicContextForPrompt({
+          ...publicCtx,
+          pharmacistConsultEnabled:
+            turn.context.mode === 'contracted' &&
+            turn.context.pharmacistConsultEnabled,
+        })
+      : null;
+  const autoFaqsBlock =
+    turn.context.mode === 'contracted' && publicCtx
+      ? formatAutoFaqsForPrompt(
+          {
+            ...publicCtx,
+            pharmacistConsultEnabled:
+              turn.context.mode === 'contracted' &&
+              turn.context.pharmacistConsultEnabled,
+          },
+          'kiosk'
+        )
+      : null;
+
   const completion = await callOpenAiChatCompletion({
     config,
     systemPrompt: buildAssistantSystemPrompt({
@@ -230,6 +284,8 @@ export async function sendKioskAssistantMessageAction(input: {
           turn.context.mode === 'contracted' &&
           turn.context.pharmacistConsultEnabled,
         settings: promptSettings,
+        publicContextBlock,
+        autoFaqsBlock,
       },
       catalogGrounding,
     }),

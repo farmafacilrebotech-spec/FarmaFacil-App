@@ -3,6 +3,12 @@ import { createPublicQrCatalogPort } from '@/lib/assistant/ports/public-qr-catal
 import {
   isCustomerAssistantWebEnabled,
 } from '@/lib/assistant/channels';
+import {
+  formatAutoFaqsForPrompt,
+  matchDeterministicAutoFaq,
+} from '@/lib/assistant/auto-faqs';
+import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
+import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 import { estimateAssistantCostCents } from '@/lib/kiosk/assistant/cost';
 import { getAssistantOpenAiConfig } from '@/lib/kiosk/assistant/config';
 import {
@@ -143,6 +149,35 @@ export async function sendCustomerAssistantMessage(input: {
     return { ok: true, reply: safety.reply, escalated: true, products: [] };
   }
 
+  // Necesitamos pharmacyId: se obtiene en beginTurn; para FAQ determinista
+  // resolvemos runtime status (sin consumir cupo) primero.
+  const runtimePeek = await loadCustomerAssistantRuntimeStatus(publicId);
+  const publicCtx =
+    runtimePeek.ok
+      ? await loadPharmacyPublicContext(runtimePeek.context.pharmacyId)
+      : null;
+  if (publicCtx) {
+    const auto = matchDeterministicAutoFaq(
+      normalized.text,
+      {
+        ...publicCtx,
+        pharmacistConsultEnabled:
+          runtimePeek.ok &&
+          runtimePeek.context.mode === 'contracted' &&
+          runtimePeek.context.pharmacistConsultEnabled,
+      },
+      'customer_portal'
+    );
+    if (auto) {
+      return {
+        ok: true,
+        reply: auto.answer,
+        escalated: false,
+        products: [],
+      };
+    }
+  }
+
   const config = getAssistantOpenAiConfig();
   const preReserve = canReserveQuota({
     openAiConfigured: config.ok,
@@ -213,6 +248,16 @@ export async function sendCustomerAssistantMessage(input: {
     { role: 'user' as const, content: normalized.text },
   ];
 
+  const ctxForPrompt =
+    publicCtx && turn.context.mode === 'contracted'
+      ? {
+          ...publicCtx,
+          pharmacistConsultEnabled:
+            turn.context.mode === 'contracted' &&
+            turn.context.pharmacistConsultEnabled,
+        }
+      : null;
+
   const completion = await callOpenAiChatCompletion({
     config,
     systemPrompt: buildAssistantSystemPrompt({
@@ -225,6 +270,12 @@ export async function sendCustomerAssistantMessage(input: {
           turn.context.mode === 'contracted' &&
           turn.context.pharmacistConsultEnabled,
         settings: promptSettings,
+        publicContextBlock: ctxForPrompt
+          ? formatPharmacyPublicContextForPrompt(ctxForPrompt)
+          : null,
+        autoFaqsBlock: ctxForPrompt
+          ? formatAutoFaqsForPrompt(ctxForPrompt, 'customer_portal')
+          : null,
       },
       catalogGrounding,
     }),
