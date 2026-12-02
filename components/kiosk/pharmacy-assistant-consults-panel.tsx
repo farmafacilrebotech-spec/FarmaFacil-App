@@ -65,6 +65,7 @@ function formatWhen(iso: string): string {
     return new Intl.DateTimeFormat('es-ES', {
       dateStyle: 'short',
       timeStyle: 'short',
+      timeZone: 'Europe/Madrid',
     }).format(new Date(iso));
   } catch {
     return iso;
@@ -97,9 +98,10 @@ export function PharmacyAssistantConsultsPanel({
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const selected = consults.find((c) => c.id === selectedId) ?? null;
   const visible =
     filter === 'all' ? consults : consults.filter((c) => c.status === filter);
+  const selectedInFilter = visible.find((c) => c.id === selectedId) ?? null;
+  const selected = selectedInFilter;
 
   async function refresh() {
     setError(null);
@@ -124,6 +126,13 @@ export function PharmacyAssistantConsultsPanel({
   }, [pharmacyId]);
 
   React.useEffect(() => {
+    if (!selectedInFilter) {
+      setSelectedId(visible[0]?.id ?? null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- al cambiar filtro
+  }, [filter, visible.map((c) => c.id).join(',')]);
+
+  React.useEffect(() => {
     if (!selected) {
       setReply('');
       return;
@@ -146,10 +155,12 @@ export function PharmacyAssistantConsultsPanel({
       setError(result.error);
       return;
     }
-    setMessage(
+        setMessage(
       result.late
-        ? 'Respuesta guardada (fuera de ventana del kiosko: el cliente ya no la verá en pantalla).'
-        : 'Respuesta enviada al kiosko.'
+        ? 'Respuesta guardada fuera de ventana de entrega al kiosko (el cliente en kiosko ya no la verá en pantalla). En portal se conserva según retención.'
+        : selected?.channel === 'customer_portal'
+          ? 'Respuesta enviada. El cliente la verá en Mis consultas.'
+          : 'Respuesta registrada (legado kiosko).'
     );
     await refresh();
   }
@@ -289,8 +300,17 @@ export function PharmacyAssistantConsultsPanel({
                     {selected.displayCode}
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Recibida {formatWhen(selected.createdAt)} · Caduca kiosko{' '}
-                    {formatWhen(selected.expiresAt)}
+                    Canal:{' '}
+                    {selected.channel === 'customer_portal'
+                      ? 'Área cliente'
+                      : 'Kiosko (legado)'}{' '}
+                    · Recibida {formatWhen(selected.createdAt)} (hora Madrid)
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {selected.channel === 'customer_portal'
+                      ? 'Ventana de respuesta'
+                      : 'Caducidad entrega kiosko'}
+                    : {formatWhen(selected.expiresAt)}
                   </p>
                 </div>
                 <Badge
@@ -310,12 +330,59 @@ export function PharmacyAssistantConsultsPanel({
                 </p>
               </div>
 
+              {selected.pharmacistReply ? (
+                <div>
+                  <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Respuesta
+                    {selected.answeredByName
+                      ? ` · ${selected.answeredByName}`
+                      : ''}
+                    {selected.answeredAt
+                      ? ` · ${formatWhen(selected.answeredAt)}`
+                      : ''}
+                  </p>
+                  <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-950">
+                    {selected.pharmacistReply}
+                  </p>
+                </div>
+              ) : null}
+
+              <div>
+                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Historial de estados
+                </p>
+                <ul className="space-y-1 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">
+                  <li>Recibida · {formatWhen(selected.createdAt)}</li>
+                  {selected.answeredAt ? (
+                    <li>
+                      Respondida · {formatWhen(selected.answeredAt)}
+                      {selected.answeredByName
+                        ? ` · ${selected.answeredByName}`
+                        : ''}
+                    </li>
+                  ) : null}
+                  {selected.resolvedAt ? (
+                    <li>Resuelta · {formatWhen(selected.resolvedAt)}</li>
+                  ) : null}
+                  {selected.status === 'expired' ? (
+                    <li>Caducada · ventana hasta {formatWhen(selected.expiresAt)}</li>
+                  ) : (
+                    <li>
+                      Ventana activa hasta {formatWhen(selected.expiresAt)}{' '}
+                      (Europe/Madrid)
+                    </li>
+                  )}
+                </ul>
+              </div>
+
               <div>
                 <label
                   htmlFor="consult-reply"
                   className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground"
                 >
-                  Respuesta al kiosko
+                  {selected.channel === 'customer_portal'
+                    ? 'Respuesta al cliente'
+                    : 'Respuesta (legado kiosko)'}
                 </label>
                 <textarea
                   id="consult-reply"

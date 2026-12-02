@@ -99,6 +99,7 @@ export async function sendKioskAssistantMessageAction(input: {
       reply: resolveConsultPharmacistReply({
         mode,
         pharmacistConsultEnabled,
+        channel: 'kiosk',
       }),
       escalated: true,
       products: [],

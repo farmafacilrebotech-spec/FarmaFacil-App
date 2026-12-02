@@ -11,11 +11,13 @@ import {
 } from './pharmacy-public-context.ts';
 
 export type AutoFaqId =
+  | 'greeting'
   | 'hours'
   | 'location'
   | 'how_to_arrive'
   | 'phone'
   | 'services'
+  | 'website'
   | 'how_to_order'
   | 'when_pickup'
   | 'check_order'
@@ -64,6 +66,11 @@ export type AutoFaqChannelOpts = {
 
 export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
   {
+    id: 'greeting',
+    question: 'Hola',
+    matchTerms: ['hola', 'buenos dias', 'buenas tardes', 'buenas noches', 'hey'],
+  },
+  {
     id: 'hours',
     question: '¿Cuál es vuestro horario?',
     matchTerms: ['horario', 'abrís', 'abris', 'abreis', 'cerrado', 'abierto'],
@@ -100,6 +107,11 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
     id: 'services',
     question: '¿Qué servicios ofrecéis?',
     matchTerms: ['servicios', 'que ofrecéis', 'qué ofrecéis', 'ofrecen'],
+  },
+  {
+    id: 'website',
+    question: '¿Tenéis página web?',
+    matchTerms: ['pagina web', 'página web', 'sitio web', 'web de la farmacia'],
   },
   {
     id: 'how_to_order',
@@ -200,6 +212,18 @@ function ordersHref(opts: AutoFaqChannelOpts): string {
   return id ? `/e/${id}/cuenta` : '/e';
 }
 
+/** Lista legible de servicios (saltos, comas o punto y coma). */
+export function formatServicesList(servicesInfo: string | null): string | null {
+  const raw = String(servicesInfo ?? '').trim();
+  if (!raw) return null;
+  const items = raw
+    .split(/[\n;•·]+|,(?![^(]*\))/)
+    .map((s) => s.replace(/^[-–—*\d.)\s]+/, '').trim())
+    .filter(Boolean);
+  if (items.length <= 1) return raw;
+  return items.map((s) => `· ${s}`).join('\n');
+}
+
 export function answerAutoFaq(
   id: AutoFaqId,
   ctx: PharmacyPublicContext,
@@ -213,6 +237,9 @@ export function answerAutoFaq(
   let answer: string;
 
   switch (id) {
+    case 'greeting':
+      answer = `Hola. Soy el asistente de ${ctx.displayName}. Puedo ayudarte con horario, ubicación, catálogo y dudas habituales. No sustituyo al farmacéutico.`;
+      break;
     case 'hours':
       answer = ctx.schedule
         ? `Nuestro horario publicado es: ${ctx.schedule}.`
@@ -313,10 +340,28 @@ export function answerAutoFaq(
         : missing('un teléfono o correo de contacto');
       break;
     }
-    case 'services':
-      answer = ctx.servicesInfo
-        ? `Servicios publicados: ${ctx.servicesInfo}.`
+    case 'services': {
+      const list = formatServicesList(ctx.servicesInfo);
+      answer = list
+        ? `Servicios publicados:\n${list}`
         : 'No hay un listado de servicios publicado todavía. Pregunta en el mostrador para confirmar qué pueden ofrecerte.';
+      break;
+    }
+    case 'website':
+      if (ctx.web) {
+        answer = `La página web publicada de ${ctx.displayName} es ${ctx.web}.`;
+        const href = /^https?:\/\//i.test(ctx.web)
+          ? ctx.web
+          : `https://${ctx.web}`;
+        actions.push({
+          id: 'website',
+          label: 'Abrir página web',
+          kind: 'link',
+          href,
+        });
+      } else {
+        answer = missing('una página web');
+      }
       break;
     case 'how_to_order':
       answer =
@@ -348,11 +393,14 @@ export function answerAutoFaq(
       }
       break;
     case 'consult_pharmacist':
+      if (channel === 'kiosk') {
+        answer =
+          'Para una consulta profesional, acércate al mostrador. En el kiosko la atención es presencial; no enviamos consultas digitales desde aquí.';
+        break;
+      }
       if (ctx.pharmacistConsultEnabled) {
         answer =
-          channel === 'kiosk'
-            ? 'Sí. Puedes usar el botón «Consultar al farmacéutico» aquí o acudir al mostrador. No envíes datos personales identificativos.'
-            : 'Sí. Puedes usar «Consultar al farmacéutico» en el asistente (requiere cuenta) o acudir al mostrador. No envíes datos personales identificativos.';
+          'Sí. Puedes usar «Consultar al farmacéutico» en el asistente (requiere cuenta) o acudir al mostrador. No envíes datos personales identificativos.';
         actions.push({
           id: 'consult',
           label: 'Consultar al farmacéutico',

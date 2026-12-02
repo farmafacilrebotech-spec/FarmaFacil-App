@@ -111,6 +111,7 @@ export async function sendCustomerAssistantMessage(input: {
       reply: resolveConsultPharmacistReply({
         mode,
         pharmacistConsultEnabled,
+        channel: 'customer_portal',
       }),
       escalated: true,
       products: [],

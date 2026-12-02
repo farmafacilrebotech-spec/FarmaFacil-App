@@ -115,7 +115,15 @@ export function VoiceDictationControl({
     const parts = chunksRef.current.slice();
     cleanupStream();
 
-    if (!send || parts.length === 0) {
+    if (!send) {
+      setPhase('idle');
+      setElapsedMs(0);
+      return;
+    }
+    if (parts.length === 0) {
+      onError?.(
+        'No se ha capturado audio (micrófono vacío o permiso incompleto). Revisa el permiso del navegador o escribe el mensaje.'
+      );
       setPhase('idle');
       setElapsedMs(0);
       return;

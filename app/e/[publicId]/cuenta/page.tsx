@@ -131,6 +131,11 @@ export default async function CustomerAccountHubPage({
             <Button asChild variant="outline" className="justify-start">
               <Link href={`/e/${publicId}/cuenta/pedidos`}>Mis pedidos</Link>
             </Button>
+            <Button asChild variant="outline" className="justify-start">
+              <Link href={`/e/${publicId}/cuenta/consultas`}>
+                Mis consultas
+              </Link>
+            </Button>
             <Button asChild variant="secondary" className="justify-start">
               <Link href={`/e/${publicId}/catalogo`}>Volver al catálogo</Link>
             </Button>

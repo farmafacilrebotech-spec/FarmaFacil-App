@@ -304,7 +304,7 @@ export function PublicCatalogRequestClient({
   }
 
   return (
-    <div className="relative min-w-0 overflow-x-hidden pb-28">
+    <div className="relative min-w-0 pb-28">
       <div className="mb-4">
         <label htmlFor="public-catalog-search" className="sr-only">
           Buscar producto o categoría
@@ -487,22 +487,27 @@ export function PublicCatalogRequestClient({
       )}
 
       {totalUnits > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-4 backdrop-blur">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm text-slate-700">
-              <ShoppingBag className="h-4 w-4" />
-              <span>
-                {totalUnits} {totalUnits === 1 ? 'unidad' : 'unidades'} ·{' '}
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pt-3 backdrop-blur"
+          style={{
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          }}
+        >
+          <div className="mx-auto flex max-w-6xl min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-700">
+              <ShoppingBag className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate">
+                {totalUnits} {totalUnits === 1 ? 'ud.' : 'uds.'} ·{' '}
                 {cart.lines.length}{' '}
-                {cart.lines.length === 1 ? 'producto' : 'productos'}
+                {cart.lines.length === 1 ? 'prod.' : 'prods.'}
               </span>
             </div>
             <button
               type="button"
-              className="rounded-2xl bg-[#2EC4C7] px-5 py-3 text-sm font-semibold text-white"
+              className="shrink-0 rounded-2xl bg-[#2EC4C7] px-4 py-3 text-sm font-semibold text-white"
               onClick={() => setPanelOpen(true)}
             >
-              Revisar solicitud
+              Revisar
             </button>
           </div>
         </div>

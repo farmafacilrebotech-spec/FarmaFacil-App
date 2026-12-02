@@ -38,6 +38,7 @@ export const metadata: Metadata = {
   viewport: {
     width: 'device-width',
     initialScale: 1,
+    viewportFit: 'cover',
   },
   icons: {
     icon: [

@@ -81,7 +81,7 @@ export default async function PublicPharmacyCatalogPage({
   }
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F7FAFA]">
+    <div className="min-h-screen w-full bg-[#F7FAFA]">
       <CustomerPwaRegister />
       {/* Cabecera sticky móvil: marca, accesos y nombre de farmacia siempre visibles. */}
       <CustomerStickyHeader innerClassName="max-w-6xl">

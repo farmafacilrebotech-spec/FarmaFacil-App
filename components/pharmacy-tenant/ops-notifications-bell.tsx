@@ -1,0 +1,228 @@
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import { Bell } from 'lucide-react';
+
+import { getPharmacyOpsNotificationSnapshotAction } from '@/app/f/[pharmacyId]/ops-notifications/actions';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  OPS_NOTIFICATION_POLL_MS,
+  type OpsNotificationItem,
+  type OpsNotificationSnapshot,
+} from '@/lib/pharmacy/ops-notifications';
+import { cn } from '@/lib/utils';
+
+const SOUND_KEY = (pharmacyId: string) =>
+  `ff:ops-notif:${pharmacyId}:sound`;
+const READ_KEY = (pharmacyId: string) => `ff:ops-notif:${pharmacyId}:readIds`;
+
+function loadReadIds(pharmacyId: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(READ_KEY(pharmacyId));
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw) as unknown;
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveReadIds(pharmacyId: string, ids: Set<string>) {
+  const trimmed = [...ids].slice(-80);
+  localStorage.setItem(READ_KEY(pharmacyId), JSON.stringify(trimmed));
+}
+
+function formatWhen(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('es-ES', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+      timeZone: 'Europe/Madrid',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+/**
+ * Campana global: pedidos nuevos + consultas pendientes.
+ * Leído = marcado en local; gestionado = ya no aparece (sale del snapshot).
+ * Sonido opcional, desactivado por defecto.
+ */
+export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
+  const [snapshot, setSnapshot] = React.useState<OpsNotificationSnapshot>({
+    pendingOrders: 0,
+    pendingConsults: 0,
+    items: [],
+  });
+  const [readIds, setReadIds] = React.useState<Set<string>>(new Set());
+  const [soundOn, setSoundOn] = React.useState(false);
+  const knownIdsRef = React.useRef<Set<string>>(new Set());
+  const primedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    setReadIds(loadReadIds(pharmacyId));
+    try {
+      setSoundOn(localStorage.getItem(SOUND_KEY(pharmacyId)) === '1');
+    } catch {
+      setSoundOn(false);
+    }
+  }, [pharmacyId]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      const result = await getPharmacyOpsNotificationSnapshotAction(pharmacyId);
+      if (cancelled || !result.ok) return;
+      const next = result.snapshot;
+      setSnapshot(next);
+
+      const nextIds = new Set(next.items.map((i) => i.id));
+      if (primedRef.current && soundOn) {
+        for (const id of nextIds) {
+          if (!knownIdsRef.current.has(id) && !readIds.has(id)) {
+            try {
+              const Ctx =
+                window.AudioContext ||
+                (window as unknown as { webkitAudioContext: typeof AudioContext })
+                  .webkitAudioContext;
+              const ctx = new Ctx();
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.frequency.value = 880;
+              gain.gain.value = 0.04;
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start();
+              osc.stop(ctx.currentTime + 0.12);
+            } catch {
+              /* ignore */
+            }
+            break;
+          }
+        }
+      }
+      knownIdsRef.current = nextIds;
+      primedRef.current = true;
+    }
+    void load();
+    const id = window.setInterval(() => void load(), OPS_NOTIFICATION_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [pharmacyId, soundOn, readIds]);
+
+  const unreadItems = snapshot.items.filter((i) => !readIds.has(i.id));
+  const unreadCount = unreadItems.length;
+
+  function markAllRead() {
+    const next = new Set(readIds);
+    for (const item of snapshot.items) next.add(item.id);
+    setReadIds(next);
+    saveReadIds(pharmacyId, next);
+  }
+
+  function markOneRead(item: OpsNotificationItem) {
+    const next = new Set(readIds);
+    next.add(item.id);
+    setReadIds(next);
+    saveReadIds(pharmacyId, next);
+  }
+
+  function toggleSound() {
+    const next = !soundOn;
+    setSoundOn(next);
+    try {
+      localStorage.setItem(SOUND_KEY(pharmacyId), next ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return (
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) markAllRead();
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative h-9 w-9 text-muted-foreground"
+          aria-label={
+            unreadCount > 0
+              ? `${unreadCount} avisos sin leer`
+              : 'Notificaciones'
+          }
+        >
+          <Bell className="h-[18px] w-[18px]" />
+          {unreadCount > 0 ? (
+            <span className="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          ) : null}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        collisionPadding={12}
+        className="w-80 max-w-[calc(100vw-1.5rem)]"
+      >
+        <DropdownMenuLabel className="flex items-center justify-between gap-2 font-normal">
+          <span className="text-sm font-semibold">Avisos operativos</span>
+          <button
+            type="button"
+            onClick={toggleSound}
+            className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+          >
+            Sonido: {soundOn ? 'on' : 'off'}
+          </button>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {snapshot.items.length === 0 ? (
+          <p className="px-2 py-3 text-sm text-muted-foreground">
+            Sin pedidos ni consultas pendientes.
+          </p>
+        ) : (
+          snapshot.items.map((item) => (
+            <DropdownMenuItem key={item.id} asChild>
+              <Link
+                href={item.href}
+                onClick={() => markOneRead(item)}
+                className={cn(
+                  'flex cursor-default flex-col items-start gap-0.5 py-2',
+                  !readIds.has(item.id) && 'bg-amber-50/80'
+                )}
+              >
+                <span className="text-sm font-medium text-foreground">
+                  {item.title}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {item.subtitle} · {formatWhen(item.createdAt)}
+                </span>
+              </Link>
+            </DropdownMenuItem>
+          ))
+        )}
+        <DropdownMenuSeparator />
+        <div className="flex gap-2 px-2 py-1.5 text-[11px] text-muted-foreground">
+          <span>Pedidos: {snapshot.pendingOrders}</span>
+          <span>·</span>
+          <span>Consultas: {snapshot.pendingConsults}</span>
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

@@ -25,21 +25,12 @@ async function requireConsultPermission(
     return { ok: false, error: 'No se ha podido verificar tu sesión.' };
   }
 
-  const platform =
-    permissionKey === 'assistant.consults.manage'
-      ? await hasPlatformPermission('platform.pharmacies.write')
-      : await hasPlatformPermission('platform.pharmacies.read');
-  if (platform.ok) {
+  // Solo SuperAdmin con write operativo (no SA Comercial solo lectura).
+  const platformWrite = await hasPlatformPermission(
+    'platform.pharmacies.write'
+  );
+  if (platformWrite.ok) {
     return { ok: true, actorId: profile.id, via: 'platform' };
-  }
-
-  if (permissionKey === 'assistant.consults.view') {
-    const platformWrite = await hasPlatformPermission(
-      'platform.pharmacies.write'
-    );
-    if (platformWrite.ok) {
-      return { ok: true, actorId: profile.id, via: 'platform' };
-    }
   }
 
   const membership = await requireActivePharmacyMembership(pharmacyId);

@@ -8,6 +8,7 @@ import {
   Package,
   Send,
   ShoppingCart,
+  Stethoscope,
   X,
 } from 'lucide-react';
 
@@ -16,6 +17,7 @@ import {
   sendCustomerAssistantMessageAction,
   transcribeCustomerAssistantAudioAction,
 } from '@/app/e/[publicId]/asistente/actions';
+import { createCustomerPharmacistConsultAction } from '@/app/e/[publicId]/asistente/consult-actions';
 import { VoiceDictationControl } from '@/components/assistant/voice-dictation-control';
 import { ScannableQr } from '@/components/kiosk/scannable-qr';
 import {
@@ -25,9 +27,8 @@ import {
   type AssistantProductCard,
   type AssistantReplyAction,
 } from '@/lib/kiosk/assistant/types';
-import {
-  formatKioskProductPrice,
-} from '@/lib/kiosk/catalog-display';
+import { CONSULT_CLIENT_MESSAGE_MAX } from '@/lib/kiosk/assistant/consults/types';
+import { formatKioskProductPrice } from '@/lib/kiosk/catalog-display';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -35,9 +36,16 @@ type Props = {
   voiceEnabled?: boolean;
 };
 
+function newRequestId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `c-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /**
- * Bottom sheet del asistente en `/e` (mismo motor que kiosko).
- * Dictado opcional: rellena el textarea; el envío es siempre manual.
+ * Sheet del asistente en `/e`.
+ * FAB arriba-derecha para no tapar fichas/carrito. Dictado = revisar antes de enviar.
  */
 export function CustomerAssistantSheet({
   publicId,
@@ -62,6 +70,10 @@ export function CustomerAssistantSheet({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [needsAccount, setNeedsAccount] = React.useState(false);
+  const [consultOpen, setConsultOpen] = React.useState(false);
+  const [consultDraft, setConsultDraft] = React.useState('');
+  const [consultBusy, setConsultBusy] = React.useState(false);
+  const [consultRef, setConsultRef] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -90,45 +102,41 @@ export function CustomerAssistantSheet({
     };
   }, [publicId]);
 
-  if (!ready) {
-    return null;
-  }
+  if (!ready) return null;
 
   if (!available) {
     return (
-      <div className="fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-4 z-40 max-w-[12rem] rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-md">
+      <div
+        className="fixed left-[max(0.75rem,env(safe-area-inset-left))] z-40 max-w-[min(11rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-md"
+        style={{
+          bottom:
+            'max(5.75rem, calc(env(safe-area-inset-bottom) + 4.75rem))',
+        }}
+      >
         {gateMessage ||
           'El asistente digital no está disponible. Acércate al mostrador.'}
       </div>
     );
   }
 
-  async function send(intent?: 'consult_pharmacist') {
+  async function sendChat() {
     if (busy) return;
-    const text = intent
-      ? draft || 'Quiero consultar al farmacéutico.'
-      : draft.trim();
-    if (!intent && !text) return;
+    const text = draft.trim();
+    if (!text) return;
     setBusy(true);
     setError(null);
     setNeedsAccount(false);
     const history = messages.slice(-ASSISTANT_MAX_HISTORY_MESSAGES);
-    if (!intent) {
-      setMessages((m) => [...m, { role: 'user', content: text }]);
-      setDraft('');
-    }
+    setMessages((m) => [...m, { role: 'user', content: text }]);
+    setDraft('');
     const res = await sendCustomerAssistantMessageAction({
       publicId,
       message: text,
       history,
-      intent,
     });
     setBusy(false);
     if (!res.ok) {
       setError(res.message);
-      if ('requiresAccount' in res && res.requiresAccount) {
-        setNeedsAccount(true);
-      }
       return;
     }
     setMessages((m) => {
@@ -142,6 +150,42 @@ export function CustomerAssistantSheet({
       }
       return next;
     });
+  }
+
+  async function submitConsult() {
+    if (consultBusy) return;
+    const text = consultDraft.trim();
+    if (!text) return;
+    setConsultBusy(true);
+    setError(null);
+    setNeedsAccount(false);
+    const res = await createCustomerPharmacistConsultAction({
+      publicId,
+      message: text,
+      clientRequestId: newRequestId(),
+    });
+    setConsultBusy(false);
+    if (!res.ok) {
+      setError(res.message);
+      if (res.requiresAccount) setNeedsAccount(true);
+      return;
+    }
+    setConsultRef(res.consult.displayCode);
+    setConsultDraft('');
+    setConsultOpen(false);
+    setMessages((m) => [
+      ...m,
+      {
+        role: 'assistant',
+        content: `Consulta recibida (${res.consult.displayCode}). El equipo de la farmacia te responderá. Puedes ver el estado en Mi cuenta → Mis consultas.`,
+      },
+    ]);
+  }
+
+  function openConsult() {
+    setConsultRef(null);
+    setConsultOpen(true);
+    setError(null);
   }
 
   function renderActions(actions: AssistantReplyAction[]) {
@@ -164,9 +208,9 @@ export function CustomerAssistantSheet({
               <li key={action.id}>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || consultBusy}
                   className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800"
-                  onClick={() => void send('consult_pharmacist')}
+                  onClick={openConsult}
                 >
                   {action.label}
                 </button>
@@ -175,9 +219,7 @@ export function CustomerAssistantSheet({
           }
           if (!action.href) return null;
           const external =
-            action.href.startsWith('http') ||
-            action.href.startsWith('tel:') ||
-            action.href.startsWith('https://wa.me');
+            action.href.startsWith('http') || action.href.startsWith('tel:');
           if (external) {
             return (
               <li key={action.id}>
@@ -207,70 +249,30 @@ export function CustomerAssistantSheet({
     );
   }
 
-  function renderProductCards(products: AssistantProductCard[]) {
-    return (
-      <ul className="mt-2 space-y-2">
-        {products.map((p) => (
-          <li key={p.id}>
-            <article className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-2.5">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
-                {p.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={p.imageUrl}
-                    alt=""
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <Package className="h-7 w-7" aria-hidden />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-sm font-semibold text-slate-900">
-                  {p.name}
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-[#1ABBB3]">
-                  {formatKioskProductPrice({
-                    price: p.price,
-                    source: null,
-                  })}
-                </p>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  <Link
-                    href={`/e/${publicId}/catalogo?q=${encodeURIComponent(p.name)}`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1ABBB3] px-3 text-xs font-semibold text-white"
-                  >
-                    <ShoppingCart className="h-3.5 w-3.5" />
-                    Ver / añadir
-                  </Link>
-                </div>
-              </div>
-            </article>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
   return (
     <>
-      {/* FAB compacto turquesa, a la izquierda para no tapar carrito/Añadir. */}
+      {/* FAB abajo-izquierda: no tapa fichas (CTAs a la derecha) ni barra de carrito. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-[max(0.75rem,env(safe-area-inset-left))] z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#1ABBB3] text-white shadow-lg shadow-teal-900/20"
+        className="fixed z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#1ABBB3] text-white shadow-lg shadow-teal-900/20"
+        style={{
+          bottom:
+            'max(5.75rem, calc(env(safe-area-inset-bottom) + 4.75rem))',
+          left: 'max(0.75rem, env(safe-area-inset-left))',
+        }}
         aria-label="Pregunta al asistente"
       >
         <MessageCircle className="h-5 w-5" />
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
           <div
-            className="flex max-h-[min(92dvh,720px)] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+            className="flex w-full max-w-[min(32rem,100%)] flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
             style={{
+              maxHeight: 'min(92dvh, 720px)',
               paddingTop: 'max(0.25rem, env(safe-area-inset-top))',
-              marginBottom: 'env(safe-area-inset-bottom)',
             }}
             role="dialog"
             aria-modal="true"
@@ -282,28 +284,37 @@ export function CustomerAssistantSheet({
                   {assistantName}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  No sustituye al farmacéutico · no introduzcas datos personales
+                  No sustituye al farmacéutico · sin datos personales
                 </p>
               </div>
               <button
                 type="button"
                 className="rounded-full p-2 text-slate-500 hover:bg-slate-50"
                 aria-label="Cerrar"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  setOpen(false);
+                  setConsultOpen(false);
+                }}
               >
                 <X className="h-5 w-5" />
               </button>
             </header>
 
-            <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
-              {gateMessage ? (
-                <p className="rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  {gateMessage}
-                </p>
-              ) : null}
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
               {messages.length === 0 ? (
                 <p className="rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-700">
                   {welcome}
+                </p>
+              ) : null}
+              {consultRef ? (
+                <p className="rounded-2xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+                  Referencia {consultRef}.{' '}
+                  <Link
+                    href={`/e/${publicId}/cuenta/consultas`}
+                    className="font-medium underline"
+                  >
+                    Ver Mis consultas
+                  </Link>
                 </p>
               ) : null}
               {messages.map((msg, idx) => (
@@ -321,9 +332,46 @@ export function CustomerAssistantSheet({
                   {actionsByIdx[idx]?.length
                     ? renderActions(actionsByIdx[idx]!)
                     : null}
-                  {productsByIdx[idx]?.length
-                    ? renderProductCards(productsByIdx[idx]!)
-                    : null}
+                  {productsByIdx[idx]?.length ? (
+                    <ul className="mt-2 space-y-2">
+                      {productsByIdx[idx]!.map((p) => (
+                        <li key={p.id}>
+                          <article className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-2.5">
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
+                              {p.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={p.imageUrl}
+                                  alt=""
+                                  className="h-full w-full object-contain"
+                                />
+                              ) : (
+                                <Package className="h-7 w-7" aria-hidden />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="line-clamp-2 text-sm font-semibold text-slate-900">
+                                {p.name}
+                              </p>
+                              <p className="mt-0.5 text-sm font-bold text-[#1ABBB3]">
+                                {formatKioskProductPrice({
+                                  price: p.price,
+                                  source: null,
+                                })}
+                              </p>
+                              <Link
+                                href={`/e/${publicId}/catalogo?q=${encodeURIComponent(p.name)}`}
+                                className="mt-1.5 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1ABBB3] px-3 text-xs font-semibold text-white"
+                              >
+                                <ShoppingCart className="h-3.5 w-3.5" />
+                                Ver / añadir
+                              </Link>
+                            </div>
+                          </article>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </div>
               ))}
               {error ? (
@@ -334,18 +382,79 @@ export function CustomerAssistantSheet({
               {needsAccount ? (
                 <p className="text-sm text-slate-600">
                   <Link
-                    href={`/e/${publicId}/cuenta/entrar`}
+                    href={`/e/${publicId}/cuenta/entrar?next=${encodeURIComponent(`/e/${publicId}/catalogo`)}`}
                     className="font-medium text-teal-700 underline"
                   >
                     Entra en Mi cuenta
                   </Link>{' '}
-                  para enviar la consulta al farmacéutico.
+                  para enviar la consulta y volver aquí.
                 </p>
+              ) : null}
+
+              {consultOpen ? (
+                <div className="space-y-2 rounded-2xl border border-teal-100 bg-teal-50/60 p-3">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-teal-900">
+                    <Stethoscope className="h-4 w-4" />
+                    Consulta al farmacéutico
+                  </p>
+                  <p className="text-[11px] text-teal-800">
+                    No incluyas nombre, teléfono ni datos identificativos. No se
+                    envía el historial del chat.
+                  </p>
+                  <textarea
+                    value={consultDraft}
+                    maxLength={CONSULT_CLIENT_MESSAGE_MAX}
+                    rows={3}
+                    disabled={consultBusy}
+                    placeholder="Describe tu duda de forma general…"
+                    className="min-h-[72px] w-full resize-none rounded-2xl border border-teal-200 bg-white px-3 py-2 text-base outline-none focus:border-teal-400"
+                    onChange={(e) => setConsultDraft(e.target.value)}
+                  />
+                  {voiceEnabled ? (
+                    <VoiceDictationControl
+                      disabled={consultBusy}
+                      onAudioReady={async (audio) => {
+                        const r = await transcribeCustomerAssistantAudioAction({
+                          publicId,
+                          ...audio,
+                        });
+                        if (!r.ok) return { ok: false, message: r.message };
+                        return { ok: true, text: r.text };
+                      }}
+                      onTranscript={(text) =>
+                        setConsultDraft((prev) =>
+                          prev.trim() ? `${prev.trim()} ${text}` : text
+                        )
+                      }
+                      onError={(msg) => setError(msg)}
+                    />
+                  ) : null}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={consultBusy || !consultDraft.trim()}
+                      className="inline-flex h-10 items-center rounded-full bg-[#1ABBB3] px-4 text-sm font-semibold text-white disabled:opacity-40"
+                      onClick={() => void submitConsult()}
+                    >
+                      {consultBusy ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : null}
+                      Enviar consulta
+                    </button>
+                    <button
+                      type="button"
+                      className="text-sm text-slate-600 underline"
+                      onClick={() => setConsultOpen(false)}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
               ) : null}
             </div>
 
             <footer
-              className="space-y-2 border-t border-slate-100 px-4 py-3"
+              className="shrink-0 space-y-2 border-t border-slate-100 px-4 pt-3"
               style={{
                 paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
               }}
@@ -354,9 +463,9 @@ export function CustomerAssistantSheet({
                 {pharmacistConsultEnabled ? (
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || consultBusy}
                     className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700"
-                    onClick={() => void send('consult_pharmacist')}
+                    onClick={openConsult}
                   >
                     Consultar al farmacéutico
                   </button>
@@ -365,7 +474,13 @@ export function CustomerAssistantSheet({
                     Consulta en mostrador
                   </span>
                 )}
-                {voiceEnabled ? (
+                <Link
+                  href={`/e/${publicId}/cuenta/consultas`}
+                  className="text-xs font-medium text-teal-700 underline"
+                >
+                  Mis consultas
+                </Link>
+                {voiceEnabled && !consultOpen ? (
                   <VoiceDictationControl
                     disabled={busy}
                     onAudioReady={async (audio) => {
@@ -385,33 +500,32 @@ export function CustomerAssistantSheet({
                   />
                 ) : null}
               </div>
-              <div className="flex items-end gap-2">
-                <textarea
-                  value={draft}
-                  maxLength={ASSISTANT_MAX_USER_CHARS}
-                  rows={2}
-                  disabled={busy}
-                  placeholder="Escribe tu duda… (revisa el dictado antes de enviar)"
-                  className="min-h-[44px] flex-1 resize-none rounded-2xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
-                  onChange={(e) => setDraft(e.target.value)}
-                />
-                <button
-                  type="button"
-                  disabled={busy || !draft.trim()}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#1ABBB3] text-white disabled:opacity-40"
-                  aria-label="Enviar"
-                  onClick={() => void send()}
-                >
-                  {busy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-              <p className="text-[10px] text-slate-400">
-                Si el asistente no está disponible, acércate al mostrador.
-              </p>
+              {!consultOpen ? (
+                <div className="flex items-end gap-2">
+                  <textarea
+                    value={draft}
+                    maxLength={ASSISTANT_MAX_USER_CHARS}
+                    rows={2}
+                    disabled={busy}
+                    placeholder="Escribe tu duda… (revisa el dictado antes de enviar)"
+                    className="min-h-[44px] min-w-0 flex-1 resize-none rounded-2xl border border-slate-200 px-3 py-2 text-base outline-none focus:border-slate-400"
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !draft.trim()}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1ABBB3] text-white disabled:opacity-40"
+                    aria-label="Enviar"
+                    onClick={() => void sendChat()}
+                  >
+                    {busy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              ) : null}
             </footer>
           </div>
         </div>

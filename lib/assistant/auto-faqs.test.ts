@@ -8,7 +8,10 @@ import {
   matchDeterministicCustomFaq,
   normalizeFaqMatchText,
 } from './auto-faqs.ts';
-import { buildPharmacyPublicContext } from './pharmacy-public-context.ts';
+import {
+  buildPharmacyPublicContext,
+  formatPharmacyAddress,
+} from './pharmacy-public-context.ts';
 
 const ctx = buildPharmacyPublicContext({
   pharmacyId: '11111111-1111-1111-1111-111111111111',
@@ -96,5 +99,38 @@ describe('auto faqs', () => {
     );
     assert.ok(hit);
     assert.match(hit!.answer, /SPD/);
+  });
+
+  it('responde saludo sin OpenAI', () => {
+    const hit = matchDeterministicAutoFaq('Hola', ctx);
+    assert.ok(hit);
+    assert.equal(hit!.id, 'greeting');
+  });
+
+  it('en kiosko la FAQ de consulta deriva al mostrador', () => {
+    const a = answerAutoFaq('consult_pharmacist', ctx, { channel: 'kiosk' });
+    assert.match(a.answer, /mostrador/i);
+    assert.equal(a.actions.length, 0);
+  });
+
+  it('lista servicios de forma legible', () => {
+    const multi = buildPharmacyPublicContext({
+      ...ctx,
+      servicesInfo: 'Toma de tensión; Análisis de orina; SPD',
+    });
+    assert.match(answerAutoFaq('services', multi).answer, /· Toma de tensión/);
+  });
+
+  it('no repite provincia si coincide con ciudad', () => {
+    const same = buildPharmacyPublicContext({
+      pharmacyId: ctx.pharmacyId,
+      visibleName: 'Farmacia Centro',
+      addressLine: 'Calle Mayor 1',
+      postalCode: '28001',
+      city: 'Madrid',
+      province: 'Madrid',
+    });
+    const addr = formatPharmacyAddress(same) ?? '';
+    assert.equal((addr.match(/Madrid/g) || []).length, 1);
   });
 });

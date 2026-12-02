@@ -13,6 +13,7 @@ import {
 import type { PharmacistConsultStatus } from '@/lib/kiosk/assistant/consults/types';
 
 function revalidateConsults(pharmacyId: string) {
+  revalidatePath(`/f/${pharmacyId}/consultas`);
   revalidatePath(`/f/${pharmacyId}/asistente/consultas`);
   revalidatePath(`/f/${pharmacyId}/asistente`);
 }

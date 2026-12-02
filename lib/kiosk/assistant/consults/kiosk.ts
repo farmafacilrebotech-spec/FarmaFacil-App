@@ -5,13 +5,8 @@ import {
   parseKioskSessionCookie,
   readKioskSessionCookie,
 } from '@/lib/kiosk/session-cookie';
-import {
-  rateLimitUserMessage,
-  type ConsultRateLimitScope,
-} from '@/lib/kiosk/assistant/consults/rate-limit-policy';
-import { sanitizeConsultClientMessage } from '@/lib/kiosk/assistant/consults/sanitize';
+import { rateLimitUserMessage } from '@/lib/kiosk/assistant/consults/rate-limit-policy';
 import type {
-  KioskConsultCreated,
   KioskConsultPoll,
   PharmacistConsultStatus,
 } from '@/lib/kiosk/assistant/consults/types';
@@ -51,158 +46,18 @@ export type CreateKioskConsultResult =
       rateLimitScope?: ConsultRateLimitScope;
     };
 
-export async function createKioskPharmacistConsult(input: {
+export async function createKioskPharmacistConsult(_input: {
   message: string;
   clientRequestId: string;
   turnToken: string;
 }): Promise<CreateKioskConsultResult> {
-  const cleaned = sanitizeConsultClientMessage(input.message);
-  if (!cleaned.ok) {
-    if (cleaned.reason === 'looks_like_pii') {
-      return {
-        ok: false,
-        code: 'looks_like_pii',
-        message:
-          'No incluyas teléfono, email ni datos identificativos. Describe tu duda de forma general.',
-      };
-    }
-    return {
-      ok: false,
-      code: 'invalid_message',
-      message:
-        cleaned.reason === 'too_long'
-          ? 'El mensaje es demasiado largo. Resúmelo un poco.'
-          : 'Escribe tu consulta antes de enviarla.',
-    };
-  }
-
-  const turnHash = turnTokenHashOrNull(input.turnToken);
-  if (!turnHash) {
-    return {
-      ok: false,
-      code: 'invalid_turn',
-      message: 'Sesión de consulta no válida. Reinicia la conversación.',
-    };
-  }
-
-  const hash = credentialHashOrNull();
-  if (!hash) {
-    return {
-      ok: false,
-      code: 'session_missing',
-      message: 'Sesión de kiosko no válida.',
-    };
-  }
-
-  const req = String(input.clientRequestId ?? '').trim().slice(0, 128);
-  if (!req) {
-    return {
-      ok: false,
-      code: 'invalid_message',
-      message: 'No se ha podido enviar la consulta. Inténtalo de nuevo.',
-    };
-  }
-
-  const supabase = createClient();
-  const { data, error } = await supabase.rpc(
-    'ff_kiosk_assistant_create_consult_v1',
-    {
-      p_credential_hash: hash,
-      p_message: cleaned.text,
-      p_client_request_id: req,
-      p_turn_token_hash: turnHash,
-    }
-  );
-
-  if (error) {
-    console.error('[assistant-consults] kiosk create', error.message);
-    return {
-      ok: false,
-      code: 'error',
-      message:
-        'No se ha podido enviar la consulta. Prueba de nuevo o acude al mostrador.',
-    };
-  }
-
-  const payload =
-    data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
-  const status = payload ? String(payload.status) : '';
-
-  if (status === 'session_invalid') {
-    clearKioskSessionCookie();
-    return {
-      ok: false,
-      code: 'session_invalid',
-      message: 'Sesión de kiosko no válida.',
-    };
-  }
-  if (status === 'commercially_blocked') {
-    return {
-      ok: false,
-      code: 'commercially_blocked',
-      message: 'El kiosko no está disponible por el estado comercial.',
-    };
-  }
-  if (status === 'consults_disabled') {
-    return {
-      ok: false,
-      code: 'consults_disabled',
-      message:
-        'Las consultas digitales no están activas. Acércate al mostrador.',
-    };
-  }
-  if (
-    status === 'invalid_turn' ||
-    status === 'turn_revoked' ||
-    status === 'turn_mismatch'
-  ) {
-    return {
-      ok: false,
-      code: status as 'invalid_turn' | 'turn_revoked' | 'turn_mismatch',
-      message: 'Sesión de consulta no válida. Reinicia la conversación.',
-    };
-  }
-  if (status === 'rate_limited') {
-    const scope = String(payload?.scope ?? 'turn') as ConsultRateLimitScope;
-    return {
-      ok: false,
-      code: 'rate_limited',
-      rateLimitScope: scope,
-      message: rateLimitUserMessage(scope),
-    };
-  }
-  if (status === 'invalid_message' || status === 'invalid_request') {
-    return {
-      ok: false,
-      code: 'invalid_message',
-      message: 'No se ha podido enviar la consulta.',
-    };
-  }
-  if (status === 'conflict') {
-    return {
-      ok: false,
-      code: 'conflict',
-      message: 'Consulta duplicada. Empieza de nuevo si hace falta.',
-    };
-  }
-  if (status !== 'ok' || !payload?.consult) {
-    return {
-      ok: false,
-      code: 'error',
-      message: 'No se ha podido enviar la consulta.',
-    };
-  }
-
-  const consult = payload.consult as Record<string, unknown>;
+  // Bloqueo servidor 02/12/2026: no nuevas consultas digitales desde kiosko.
+  // Históricas se conservan en bandeja. Canal digital = área cliente /e.
   return {
-    ok: true,
-    idempotent: payload.idempotent === true,
-    consult: {
-      id: String(consult.id),
-      displayCode: String(consult.display_code),
-      status: String(consult.consult_status) as PharmacistConsultStatus,
-      expiresAt: String(consult.expires_at),
-    },
+    ok: false,
+    code: 'consults_disabled',
+    message:
+      'En el kiosko la atención es presencial. Acércate al mostrador: el equipo farmacéutico te ayudará.',
   };
 }
 

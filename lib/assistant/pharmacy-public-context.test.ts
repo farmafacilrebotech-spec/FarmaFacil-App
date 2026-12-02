@@ -31,7 +31,7 @@ describe('pharmacy public context', () => {
     });
     const block = formatPharmacyPublicContextForPrompt(ctx);
     assert.match(block, /Horario: L-V 10-20/);
-    assert.match(block, /no tienes esa información|módulo de promociones/i);
+    assert.match(block, /módulo de promociones|no dispones de ese módulo/i);
     assert.doesNotMatch(block, /no hay promociones publicadas/i);
     assert.match(block, /Dirección completa: no publicada/i);
     assert.equal(/\bCIF\b|\bNIF\b/i.test(block), false);

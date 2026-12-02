@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { initials } from '@/lib/format';
 import { SignOutButton } from '@/components/auth/sign-out-button';
 import { AssistantConsultPendingBadge } from '@/components/kiosk/assistant-consult-pending-badge';
+import { OrdersPendingBadge } from '@/components/pharmacy-tenant/orders-pending-badge';
 
 export type TenantShellUser = {
   name: string;
@@ -142,7 +143,13 @@ export function PharmacyTenantSidebar({
                     <span className={cn(collapsed && 'lg:hidden')}>
                       {item.label}
                     </span>
-                    {item.segment === 'asistente' ? (
+                    {item.segment === 'pedidos' ? (
+                      <OrdersPendingBadge
+                        pharmacyId={pharmacyId}
+                        collapsed={collapsed}
+                      />
+                    ) : null}
+                    {item.segment === 'consultas' ? (
                       <AssistantConsultPendingBadge
                         pharmacyId={pharmacyId}
                         collapsed={collapsed}

@@ -14,12 +14,17 @@ export type PharmacistConsultSummary = {
   clientMessage: string;
   status: PharmacistConsultStatus;
   pharmacistReply: string | null;
+  answeredBy?: string | null;
+  answeredByName?: string | null;
   answeredAt: string | null;
   resolvedAt: string | null;
   expiresAt: string;
   createdAt: string;
   updatedAt: string;
 };
+
+/** TTL entrega kiosko (legado). Portal autenticado: 7 días (mig. 121). */
+export const CONSULT_PORTAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type KioskConsultCreated = {
   id: string;

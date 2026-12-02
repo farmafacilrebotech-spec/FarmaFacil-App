@@ -162,8 +162,12 @@ export function KioskAssistantView({
   const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const deliveredIdsRef = React.useRef<Set<string>>(new Set());
 
-  const digitalConsultEnabled =
-    mode === 'contracted' && pharmacistConsultEnabled === true;
+  /**
+   * Decisión 02/12/2026: el kiosko no abre consulta digital.
+   * El cliente se deriva al mostrador; el canal digital vive solo en /e.
+   */
+  const digitalConsultEnabled = false;
+  void pharmacistConsultEnabled;
 
   function currentTurnToken(): string {
     return getOrCreateClientTurn(sessionBinding).token;
@@ -725,7 +729,11 @@ export function KioskAssistantView({
                 disabled={sending || consultSending}
                 onClick={() => {
                   if (q.intent === 'consult_pharmacist') {
-                    openConsultComposer();
+                    if (digitalConsultEnabled) {
+                      openConsultComposer();
+                    } else {
+                      void sendMessage('', 'consult_pharmacist');
+                    }
                     return;
                   }
                   void sendMessage(q.userText ?? '', q.intent);

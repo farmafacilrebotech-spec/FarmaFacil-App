@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   CircleAlert,
   Loader2,
-  MessageSquarePlus,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -262,7 +261,7 @@ export function PharmacyAssistantSettingsPanel({
             />
             <FieldStatus
               available={publicContext?.fields.address === 'available'}
-              label={`Dirección: ${address ?? '—'}`}
+              label={`Dirección completa: ${address ?? '— (localidad sola no basta)'}`}
             />
             <FieldStatus
               available={publicContext?.fields.phone === 'available'}
@@ -285,6 +284,10 @@ export function PharmacyAssistantSettingsPanel({
               hrefLabel="Completar en Configuración"
             />
             <FieldStatus
+              available={Boolean(publicContext?.web)}
+              label={`Página web: ${publicContext?.web ?? '—'}`}
+            />
+            <FieldStatus
               available={publicContext?.fields.schedule === 'available'}
               label={`Horario: ${publicContext?.schedule ?? '—'}`}
               href={
@@ -293,10 +296,6 @@ export function PharmacyAssistantSettingsPanel({
                   : cfgHref
               }
               hrefLabel="Completar horario en Configuración"
-            />
-            <FieldStatus
-              available={publicContext?.fields.address === 'available'}
-              label={`Dirección completa: ${address ?? '— (localidad sola no basta)'}`}
             />
             <FieldStatus
               available={publicContext?.fields.catalog === 'available'}
@@ -308,11 +307,11 @@ export function PharmacyAssistantSettingsPanel({
             />
             <FieldStatus
               available={false}
-              label="Promociones: sin información en FarmaFácil (módulo no disponible)"
+              label="Promociones: módulo no contratado/disponible (no equivale a «sin promociones»)"
             />
             <FieldStatus
               available={publicContext?.fields.pharmacistConsult === 'available'}
-              label="Consultas al farmacéutico (canal digital)"
+              label="Consultas al farmacéutico (canal digital, área cliente)"
             />
           </ul>
 
@@ -455,27 +454,16 @@ export function PharmacyAssistantSettingsPanel({
         </div>
       </form>
 
-      <div className="rounded-xl border border-dashed border-border bg-muted/30 p-4">
-        <div className="flex items-start gap-3">
-          <MessageSquarePlus className="mt-0.5 h-5 w-5 text-muted-foreground" />
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">
-              Bandeja de consultas
-            </h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {settings.pharmacistConsultEnabled
-                ? 'Mensajes de clientes desde kiosko o área cliente.'
-                : 'La bandeja existe, pero el canal digital está desactivado. FarmaFácil gestiona la activación.'}
-            </p>
-            <Link
-              href={tenantHref(pharmacyId, 'asistente/consultas')}
-              className="mt-2 inline-flex text-sm font-medium text-primary hover:underline"
-            >
-              Ir a la bandeja de consultas
-            </Link>
-          </div>
-        </div>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        La bandeja operativa está en el menú lateral:{' '}
+        <Link
+          href={tenantHref(pharmacyId, 'consultas')}
+          className="font-medium text-primary hover:underline"
+        >
+          Consultas al farmacéutico
+        </Link>
+        . Este apartado es solo configuración, FAQs y consumo.
+      </p>
     </div>
   );
 }

@@ -18,6 +18,9 @@ function mapConsult(row: Record<string, unknown>): PharmacistConsultSummary {
     status: String(row.status) as PharmacistConsultStatus,
     pharmacistReply:
       row.pharmacist_reply == null ? null : String(row.pharmacist_reply),
+    answeredBy: row.answered_by == null ? null : String(row.answered_by),
+    answeredByName:
+      row.answered_by_name == null ? null : String(row.answered_by_name),
     answeredAt: row.answered_at == null ? null : String(row.answered_at),
     resolvedAt: row.resolved_at == null ? null : String(row.resolved_at),
     expiresAt: String(row.expires_at),

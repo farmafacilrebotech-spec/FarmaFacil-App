@@ -10,6 +10,7 @@ import {
   MonitorSmartphone,
   QrCode,
   LifeBuoy,
+  MessageSquarePlus,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -35,6 +36,12 @@ export const tenantNavItems: TenantNavItem[] = [
     segment: 'pedidos',
     icon: ShoppingCart,
     description: 'Pedidos y estados',
+  },
+  {
+    label: 'Consultas al farmacéutico',
+    segment: 'consultas',
+    icon: MessageSquarePlus,
+    description: 'Bandeja de consultas de clientes',
   },
   {
     label: 'Catálogo',
@@ -64,7 +71,7 @@ export const tenantNavItems: TenantNavItem[] = [
     label: 'Asistente virtual',
     segment: 'asistente',
     icon: Bot,
-    description: 'Atención digital kiosko y área cliente',
+    description: 'Configuración, FAQs y consumo del asistente',
   },
   {
     label: 'Usuarios y accesos',

@@ -48,10 +48,20 @@ function formatAddress(ctx: Pick<
   PharmacyPublicContext,
   'addressLine' | 'postalCode' | 'city' | 'province' | 'country'
 >): string | null {
+  const city = ctx.city?.trim() || null;
+  const province = ctx.province?.trim() || null;
+  const provinceDistinct =
+    province &&
+    city &&
+    province.localeCompare(city, 'es', { sensitivity: 'accent' }) !== 0
+      ? province
+      : province && !city
+        ? province
+        : null;
   const parts = [
     ctx.addressLine,
-    [ctx.postalCode, ctx.city].filter(Boolean).join(' '),
-    ctx.province,
+    [ctx.postalCode, city].filter(Boolean).join(' '),
+    provinceDistinct,
     ctx.country &&
     ctx.country.toLowerCase() !== 'españa' &&
     ctx.country.toLowerCase() !== 'es'
@@ -173,10 +183,10 @@ export function formatPharmacyPublicContextForPrompt(
       ? `- Servicios publicados: ${ctx.servicesInfo}`
       : '- Servicios publicados: no hay listado. No inventes servicios.',
     `- Catálogo: modo ${ctx.catalogMode === 'own' ? 'propio' : 'genérico'}. Orienta solo con coincidencias autorizadas del sistema; precios solo si el sistema los aporta.`,
-    '- Promociones: FarmaFácil no dispone aún de un módulo de promociones. No afirmes que no hay promociones ni inventes ofertas; di que no tienes esa información y sugiere preguntar en el mostrador.',
+    '- Promociones: el módulo de promociones de FarmaFácil no está contratado/disponible. No digas «no hay promociones»; di que no dispones de ese módulo y sugiere preguntar en el mostrador.',
     `- Pedidos y recogida: el cliente puede solicitar productos desde el catálogo o el kiosko. ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm}`,
     ctx.pharmacistConsultEnabled
-      ? '- Consultas al farmacéutico: disponibles por el canal digital habilitado o en el mostrador.'
+      ? '- Consultas al farmacéutico: en área cliente (con cuenta) si el canal digital está habilitado; en kiosko solo mostrador.'
       : '- Consultas al farmacéutico: solo en el mostrador (canal digital no habilitado).',
     '- Si falta un dato, dilo con claridad. Nunca inventes ni uses datos fiscales/titular/credenciales.',
   ].filter(Boolean) as string[];

@@ -21,6 +21,7 @@ import {
 import { initials } from '@/lib/format';
 import { signOutAction } from '@/app/auth/actions';
 import type { ShellPharmacyOption } from '@/lib/pharmacies/shell-pharmacies';
+import { OpsNotificationsBell } from './ops-notifications-bell';
 import type {
   TenantShellPharmacy,
   TenantShellUser,
@@ -92,6 +93,7 @@ export function PharmacyTenantHeader({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+        <OpsNotificationsBell pharmacyId={pharmacy.id} />
         <Button
           variant="ghost"
           size="icon"
