@@ -7,12 +7,10 @@ import {
   cancelIntelligenceAction,
   reviewIntelligenceAction,
   runSyntheticIntelligenceAction,
-  setIntelligenceAutoAction,
 } from '@/app/(app)/catalogo/inteligencia-acciones';
 import {
   costSnapshot,
   intelligenceOverview,
-  intelligenceSettings,
   listIntelligenceDictionary,
   listIntelligenceJobs,
   listIntelligenceProposals,
@@ -45,12 +43,11 @@ export async function IntelligenceSection({
   const query = one(searchParams.q);
   const page = Math.max(1, Number(one(searchParams.pagina)) || 1);
   const unknown = one(searchParams.desconocido) === 'si';
-  const [jobs, proposals, dictionary, costs, settings, overview] = await Promise.all([
+  const [jobs, proposals, dictionary, costs, overview] = await Promise.all([
     listIntelligenceJobs(profileId),
     listIntelligenceProposals({ profileId, status, attribute, query, page, unknown }),
     listIntelligenceDictionary(profileId),
     costSnapshot(profileId),
-    intelligenceSettings(profileId),
     intelligenceOverview(profileId),
   ]);
   const pages = Math.max(1, Math.ceil(proposals.total / 25));
@@ -69,6 +66,21 @@ export async function IntelligenceSection({
       </div>
 
       <LiveEvaluation report={live} />
+      <AttributeEvaluation report={readAttributeReport()} />
+      <LiveAttributeEvaluation report={readAttributeLiveReport()} />
+      <section className="rounded-md border border-border p-3 text-sm">
+        <h3 className="font-medium">Flujo automático preparado y desactivado</h3>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          <li>Recuperar productos conocidos.</li>
+          <li>Aplicar reglas y diccionarios.</li>
+          <li>Identificar atributos pendientes y agruparlos en una petición.</li>
+          <li>Registrar propuestas de IA sin modificar datos protegidos.</li>
+          <li>Revisar excepciones atributo a atributo.</li>
+          <li>Pausar, reanudar o cancelar el trabajo.</li>
+          <li>Detener el consumo al llegar al presupuesto máximo.</li>
+        </ol>
+        <p className="mt-2 text-muted-foreground">La ejecución automática permanece desactivada hasta una autorización expresa.</p>
+      </section>
 
       <form action={runSyntheticIntelligenceAction} className="flex flex-wrap items-end gap-3 rounded-md border border-border p-3">
         <label className="text-sm">
@@ -78,14 +90,13 @@ export async function IntelligenceSection({
         <button type="submit" className="rounded-md bg-foreground px-3 py-2 text-sm text-background">Ejecutar la prueba sintética</button>
       </form>
 
-      <form action={setIntelligenceAutoAction} className="flex flex-wrap items-center gap-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
-          <input type="checkbox" name="auto" value="1" defaultChecked={settings.autoOnAuthorized} />
+          <input type="checkbox" name="auto" value="1" defaultChecked={false} disabled />
           Procesamiento automático en futuras importaciones autorizadas
         </label>
-        <button type="submit" className="rounded-md border border-border px-3 py-1">Guardar preferencia</button>
-        <span className="text-muted-foreground">En esta fase la ejecución sigue pidiendo confirmación.</span>
-      </form>
+        <span className="text-muted-foreground">La casilla no puede activar el motor. Hace falta una autorización expresa.</span>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Metric label="Trabajos" value={String(costs.jobs)} />
@@ -137,14 +148,18 @@ export async function IntelligenceSection({
 
       <form action={reviewIntelligenceAction} className="space-y-3">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[1100px] text-left text-sm">
             <thead>
               <tr className="border-b border-border text-muted-foreground">
                 <th className="py-2 pr-2"> </th>
                 <th className="py-2 pr-2">Original</th>
+                <th className="py-2 pr-2">Protegido</th>
                 <th className="py-2 pr-2">Propuesta</th>
                 <th className="py-2 pr-2">Método</th>
-                <th className="py-2 pr-2">Naturaleza</th>
+                <th className="py-2 pr-2">Evidencia</th>
+                <th className="py-2 pr-2">Validación</th>
+                <th className="py-2 pr-2">Abstención</th>
+                <th className="py-2 pr-2">Conflicto</th>
                 <th className="py-2">Confianza</th>
               </tr>
             </thead>
@@ -153,9 +168,13 @@ export async function IntelligenceSection({
                 <tr key={row.id} className="border-b border-border align-top">
                   <td className="py-2 pr-2"><input type="checkbox" name="ids" value={row.id} aria-label={`Seleccionar ${row.originalName ?? ''}`} /></td>
                   <td className="py-2 pr-2">{row.originalName}<div className="text-muted-foreground">{ATTRIBUTES[row.attribute] ?? row.attribute}</div></td>
-                  <td className="py-2 pr-2">{row.proposedValue ?? 'Sin dato'}<div className="text-muted-foreground">{row.evidence}</div></td>
-                  <td className="py-2 pr-2">{row.method}</td>
+                  <td className="py-2 pr-2">{row.protected ? row.proposedValue ?? 'Sin dato' : 'No'}</td>
+                  <td className="py-2 pr-2">{row.proposedValue ?? 'Sin dato'}</td>
+                  <td className="py-2 pr-2">{methodLabel(row.method, row.evidence)}</td>
+                  <td className="py-2 pr-2">{row.evidence ?? 'Sin dato'}</td>
                   <td className="py-2 pr-2">{natureOf(row.method, row.validationStatus, row.proposedValue)}</td>
+                  <td className="py-2 pr-2">{row.abstentionReason ?? 'No'}</td>
+                  <td className="py-2 pr-2">{row.discrepancy ?? 'No'}</td>
                   <td className="py-2">{row.confidence == null ? 'Sin dato' : row.confidence}</td>
                 </tr>
               ))}
@@ -163,8 +182,9 @@ export async function IntelligenceSection({
           </table>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" name="decision" value="accepted" className="rounded-md bg-foreground px-3 py-2 text-sm text-background">Aceptar seleccionadas</button>
-          <button type="submit" name="decision" value="rejected" className="rounded-md border border-border px-3 py-2 text-sm">Rechazar seleccionadas</button>
+          <button type="submit" name="decision" value="accepted" className="rounded-md bg-foreground px-3 py-2 text-sm text-background">Aceptar atributos seleccionados</button>
+          <button type="submit" name="decision" value="rejected" className="rounded-md border border-border px-3 py-2 text-sm">Rechazar atributos seleccionados</button>
+          <span className="text-sm text-muted-foreground">El lote no se aprueba por la confianza declarada. Una propuesta de IA no entra en el diccionario global.</span>
         </div>
       </form>
 
@@ -293,6 +313,169 @@ function Metric({ label, value }: { label: string; value: string }) {
       <p className="mt-1 font-semibold tabular-nums">{value}</p>
     </div>
   );
+}
+
+function AttributeEvaluation({ report }: { report: AttributeReport | null }) {
+  if (!report) return null;
+  const fields = ['family', 'subfamily', 'brand', 'format', 'quantity'] as const;
+  const labels = { family: 'Familia', subfamily: 'Subfamilia', brand: 'Marca', format: 'Formato', quantity: 'Cantidad' };
+  return (
+    <div className="space-y-3 rounded-md border border-border p-3 text-sm">
+      <h3 className="font-medium">Comparación local del híbrido por atributos</h3>
+      <p>Estas cifras son locales. La marca de la regresión sale del texto del nombre, no de una respuesta del modelo ni de un diccionario de evaluación.</p>
+      {[report.regression, report.additional].map((comparison) => (
+        <div key={comparison.set}>
+          <h4 className="font-medium">{comparison.set} · {comparison.count} referencias · {comparison.groupedCalls} peticiones agrupadas</h4>
+          <table className="mt-1 w-full text-left">
+            <thead>
+              <tr className="text-muted-foreground">
+                <th className="py-1 pr-3 font-medium">Campo</th>
+                <th className="py-1 pr-3 font-medium">Reglas</th>
+                <th className="py-1 pr-3 font-medium">Híbrido anterior</th>
+                <th className="py-1 pr-3 font-medium">Híbrido por atributos</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fields.map((field) => (
+                <tr key={field}>
+                  <td className="py-1 pr-3">{labels[field]}</td>
+                  <td className="py-1 pr-3 tabular-nums">{comparison.rules[field].hits}/{comparison.rules[field].labeled}</td>
+                  <td className="py-1 pr-3 tabular-nums">{comparison.previousHybrid[field].hits}/{comparison.previousHybrid[field].labeled}</td>
+                  <td className="py-1 pr-3 tabular-nums">{comparison.attributeHybrid[field].hits}/{comparison.attributeHybrid[field].labeled}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      <p>Esta tabla no usa respuestas del modelo. La evaluación autorizada, cuando existe, aparece debajo y no aprueba propuestas por su confianza.</p>
+    </div>
+  );
+}
+
+function LiveAttributeEvaluation({ report }: { report: AttributeLiveReport | null }) {
+  if (!report) return null;
+  const fields = ['family', 'subfamily', 'brand', 'format', 'quantity'] as const;
+  const labels = { family: 'Familia', subfamily: 'Subfamilia', brand: 'Marca', format: 'Formato', quantity: 'Cantidad' };
+  const strategies = [
+    ['Reglas', 'rules'],
+    ['Híbrido anterior', 'previousHybrid'],
+    ['Híbrido por atributos', 'attributeHybrid'],
+    ['Caché', 'cache'],
+  ] as const;
+  return (
+    <div className="space-y-3 rounded-md border border-border p-3 text-sm">
+      <h3 className="font-medium">Evaluación real con gpt-6-luna, por atributos</h3>
+      <p>
+        {report.status === 'completed'
+          ? 'Evaluación completada. Las propuestas siguen pendientes de revisión humana y no entran en el diccionario ni en el maestro.'
+          : report.stopReason}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Metric label="Modelo" value={report.modelListed ? 'gpt-6-luna' : 'No listado'} />
+        <Metric label="Coste real" value={`${report.spend.eur} euros`} />
+        <Metric label="Llamadas" value={String(report.spend.calls)} />
+        <Metric label="Tokens entrada / salida" value={`${report.spend.inputTokens} / ${report.spend.outputTokens}`} />
+        <Metric label="Muestra de 5" value={report.pilotOk ? 'Satisfactoria' : 'Detenida'} />
+        <Metric label="Atributos protegidos modificados" value={String(report.protection.changed)} />
+        <Metric label="Diferencias de caché" value={String(report.cacheDifferences)} />
+        <Metric label="Recuperaciones de caché" value={String(report.callsAvoided)} />
+        <Metric label="Tiempo de IA" value={`${Math.round(report.elapsedMs.model / 1000)} s`} />
+      </div>
+      {(['regression', 'additional'] as const).map((set) => (
+        <div key={set}>
+          <h4 className="font-medium">{set === 'regression' ? 'Regresión' : 'Conjunto adicional'} · {report.sets[set].count} referencias</h4>
+          <table className="mt-1 w-full text-left">
+            <thead>
+              <tr className="text-muted-foreground">
+                <th className="py-1 pr-3 font-medium">Campo</th>
+                {strategies.map(([label]) => <th key={label} className="py-1 pr-3 font-medium">{label}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {fields.map((field) => (
+                <tr key={field}>
+                  <td className="py-1 pr-3">{labels[field]}</td>
+                  {strategies.map(([label, strategy]) => {
+                    const score = report.sets[set][strategy].scores[field];
+                    return <td key={label} className="py-1 pr-3 tabular-nums">{score.hits}/{score.labeled}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function readAttributeLiveReport(): AttributeLiveReport | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(process.cwd(), 'lib/catalog/intelligence/attribute-live-report.json'), 'utf8')) as AttributeLiveReport;
+  } catch {
+    return null;
+  }
+}
+
+type AttributeLiveScore = { hits: number; labeled: number };
+
+type AttributeLiveReport = {
+  status: 'completed' | 'stopped';
+  stopReason: string | null;
+  modelListed: boolean;
+  pilotOk: boolean;
+  spend: { eur: number; calls: number; inputTokens: number; outputTokens: number };
+  protection: { changed: number };
+  cacheDifferences: number;
+  callsAvoided: number;
+  elapsedMs: { model: number };
+  sets: Record<'regression' | 'additional', {
+    count: number;
+    rules: { scores: Record<'family' | 'subfamily' | 'brand' | 'format' | 'quantity', AttributeLiveScore> };
+    previousHybrid: { scores: Record<'family' | 'subfamily' | 'brand' | 'format' | 'quantity', AttributeLiveScore> };
+    attributeHybrid: { scores: Record<'family' | 'subfamily' | 'brand' | 'format' | 'quantity', AttributeLiveScore> };
+    cache: { scores: Record<'family' | 'subfamily' | 'brand' | 'format' | 'quantity', AttributeLiveScore> };
+  }>;
+};
+
+function readAttributeReport(): AttributeReport | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(process.cwd(), 'lib/catalog/intelligence/attribute-evaluation-report.json'), 'utf8')) as AttributeReport;
+  } catch {
+    return null;
+  }
+}
+
+type AttributeScore = { hits: number; labeled: number };
+
+type AttributeComparison = {
+  set: string;
+  count: number;
+  groupedCalls: number;
+  rules: Record<'family' | 'subfamily' | 'brand' | 'format' | 'quantity', AttributeScore>;
+  previousHybrid: Record<'family' | 'subfamily' | 'brand' | 'format' | 'quantity', AttributeScore>;
+  attributeHybrid: Record<'family' | 'subfamily' | 'brand' | 'format' | 'quantity', AttributeScore>;
+};
+
+type AttributeReport = {
+  regression: AttributeComparison;
+  additional: AttributeComparison;
+  estimate: { calls: number; eur: number; priorUsd: number };
+  requestedBudgetEur: number;
+};
+
+function methodLabel(method: string, evidence: string | null): string {
+  if (method === 'rule' && evidence?.includes('aparece escrita')) return 'Marca literal';
+  if (method === 'dictionary') return 'Diccionario autorizado';
+  if (method === 'model') return 'Inferida por IA';
+  if (method === 'master') return 'Dato oficial';
+  if (method === 'original') return 'Dato de origen';
+  if (method === 'rule' && evidence?.includes('Fabricante declarado')) return 'Fabricante inferido del texto';
+  if (method === 'rule') return 'Regla';
+  if (method === 'prior') return 'Caché';
+  if (method === 'abstain') return 'Desconocido';
+  return method;
 }
 
 function natureOf(method: string, status: string, value: string | null): string {

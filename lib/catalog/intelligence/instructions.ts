@@ -13,4 +13,6 @@ No inventes CN, EAN, ingredientes, fabricantes, indicaciones sanitarias, precios
 No crees familias ni subfamilias. Si ninguna categoría existente encaja, deja la familia null.
 No acredites condición regulatoria, vigencia comercial ni publicación.
 La familia y la subfamilia solo pueden ser un valor del esquema o null.
+No completes un atributo que no se te haya pedido. Una marca y un fabricante son datos distintos.
+Si el texto dice fabricado por o laboratorio, eso es el fabricante, no la marca.
 `.trim();

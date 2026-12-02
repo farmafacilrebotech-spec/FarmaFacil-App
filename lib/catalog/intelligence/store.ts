@@ -9,6 +9,7 @@ import {
   sourceBlocked,
   type ClassifiedRow,
 } from './engine.ts';
+import { dictionaryWriteAllowed } from './protection.ts';
 import {
   buildSyntheticCatalog,
   syntheticInput,
@@ -51,6 +52,9 @@ export type StoredProposal = {
   promptVersion: string;
   validationStatus: string;
   createdAt: string;
+  protected: boolean;
+  discrepancy: string | null;
+  abstentionReason: string | null;
 };
 
 async function loadContext(client: PoolClient, scope: 'global' | 'restricted', sourceName: string | null) {
@@ -156,9 +160,10 @@ export async function stepIntelligenceJob(profileId: string, jobId: string): Pro
         await client.query(
           `insert into public.ff_catalog_intelligence_proposals (
              job_id, row_index, fingerprint, scope, source_name, attribute, original_name,
-             proposed_value, evidence, method, source, confidence, model, prompt_version, taxonomy_version
+             proposed_value, evidence, method, source, confidence, model, prompt_version, taxonomy_version,
+             is_protected, discrepancy, abstention_reason
            ) values (
-             $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, null, $12, $13, $14
+             $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, null, $12, $13, $14, $15, $16, $17
            ) on conflict (job_id, row_index, attribute) do nothing`,
           [
             jobId,
@@ -175,6 +180,9 @@ export async function stepIntelligenceJob(profileId: string, jobId: string): Pro
             proposal.model,
             proposal.promptVersion,
             proposal.taxonomyVersion,
+            proposal.protected,
+            proposal.discrepancy,
+            proposal.abstentionReason,
           ]
         );
       }
@@ -435,7 +443,8 @@ export async function listIntelligenceProposals(input: {
       `select id::text, job_id::text as "jobId", row_index as "rowIndex", attribute,
               original_name as "originalName", proposed_value as "proposedValue", evidence,
               method, source, confidence::float as confidence, model, prompt_version as "promptVersion",
-              validation_status as "validationStatus", created_at::text as "createdAt"
+              validation_status as "validationStatus", created_at::text as "createdAt",
+              is_protected as "protected", discrepancy, abstention_reason as "abstentionReason"
        from public.ff_catalog_intelligence_proposals
        ${where}
        order by created_at desc, row_index, attribute
@@ -467,14 +476,16 @@ export async function reviewProposals(input: {
       scope: 'global' | 'restricted';
       source_name: string | null;
       evidence: string | null;
+      method: string;
     }>(
-      `select attribute, proposed_value, original_name, scope, source_name, evidence
+      `select attribute, proposed_value, original_name, scope, source_name, evidence, method
        from public.ff_catalog_intelligence_proposals where id = any($1::uuid[])`,
       [ids]
     );
     for (const row of rows.rows) {
       if (!row.proposed_value) continue;
       if (row.attribute !== 'brand' && row.attribute !== 'family') continue;
+      if (!dictionaryWriteAllowed(row.method)) continue;
       await client.query(
         `insert into public.ff_catalog_intelligence_dictionary
            (kind, scope, source_name, term, value, family_name, status, evidence)
@@ -517,13 +528,13 @@ export async function intelligenceSettings(profileId: string): Promise<{ autoOnA
   });
 }
 
-export async function setIntelligenceAuto(profileId: string, enabled: boolean): Promise<void> {
+export async function setIntelligenceAuto(profileId: string, _enabled: boolean): Promise<void> {
   await withSuperAdmin(profileId, async (client) => {
     await client.query(
       `insert into public.ff_catalog_intelligence_settings (id, auto_on_authorized)
        values (true, $1)
        on conflict (id) do update set auto_on_authorized = excluded.auto_on_authorized`,
-      [enabled]
+      [false]
     );
   });
 }

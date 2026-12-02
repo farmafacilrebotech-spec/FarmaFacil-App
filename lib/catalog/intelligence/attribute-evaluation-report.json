@@ -1,0 +1,307 @@
+{
+  "regression": {
+    "set": "Regresión 218",
+    "count": 218,
+    "rules": {
+      "family": {
+        "labeled": 213,
+        "hits": 207,
+        "wrong": 0,
+        "abstentions": 11,
+        "inventions": 0,
+        "coverage": 207,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 101,
+        "wrong": 0,
+        "abstentions": 117,
+        "inventions": 0,
+        "coverage": 101,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 215,
+        "hits": 215,
+        "wrong": 0,
+        "abstentions": 3,
+        "inventions": 0,
+        "coverage": 215,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 5,
+        "inventions": 0,
+        "coverage": 213,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 212,
+        "hits": 212,
+        "wrong": 0,
+        "abstentions": 6,
+        "inventions": 0,
+        "coverage": 212,
+        "confidentWrong": 0
+      }
+    },
+    "previousHybrid": {
+      "family": {
+        "labeled": 213,
+        "hits": 207,
+        "wrong": 0,
+        "abstentions": 11,
+        "inventions": 0,
+        "coverage": 207,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 101,
+        "wrong": 0,
+        "abstentions": 117,
+        "inventions": 0,
+        "coverage": 101,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 215,
+        "hits": 0,
+        "wrong": 0,
+        "abstentions": 218,
+        "inventions": 0,
+        "coverage": 0,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 5,
+        "inventions": 0,
+        "coverage": 213,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 212,
+        "hits": 212,
+        "wrong": 0,
+        "abstentions": 6,
+        "inventions": 0,
+        "coverage": 212,
+        "confidentWrong": 0
+      }
+    },
+    "attributeHybrid": {
+      "family": {
+        "labeled": 213,
+        "hits": 207,
+        "wrong": 0,
+        "abstentions": 11,
+        "inventions": 0,
+        "coverage": 207,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 101,
+        "wrong": 0,
+        "abstentions": 117,
+        "inventions": 0,
+        "coverage": 101,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 215,
+        "hits": 215,
+        "wrong": 0,
+        "abstentions": 3,
+        "inventions": 0,
+        "coverage": 215,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 5,
+        "inventions": 0,
+        "coverage": 213,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 212,
+        "hits": 212,
+        "wrong": 0,
+        "abstentions": 6,
+        "inventions": 0,
+        "coverage": 212,
+        "confidentWrong": 0
+      }
+    },
+    "groupedCalls": 6,
+    "previousCalls": 9,
+    "attributesPerCall": 2
+  },
+  "additional": {
+    "set": "Atributos adicional",
+    "count": 213,
+    "rules": {
+      "family": {
+        "labeled": 206,
+        "hits": 188,
+        "wrong": 0,
+        "abstentions": 25,
+        "inventions": 0,
+        "coverage": 188,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 98,
+        "wrong": 0,
+        "abstentions": 115,
+        "inventions": 0,
+        "coverage": 98,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 189,
+        "hits": 189,
+        "wrong": 0,
+        "abstentions": 24,
+        "inventions": 0,
+        "coverage": 189,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 201,
+        "hits": 201,
+        "wrong": 0,
+        "abstentions": 12,
+        "inventions": 0,
+        "coverage": 201,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 201,
+        "hits": 201,
+        "wrong": 0,
+        "abstentions": 12,
+        "inventions": 0,
+        "coverage": 201,
+        "confidentWrong": 0
+      }
+    },
+    "previousHybrid": {
+      "family": {
+        "labeled": 206,
+        "hits": 188,
+        "wrong": 0,
+        "abstentions": 25,
+        "inventions": 0,
+        "coverage": 188,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 98,
+        "wrong": 0,
+        "abstentions": 115,
+        "inventions": 0,
+        "coverage": 98,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 189,
+        "hits": 0,
+        "wrong": 0,
+        "abstentions": 213,
+        "inventions": 0,
+        "coverage": 0,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 201,
+        "hits": 201,
+        "wrong": 0,
+        "abstentions": 12,
+        "inventions": 0,
+        "coverage": 201,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 201,
+        "hits": 201,
+        "wrong": 0,
+        "abstentions": 12,
+        "inventions": 0,
+        "coverage": 201,
+        "confidentWrong": 0
+      }
+    },
+    "attributeHybrid": {
+      "family": {
+        "labeled": 206,
+        "hits": 188,
+        "wrong": 0,
+        "abstentions": 25,
+        "inventions": 0,
+        "coverage": 188,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 98,
+        "wrong": 0,
+        "abstentions": 115,
+        "inventions": 0,
+        "coverage": 98,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 189,
+        "hits": 189,
+        "wrong": 0,
+        "abstentions": 24,
+        "inventions": 0,
+        "coverage": 189,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 201,
+        "hits": 201,
+        "wrong": 0,
+        "abstentions": 12,
+        "inventions": 0,
+        "coverage": 201,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 201,
+        "hits": 201,
+        "wrong": 0,
+        "abstentions": 12,
+        "inventions": 0,
+        "coverage": 201,
+        "confidentWrong": 0
+      }
+    },
+    "groupedCalls": 30,
+    "previousCalls": 24,
+    "attributesPerCall": 1.6
+  },
+  "estimate": {
+    "calls": 36,
+    "usd": 0.003051,
+    "eur": 0.002906,
+    "priorUsd": 0.019924,
+    "remainingProjectUsd": 1.980076
+  },
+  "requestedBudgetEur": 0.5,
+  "externalCalls": false
+}

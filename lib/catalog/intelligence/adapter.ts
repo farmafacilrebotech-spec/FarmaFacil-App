@@ -168,6 +168,9 @@ export function validateCatalogModelJson(
         taxonomyVersion: 'ff-commercial-26-v1',
         observedAt,
         validationStatus: 'pending' as const,
+        protected: false,
+        discrepancy: null,
+        abstentionReason: value ? null : 'El modelo no propuso este atributo.',
       };
     });
   const checked = structurallyValid(items, genericTypes);
@@ -192,6 +195,41 @@ export function catalogResponsesBody(
         name: 'catalog_proposal',
         strict: true,
         schema: catalogResponseSchema(),
+      },
+    },
+  };
+}
+
+export function catalogAttributeBody(
+  productText: string,
+  attributes: readonly string[],
+  model = PROPOSED_CATALOG_MODEL,
+): Record<string, unknown> | null {
+  const full = catalogResponseSchema();
+  const properties = full.properties as Record<string, unknown>;
+  const requested = [...new Set(attributes)].filter((attribute) => attribute in properties);
+  if (requested.length === 0) return null;
+  return {
+    model,
+    store: false,
+    max_output_tokens: CATALOG_OUTPUT_TOKEN_CAP,
+    reasoning: { effort: 'none' },
+    instructions: CATALOG_INSTRUCTIONS,
+    input: JSON.stringify({ productText, attributes: requested }),
+    text: {
+      format: {
+        type: 'json_schema',
+        name: 'catalog_attribute_proposal',
+        strict: true,
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          required: [...requested, 'confidence'],
+          properties: {
+            ...Object.fromEntries(requested.map((attribute) => [attribute, properties[attribute]])),
+            confidence: properties.confidence,
+          },
+        },
       },
     },
   };

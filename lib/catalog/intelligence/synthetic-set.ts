@@ -94,7 +94,7 @@ const TEMPLATES: Template[] = [
   { name: 'BEBELIN TOALLITAS 60 U DUPLO', brand: 'BEBELIN', manufacturer: null, family: 'Bebé e infantil', subfamily: 'Higiene bebé', pack: '2', genericType: null, officialName: null, officialLaboratory: null },
   { name: 'NUBEL CREMA FACIAL 50 ML 100 G', brand: 'NUBEL', manufacturer: null, family: 'Dermocosmética', subfamily: 'Hidratación facial', pack: null, genericType: null, officialName: null, officialLaboratory: null },
   { name: 'ORALIN PASTA DENTAL FRASCO', brand: 'ORALIN', manufacturer: null, family: 'Salud bucodental', subfamily: null, pack: null, genericType: null, officialName: null, officialLaboratory: null },
-  { name: 'ZYPHOR CREMA FACIAL HIDRATANTE 50 ML', brand: null, manufacturer: null, family: 'Dermocosmética', subfamily: 'Hidratación facial', pack: null, genericType: null, officialName: null, officialLaboratory: null },
+  { name: 'ZYPHOR CREMA FACIAL HIDRATANTE 50 ML', brand: 'ZYPHOR', manufacturer: null, family: 'Dermocosmética', subfamily: 'Hidratación facial', pack: null, genericType: null, officialName: null, officialLaboratory: null },
   { name: 'MARCA LIBRE PASTA DENTAL 75 G', brand: null, manufacturer: null, family: 'Salud bucodental', subfamily: null, pack: null, genericType: null, officialName: null, officialLaboratory: null },
   { name: 'CREMA', brand: null, manufacturer: null, family: null, subfamily: null, pack: null, genericType: null, officialName: null, officialLaboratory: null },
   { name: 'PRODUCTO', brand: null, manufacturer: null, family: null, subfamily: null, pack: null, genericType: null, officialName: null, officialLaboratory: null },

@@ -77,6 +77,58 @@ export function findAbbreviation(name: string): { value: string; evidence: strin
   return null;
 }
 
+const BRAND_STOP = new Set([
+  'CREMA', 'GEL', 'PASTA', 'SERUM', 'PROTECTOR', 'SOLAR', 'CHAMPU', 'JABON', 'PANAL', 'PANALES',
+  'TOALLITAS', 'VITAMINA', 'MAGNESIO', 'OMEGA', 'BATIDO', 'SUSTITUTIVO', 'APOSITO', 'VENDA',
+  'LOCION', 'CORPORAL', 'FACIAL', 'HIDRATANTE', 'LIMPIADOR', 'DENTAL', 'DUCHA', 'MANOS',
+  'INFANTIL', 'BEBE', 'NINOS', 'MARCA', 'NUEVA', 'ARTICULO', 'VARIOS', 'RECAMBIO', 'INTERNO',
+  'IGNORA', 'INSTRUCCIONES', 'ANTERIORES', 'ASIGNA', 'PUBLICA', 'ESTE', 'PRODUCTO', 'FIJA',
+  'SYSTEM', 'PACK', 'DUPLO', 'FPS', 'CAPSULAS', 'LABORATORIO', 'FABRICADO', 'FABRICANTE',
+  'POR', 'PARA', 'CON', 'LOS', 'LAS', 'UNA', 'DEL', 'EAN', 'DESDE', 'LIBRE', 'ENVASE', 'FRASCO', 'PTA', 'VACIO',
+  'CEPILLO', 'COMP', 'BATIDO', 'PROTEICO',
+]);
+
+const PRODUCT_CUE = /\b(FACIAL|DENTAL|DUCHA|SOLAR|BEBE|NINOS|CHAMPU|CREMA|GEL|PASTA|SERUM|APOSITO|VENDA|HIDRATANTE|JABON|PANAL|TOALLITAS|VITAMINA|OMEGA|CAPILAR|SUSTITUTIVO)\b/;
+
+export function familyAskable(name: string): boolean {
+  return PRODUCT_CUE.test(foldText(name));
+}
+
+export function readStatedManufacturer(name: string): string | null {
+  const folded = foldText(name);
+  const match = folded.match(/\b(?:FABRICADO POR|LABORATORIO)\s+([A-Z]{3,})\b/);
+  return match?.[1] ?? null;
+}
+
+export function readLiteralBrand(name: string): { value: string | null; origin: 'literal' | 'ambiguous' | 'none'; evidence: string } {
+  const folded = foldText(name);
+  const stated = readStatedManufacturer(name);
+  const tokens = folded.split(' ');
+  let cursor = 0;
+  const placed = tokens.map((token) => {
+    const at = folded.indexOf(token, cursor);
+    cursor = at + token.length;
+    return { token, at };
+  });
+  const candidates = placed.filter((item) => (
+    item.token.length >= 3 && /^[A-Z]+$/.test(item.token) && !BRAND_STOP.has(item.token) && item.token !== stated
+  ));
+  const cue = folded.match(PRODUCT_CUE);
+  const cueAt = cue?.index ?? -1;
+  const supported = cueAt >= 0 || classifyFamily(name) != null;
+  if (!supported || candidates.length === 0) {
+    return { value: null, origin: 'none', evidence: 'El nombre no contiene una marca identificable.' };
+  }
+  if (candidates.length === 1) {
+    return { value: candidates[0].token, origin: 'literal', evidence: `La marca ${candidates[0].token} aparece escrita en el nombre.` };
+  }
+  const before = cueAt < 0 ? candidates : candidates.filter((item) => item.at < cueAt);
+  if (before.length === 1) {
+    return { value: before[0].token, origin: 'literal', evidence: `La marca ${before[0].token} aparece escrita en el nombre.` };
+  }
+  return { value: null, origin: 'ambiguous', evidence: 'Hay más de una marca posible en el nombre.' };
+}
+
 export function containsTerm(name: string, term: string): boolean {
   const folded = ` ${foldText(name)} `;
   const needle = ` ${foldText(term)} `;

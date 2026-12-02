@@ -1,0 +1,1064 @@
+{
+  "status": "completed",
+  "stopReason": null,
+  "model": "gpt-6-luna",
+  "modelListed": true,
+  "pilotCount": 5,
+  "pilotOk": true,
+  "externalCalls": true,
+  "simulatedPresentedAsModel": false,
+  "generatedAt": "2026-12-02T11:31:51.703Z",
+  "provenance": {
+    "regressionBrand": {
+      "rule": 215,
+      "dictionary": 0,
+      "original": 0,
+      "model": 0,
+      "abstain": 3,
+      "prior": 0,
+      "other": 0
+    },
+    "explanation": "Las 215 marcas de la regresión local salen del texto del nombre. No proceden del modelo, del diccionario de evaluación ni de la caché."
+  },
+  "sets": {
+    "regression": {
+      "count": 218,
+      "rules": {
+        "scores": {
+          "family": {
+            "labeled": 213,
+            "hits": 207,
+            "wrong": 0,
+            "abstentions": 11,
+            "inventions": 0,
+            "coverage": 207,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 101,
+            "wrong": 0,
+            "abstentions": 117,
+            "inventions": 0,
+            "coverage": 101,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 215,
+            "hits": 215,
+            "wrong": 0,
+            "abstentions": 3,
+            "inventions": 0,
+            "coverage": 215,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 213,
+            "hits": 213,
+            "wrong": 0,
+            "abstentions": 5,
+            "inventions": 0,
+            "coverage": 213,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 212,
+            "hits": 212,
+            "wrong": 0,
+            "abstentions": 6,
+            "inventions": 0,
+            "coverage": 212,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 207,
+              "wrong": 0,
+              "incorrectAbstentions": 6,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 101,
+              "wrong": 0,
+              "incorrectAbstentions": 3,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 114,
+              "correct": 114,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 215,
+              "hits": 215,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 3,
+              "correct": 3,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 213,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 212,
+              "hits": 212,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 6,
+              "correct": 6,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      },
+      "previousHybrid": {
+        "scores": {
+          "family": {
+            "labeled": 213,
+            "hits": 207,
+            "wrong": 0,
+            "abstentions": 11,
+            "inventions": 0,
+            "coverage": 207,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 101,
+            "wrong": 0,
+            "abstentions": 117,
+            "inventions": 0,
+            "coverage": 101,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 215,
+            "hits": 0,
+            "wrong": 0,
+            "abstentions": 218,
+            "inventions": 0,
+            "coverage": 0,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 213,
+            "hits": 213,
+            "wrong": 0,
+            "abstentions": 5,
+            "inventions": 0,
+            "coverage": 213,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 212,
+            "hits": 212,
+            "wrong": 0,
+            "abstentions": 6,
+            "inventions": 0,
+            "coverage": 212,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 207,
+              "wrong": 0,
+              "incorrectAbstentions": 6,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 101,
+              "wrong": 0,
+              "incorrectAbstentions": 3,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 114,
+              "correct": 114,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 215,
+              "hits": 0,
+              "wrong": 0,
+              "incorrectAbstentions": 215,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 3,
+              "correct": 3,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 213,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 212,
+              "hits": 212,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 6,
+              "correct": 6,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      },
+      "attributeHybrid": {
+        "scores": {
+          "family": {
+            "labeled": 213,
+            "hits": 213,
+            "wrong": 0,
+            "abstentions": 5,
+            "inventions": 0,
+            "coverage": 213,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 104,
+            "wrong": 0,
+            "abstentions": 114,
+            "inventions": 0,
+            "coverage": 104,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 215,
+            "hits": 215,
+            "wrong": 0,
+            "abstentions": 3,
+            "inventions": 0,
+            "coverage": 215,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 213,
+            "hits": 213,
+            "wrong": 0,
+            "abstentions": 5,
+            "inventions": 0,
+            "coverage": 213,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 212,
+            "hits": 212,
+            "wrong": 0,
+            "abstentions": 6,
+            "inventions": 0,
+            "coverage": 212,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 213,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 104,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 114,
+              "correct": 114,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 215,
+              "hits": 215,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 3,
+              "correct": 3,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 213,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 212,
+              "hits": 212,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 6,
+              "correct": 6,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      },
+      "cache": {
+        "scores": {
+          "family": {
+            "labeled": 213,
+            "hits": 213,
+            "wrong": 0,
+            "abstentions": 5,
+            "inventions": 0,
+            "coverage": 213,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 104,
+            "wrong": 0,
+            "abstentions": 114,
+            "inventions": 0,
+            "coverage": 104,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 215,
+            "hits": 215,
+            "wrong": 0,
+            "abstentions": 3,
+            "inventions": 0,
+            "coverage": 215,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 213,
+            "hits": 213,
+            "wrong": 0,
+            "abstentions": 5,
+            "inventions": 0,
+            "coverage": 213,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 212,
+            "hits": 212,
+            "wrong": 0,
+            "abstentions": 6,
+            "inventions": 0,
+            "coverage": 212,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 213,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 104,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 114,
+              "correct": 114,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 215,
+              "hits": 215,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 3,
+              "correct": 3,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 213,
+              "hits": 213,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 5,
+              "correct": 5,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 212,
+              "hits": 212,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 6,
+              "correct": 6,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      }
+    },
+    "additional": {
+      "count": 213,
+      "rules": {
+        "scores": {
+          "family": {
+            "labeled": 206,
+            "hits": 188,
+            "wrong": 0,
+            "abstentions": 25,
+            "inventions": 0,
+            "coverage": 188,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 98,
+            "wrong": 0,
+            "abstentions": 115,
+            "inventions": 0,
+            "coverage": 98,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 189,
+            "hits": 189,
+            "wrong": 0,
+            "abstentions": 24,
+            "inventions": 0,
+            "coverage": 189,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 206,
+              "hits": 188,
+              "wrong": 0,
+              "incorrectAbstentions": 18,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 7,
+              "correct": 7,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 98,
+              "wrong": 0,
+              "incorrectAbstentions": 6,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 109,
+              "correct": 109,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 189,
+              "hits": 189,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 24,
+              "correct": 24,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      },
+      "previousHybrid": {
+        "scores": {
+          "family": {
+            "labeled": 206,
+            "hits": 188,
+            "wrong": 0,
+            "abstentions": 25,
+            "inventions": 0,
+            "coverage": 188,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 98,
+            "wrong": 0,
+            "abstentions": 115,
+            "inventions": 0,
+            "coverage": 98,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 189,
+            "hits": 0,
+            "wrong": 0,
+            "abstentions": 213,
+            "inventions": 0,
+            "coverage": 0,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 206,
+              "hits": 188,
+              "wrong": 0,
+              "incorrectAbstentions": 18,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 7,
+              "correct": 7,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 98,
+              "wrong": 0,
+              "incorrectAbstentions": 6,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 109,
+              "correct": 109,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 189,
+              "hits": 0,
+              "wrong": 0,
+              "incorrectAbstentions": 189,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 24,
+              "correct": 24,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      },
+      "attributeHybrid": {
+        "scores": {
+          "family": {
+            "labeled": 206,
+            "hits": 206,
+            "wrong": 0,
+            "abstentions": 7,
+            "inventions": 0,
+            "coverage": 206,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 104,
+            "wrong": 0,
+            "abstentions": 109,
+            "inventions": 0,
+            "coverage": 104,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 189,
+            "hits": 189,
+            "wrong": 0,
+            "abstentions": 24,
+            "inventions": 0,
+            "coverage": 189,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 206,
+              "hits": 206,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 7,
+              "correct": 7,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 104,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 109,
+              "correct": 109,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 189,
+              "hits": 189,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 24,
+              "correct": 24,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      },
+      "cache": {
+        "scores": {
+          "family": {
+            "labeled": 206,
+            "hits": 206,
+            "wrong": 0,
+            "abstentions": 7,
+            "inventions": 0,
+            "coverage": 206,
+            "confidentWrong": 0
+          },
+          "subfamily": {
+            "labeled": 104,
+            "hits": 104,
+            "wrong": 0,
+            "abstentions": 109,
+            "inventions": 0,
+            "coverage": 104,
+            "confidentWrong": 0
+          },
+          "brand": {
+            "labeled": 189,
+            "hits": 189,
+            "wrong": 0,
+            "abstentions": 24,
+            "inventions": 0,
+            "coverage": 189,
+            "confidentWrong": 0
+          },
+          "format": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          },
+          "quantity": {
+            "labeled": 201,
+            "hits": 201,
+            "wrong": 0,
+            "abstentions": 12,
+            "inventions": 0,
+            "coverage": 201,
+            "confidentWrong": 0
+          }
+        },
+        "split": {
+          "family": {
+            "classifiable": {
+              "labeled": 206,
+              "hits": 206,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 7,
+              "correct": 7,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "subfamily": {
+            "classifiable": {
+              "labeled": 104,
+              "hits": 104,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 109,
+              "correct": 109,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "brand": {
+            "classifiable": {
+              "labeled": 189,
+              "hits": 189,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 24,
+              "correct": 24,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "format": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          },
+          "quantity": {
+            "classifiable": {
+              "labeled": 201,
+              "hits": 201,
+              "wrong": 0,
+              "incorrectAbstentions": 0,
+              "confidentWrong": 0
+            },
+            "abstentionRequired": {
+              "count": 12,
+              "correct": 12,
+              "inventions": 0,
+              "confidentWrong": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "protection": {
+    "changed": 0,
+    "discrepancies": 0,
+    "acceptedAutomatically": 0
+  },
+  "spend": {
+    "calls": 36,
+    "retries": 0,
+    "inputTokens": 14351,
+    "cachedInputTokens": 0,
+    "outputTokens": 966,
+    "reasoningTokens": 0,
+    "usd": 0.0019180999999999998,
+    "eur": 0.001827,
+    "priorUsd": 0.019924
+  },
+  "callsAvoided": 431,
+  "cacheDifferences": 0,
+  "cacheCalls": 0,
+  "elapsedMs": {
+    "rules": 18,
+    "model": 33570,
+    "hybrid": 0,
+    "cache": 1
+  }
+}

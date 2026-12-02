@@ -46,6 +46,9 @@ export type CatalogProposal = {
   taxonomyVersion: string;
   observedAt: string;
   validationStatus: ProposalStatus;
+  protected: boolean;
+  discrepancy: string | null;
+  abstentionReason: string | null;
 };
 
 export type GenericTypeRef = { id: string; name: string };
@@ -88,6 +91,7 @@ export type IntelligenceContext = {
   priorResults?: ReadonlyMap<string, readonly CatalogProposal[]>;
   observedAt: string;
   dictionaryVersion: string;
+  attributeHybrid?: boolean;
 };
 
 export const COMMERCIAL_FAMILIES = FF_TAXONOMY_CATEGORIES
@@ -129,6 +133,9 @@ export function blankProposal(
     taxonomyVersion: CATALOG_TAXONOMY_VERSION,
     observedAt,
     validationStatus: 'pending',
+    protected: false,
+    discrepancy: null,
+    abstentionReason: evidence,
   };
 }
 
@@ -140,19 +147,25 @@ export function proposal(input: {
   source: string;
   observedAt: string;
   model?: string | null;
+  protected?: boolean;
+  discrepancy?: string | null;
 }): CatalogProposal {
+  const abstained = input.value == null;
   return {
     attribute: input.attribute,
     value: input.value,
     evidence: input.evidence,
-    method: input.value == null ? 'abstain' : input.method,
-    source: input.value == null ? 'ninguna' : input.source,
+    method: abstained ? 'abstain' : input.method,
+    source: abstained ? 'ninguna' : input.source,
     confidence: null,
     model: input.model ?? null,
     promptVersion: CATALOG_PROMPT_VERSION,
     taxonomyVersion: CATALOG_TAXONOMY_VERSION,
     observedAt: input.observedAt,
     validationStatus: 'pending',
+    protected: input.protected ?? false,
+    discrepancy: input.discrepancy ?? null,
+    abstentionReason: abstained ? input.evidence : null,
   };
 }
 

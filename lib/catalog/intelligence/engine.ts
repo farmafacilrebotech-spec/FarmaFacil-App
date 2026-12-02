@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { explainIdentity } from '../identity-contrast.ts';
 import { CATALOG_PROMPT_VERSION, CATALOG_TAXONOMY_VERSION } from './instructions.ts';
 import { externalCatalogDecision, SIMULATED_MODEL_NAME } from './model.ts';
+import { pendingAttributes } from './protection.ts';
 import {
   classifyFamily,
   containsTerm,
@@ -10,9 +11,10 @@ import {
   extractPack,
   findAbbreviation,
   normalizeCommercialName,
+  readLiteralBrand,
+  readStatedManufacturer,
 } from './rules.ts';
 import {
-  blankProposal,
   proposal,
   structurallyValid,
   type CatalogProposal,
@@ -33,6 +35,7 @@ export type ClassifiedRow = {
   proposals: CatalogProposal[];
   reusedPrior: boolean;
   modelCall: ModelDisposition;
+  pendingAttributes: IntelligenceAttribute[];
 };
 
 export function sourceBlocked(sourceName: string | null | undefined): boolean {
@@ -53,6 +56,8 @@ export function fingerprintOf(input: IntelligenceInput, version: string): string
     normalizeCommercialName(input.name).toUpperCase(),
     input.cn ?? '',
     input.ean ?? '',
+    input.sourceName ?? '',
+    input.scope,
     input.officialName ?? '',
     input.officialLaboratory ?? '',
     input.brand ?? '',
@@ -107,6 +112,9 @@ export function replayCached(
       observedAt,
       validationStatus: 'pending' as const,
       confidence: null,
+      protected: item.value != null,
+      discrepancy: item.discrepancy ?? null,
+      abstentionReason: item.value ? null : item.abstentionReason ?? item.evidence,
     };
   });
   const inconsistency = byAttribute.get('inconsistency');
@@ -118,6 +126,9 @@ export function replayCached(
       observedAt,
       validationStatus: 'pending',
       confidence: null,
+      protected: inconsistency.value != null,
+      discrepancy: inconsistency.discrepancy ?? null,
+      abstentionReason: inconsistency.abstentionReason ?? null,
     });
   }
   return {
@@ -127,6 +138,7 @@ export function replayCached(
     proposals,
     reusedPrior: true,
     modelCall: 'cache',
+    pendingAttributes: [],
   };
 }
 
@@ -172,25 +184,47 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
     }));
   }
 
-  const brand = input.brand?.trim()
-    || (!rejectedBrand(input.name, context.dictionaries) ? approvedBrand(input.name, context.dictionaries, input.scope, input.sourceName) : null);
+  const declaredBrand = input.brand?.trim() || null;
+  const brandRejected = rejectedBrand(input.name, context.dictionaries);
+  const dictionaryBrand = !brandRejected
+    ? approvedBrand(input.name, context.dictionaries, input.scope, input.sourceName)
+    : null;
+  const literalBrand = context.attributeHybrid === false || declaredBrand || dictionaryBrand || brandRejected
+    ? null
+    : readLiteralBrand(input.name);
+  const brand = declaredBrand || dictionaryBrand || literalBrand?.value || null;
   items.push(proposal({
     attribute: 'brand',
-    value: brand || null,
-    evidence: brand ? `Marca presente en el texto: ${brand}` : 'No hay una marca aprobada en el diccionario.',
-    method: input.brand?.trim() ? 'original' : brand ? 'dictionary' : 'abstain',
-    source: input.brand?.trim() ? 'archivo' : 'diccionario de marcas',
+    value: brand,
+    evidence: declaredBrand
+      ? `Marca declarada en el origen: ${declaredBrand}.`
+      : dictionaryBrand
+        ? `Marca localizada en el diccionario autorizado: ${dictionaryBrand}.`
+        : brandRejected
+          ? 'Una corrección humana rechazó esta marca.'
+          : literalBrand?.evidence ?? 'No hay una marca identificable.',
+    method: declaredBrand ? 'original' : dictionaryBrand ? 'dictionary' : literalBrand?.value ? 'rule' : 'abstain',
+    source: declaredBrand ? 'archivo' : dictionaryBrand ? 'diccionario de marcas' : 'nombre del producto',
     observedAt: at,
+    protected: Boolean(brand || brandRejected || literalBrand?.origin === 'ambiguous'),
   }));
 
-  const manufacturer = blockedByMaster ? null : (input.manufacturer?.trim() || input.officialLaboratory?.trim() || null);
+  const statedManufacturer = context.attributeHybrid === false ? null : readStatedManufacturer(input.name);
+  const manufacturer = blockedByMaster ? null : (input.manufacturer?.trim() || input.officialLaboratory?.trim() || statedManufacturer);
   items.push(proposal({
     attribute: 'manufacturer',
     value: manufacturer,
-    evidence: manufacturer ? 'Fabricante o laboratorio ya presente en el dato de entrada o en el maestro.' : 'No hay evidencia de fabricante.',
-    method: input.manufacturer?.trim() ? 'original' : input.officialLaboratory && !blockedByMaster ? 'master' : 'abstain',
-    source: input.manufacturer?.trim() ? 'archivo' : 'maestro',
+    evidence: blockedByMaster
+      ? 'La identidad oficial contradice el nombre. No se copia el laboratorio.'
+      : statedManufacturer && manufacturer === statedManufacturer
+        ? `Fabricante declarado en el texto: ${statedManufacturer}. No es la marca.`
+        : manufacturer
+          ? 'Fabricante o laboratorio ya presente en el dato de entrada o en el maestro.'
+          : 'No hay evidencia de fabricante.',
+    method: input.manufacturer?.trim() && !blockedByMaster ? 'original' : input.officialLaboratory?.trim() && !blockedByMaster && !input.manufacturer?.trim() ? 'master' : statedManufacturer && manufacturer === statedManufacturer ? 'rule' : 'abstain',
+    source: input.manufacturer?.trim() ? 'archivo' : statedManufacturer && manufacturer === statedManufacturer ? 'nombre del producto' : 'maestro',
     observedAt: at,
+    protected: Boolean(manufacturer),
   }));
 
   const familyHit = blockedByMaster || !normalized ? null : classifyFamily(normalized);
@@ -203,10 +237,13 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
   items.push(proposal({
     attribute: 'family',
     value: rejectedFamily ? null : familyHit?.family ?? null,
-    evidence: familyHit && !rejectedFamily ? familyHit.evidence : 'Ninguna familia existente encaja con evidencia suficiente.',
+    evidence: rejectedFamily
+      ? 'Una corrección humana rechazó esta clasificación.'
+      : familyHit ? familyHit.evidence : 'Ninguna familia existente encaja con evidencia suficiente.',
     method: familyHit && !rejectedFamily ? 'rule' : 'abstain',
     source: 'taxonomía existente',
     observedAt: at,
+    protected: Boolean(rejectedFamily || familyHit),
   }));
   items.push(proposal({
     attribute: 'subfamily',
@@ -215,6 +252,7 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
     method: familyHit?.subfamily && !rejectedFamily ? 'rule' : 'abstain',
     source: 'taxonomía existente',
     observedAt: at,
+    protected: Boolean(rejectedFamily || familyHit?.subfamily),
   }));
 
   const generic = [...context.genericTypes]
@@ -237,6 +275,7 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
     method: measure.format && !measure.ambiguous ? 'rule' : 'abstain',
     source: 'texto original',
     observedAt: at,
+    protected: Boolean(measure.format && !measure.ambiguous) || measure.ambiguous,
   }));
   items.push(proposal({
     attribute: 'quantity',
@@ -245,6 +284,7 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
     method: measure.quantity && !measure.ambiguous ? 'rule' : 'abstain',
     source: 'texto original',
     observedAt: at,
+    protected: Boolean(measure.quantity && !measure.ambiguous) || measure.ambiguous,
   }));
   items.push(proposal({
     attribute: 'unit',
@@ -309,20 +349,40 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
   }
 
   const checked = structurallyValid(collapseInconsistencies(items), context.genericTypes);
+  const sealed = checked.items.map(sealProposal);
+  const pending = context.attributeHybrid === false ? [] : pendingAttributes(sealed, input.name, blockedByMaster);
   return {
     rowIndex: input.rowIndex,
     fingerprint,
-    bucket: bucketOf(checked.items),
-    proposals: checked.items,
+    bucket: bucketOf(sealed),
+    proposals: sealed,
     reusedPrior,
-    modelCall: modelDisposition(checked.items, blockedByMaster),
+    pendingAttributes: pending,
+    modelCall: modelDisposition(sealed, input.name, blockedByMaster, context.attributeHybrid !== false),
   };
 }
 
-function modelDisposition(items: readonly CatalogProposal[], blockedByMaster: boolean): ModelDisposition {
+function sealProposal(item: CatalogProposal): CatalogProposal {
+  const resolved = item.value != null && ['original', 'identifier', 'master', 'dictionary', 'rule', 'prior'].includes(item.method);
+  return { ...item, protected: item.protected || resolved || (item.attribute === 'normalizedName' && item.value != null) };
+}
+
+function modelDisposition(
+  items: readonly CatalogProposal[],
+  name: string,
+  blockedByMaster: boolean,
+  attributeHybrid: boolean,
+): ModelDisposition {
   if (blockedByMaster) return 'human';
-  if (items.some((item) => item.attribute === 'family' && item.value)) return 'not_needed';
-  return 'refused';
+  if (!attributeHybrid) {
+    if (items.some((item) => item.attribute === 'family' && item.value)) return 'not_needed';
+    return 'refused';
+  }
+  return pendingAttributes(items, name, blockedByMaster).length === 0 ? 'not_needed' : 'refused';
+}
+
+export function automaticEnrichmentEnabled(): boolean {
+  return false;
 }
 
 function collapseInconsistencies(items: CatalogProposal[]): CatalogProposal[] {
