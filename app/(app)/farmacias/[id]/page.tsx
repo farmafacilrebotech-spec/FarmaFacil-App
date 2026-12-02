@@ -35,6 +35,11 @@ import { listPharmacyOrders } from '@/lib/orders/queries';
 import type { PharmacyOrderSummary } from '@/lib/orders/types';
 import { listSaCustomersForPharmacy } from '@/lib/platform/sa-customers';
 import type { SaCustomerRow } from '@/lib/platform/sa-customers';
+import {
+  isAssistantVoiceDictationEnabled,
+  isCustomerAssistantWebEnabled,
+} from '@/lib/assistant/channels';
+import { getAssistantOpenAiConfig } from '@/lib/kiosk/assistant/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -172,6 +177,9 @@ export default async function PharmacyDetailPage({
       assistantEntitlement={assistantEnt.entitlement}
       assistantUsageRequestCount={assistantUsage?.requestCount ?? 0}
       assistantUsagePeriodYm={assistantUsage?.periodYm ?? ''}
+      assistantVoiceDictationEnabled={isAssistantVoiceDictationEnabled()}
+      assistantCustomerPortalFlagEnabled={isCustomerAssistantWebEnabled()}
+      assistantOpenAiConfigured={getAssistantOpenAiConfig().ok}
       homeEntrypoint={homeQr.ok ? homeQr.entrypoint : null}
       homeEntrypointError={homeQr.ok ? null : homeQr.error}
       orders={orders}

@@ -2,10 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
 import { AssetSticker } from '@/components/kiosk-inventory/asset-sticker';
-import {
-  CANONICAL_PRODUCTION_APP_URL,
-  getAppBaseUrl,
-} from '@/lib/auth/app-url';
+import { publicFacingAppBaseUrl } from '@/lib/auth/public-facing-app-url';
 import { hasKioskInventoryRead } from '@/lib/kiosk-inventory/authz';
 import { getKioskAssetDetail } from '@/lib/kiosk-inventory/queries';
 import { kioskAssetStablePath } from '@/lib/kiosk-inventory/types';
@@ -24,8 +21,7 @@ export default async function KioskAssetStickerPage({
   const asset = await getKioskAssetDetail(params.assetId);
   if (!asset) notFound();
 
-  const base =
-    getAppBaseUrl()?.replace(/\/$/, '') || CANONICAL_PRODUCTION_APP_URL;
+  const base = publicFacingAppBaseUrl().replace(/\/$/, '');
   const qrUrl = `${base}${kioskAssetStablePath(asset.assetCode)}`;
 
   return (

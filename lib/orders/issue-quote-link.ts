@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { getAppBaseUrl } from '@/lib/auth/app-url';
+import { publicFacingAppBaseUrl } from '@/lib/auth/public-facing-app-url';
 import { requireOrdersManage } from '@/lib/orders/authz';
 import { parseRpcPayload } from '@/lib/orders/parse-rpc-payload';
 import { redactQuoteSecrets } from '@/lib/orders/quote-secrets';
@@ -104,7 +104,7 @@ export async function issuePublicQrQuoteLink(input: {
     };
   }
 
-  const base = getAppBaseUrl() || 'http://127.0.0.1:3010';
+  const base = publicFacingAppBaseUrl() || 'http://127.0.0.1:3010';
   const url = `${base.replace(/\/$/, '')}/q/${returnedToken}`;
 
   return {

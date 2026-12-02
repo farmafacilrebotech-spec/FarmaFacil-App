@@ -98,7 +98,7 @@ const tabs = [
   { id: 'clientes', label: 'Clientes', icon: User, ready: true },
   { id: 'catalogo', label: 'Catálogo', icon: Pill, ready: true },
   { id: 'kiosko', label: 'Kiosko', icon: MonitorSmartphone, ready: true },
-  { id: 'asistente', label: 'Asistente IA', icon: Bot, ready: true },
+  { id: 'asistente', label: 'Asistente virtual', icon: Bot, ready: true },
   { id: 'pedidos', label: 'Pedidos', icon: ShoppingCart, ready: true },
   { id: 'actividad', label: 'Actividad', icon: Activity, ready: false },
 ] as const;
@@ -231,6 +231,9 @@ export function PharmacyDetailClient({
   assistantEntitlement = null,
   assistantUsageRequestCount = 0,
   assistantUsagePeriodYm = '',
+  assistantVoiceDictationEnabled = false,
+  assistantCustomerPortalFlagEnabled = false,
+  assistantOpenAiConfigured = false,
   homeEntrypoint = null,
   homeEntrypointError = null,
   orders = [],
@@ -267,6 +270,9 @@ export function PharmacyDetailClient({
   assistantEntitlement?: AssistantEntitlementRecord | null;
   assistantUsageRequestCount?: number;
   assistantUsagePeriodYm?: string;
+  assistantVoiceDictationEnabled?: boolean;
+  assistantCustomerPortalFlagEnabled?: boolean;
+  assistantOpenAiConfigured?: boolean;
   homeEntrypoint?: PharmacyHomeEntrypoint | null;
   homeEntrypointError?: string | null;
   /** Pedidos reales de la farmacia (solo lectura en SuperAdmin). */
@@ -1253,6 +1259,9 @@ export function PharmacyDetailClient({
             entitlement={assistantEntitlement}
             usageRequestCount={assistantUsageRequestCount}
             usagePeriodYm={assistantUsagePeriodYm}
+            voiceDictationEnabled={assistantVoiceDictationEnabled}
+            customerPortalFlagEnabled={assistantCustomerPortalFlagEnabled}
+            openAiConfigured={assistantOpenAiConfigured}
           />
         )}
 
