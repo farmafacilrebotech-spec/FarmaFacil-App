@@ -1,5 +1,4 @@
 import { MessageSquarePlus } from 'lucide-react';
-import { redirect } from 'next/navigation';
 
 import { PharmacyAssistantConsultsPanel } from '@/components/kiosk/pharmacy-assistant-consults-panel';
 import { PharmacyTenantModulePage } from '@/components/pharmacy-tenant/pharmacy-tenant-module-page';
@@ -68,13 +67,4 @@ export default async function PharmacyConsultasPage({
       />
     </PharmacyTenantModulePage>
   );
-}
-
-/** Compat: antigua ruta bajo asistente. */
-export async function PharmacyAssistantConsultasRedirect({
-  pharmacyId,
-}: {
-  pharmacyId: string;
-}) {
-  redirect(`/f/${pharmacyId}/consultas`);
 }
