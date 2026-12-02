@@ -323,7 +323,7 @@ export function PublicCatalogRequestClient({
           currency: confirmation.currency || 'EUR',
         }).format(confirmation.totalAmount);
 
-    async function copyTrackingLink() {
+    const copyTrackingLink = async () => {
       if (!confirmation.trackingUrl) return;
       try {
         await navigator.clipboard.writeText(confirmation.trackingUrl);
@@ -332,9 +332,9 @@ export function PublicCatalogRequestClient({
       } catch {
         setError('No se ha podido copiar el enlace. Cópialo manualmente.');
       }
-    }
+    };
 
-    async function shareTrackingLink() {
+    const shareTrackingLink = async () => {
       if (!confirmation.trackingUrl) return;
       if (typeof navigator.share === 'function') {
         try {
@@ -349,7 +349,7 @@ export function PublicCatalogRequestClient({
         }
       }
       await copyTrackingLink();
-    }
+    };
 
     return (
       <div className="mx-auto max-w-lg space-y-4 rounded-3xl border border-emerald-100 bg-white p-6 shadow-sm sm:p-8">
