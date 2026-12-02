@@ -2,25 +2,17 @@ import { createClient } from '@/lib/supabase/server';
 import { requireConsultsView } from '@/lib/kiosk/assistant/consults/authz';
 import { getPharmacyAssistantPendingConsultCount } from '@/lib/kiosk/assistant/consults/queries';
 import { requireOrdersView } from '@/lib/orders/authz';
+import type {
+  OpsNotificationItem,
+  OpsNotificationSnapshot,
+} from '@/lib/pharmacy/ops-notifications-shared';
 
-export type OpsNotificationKind = 'new_order' | 'new_consult';
-
-export type OpsNotificationItem = {
-  id: string;
-  kind: OpsNotificationKind;
-  title: string;
-  subtitle: string;
-  href: string;
-  createdAt: string;
-  /** Aún requiere atención operativa (pedido solicitud / consulta pendiente). */
-  actionable: boolean;
-};
-
-export type OpsNotificationSnapshot = {
-  pendingOrders: number;
-  pendingConsults: number;
-  items: OpsNotificationItem[];
-};
+export type {
+  OpsNotificationItem,
+  OpsNotificationKind,
+  OpsNotificationSnapshot,
+} from '@/lib/pharmacy/ops-notifications-shared';
+export { OPS_NOTIFICATION_POLL_MS } from '@/lib/pharmacy/ops-notifications-shared';
 
 const POLL_LIMIT = 8;
 
@@ -137,5 +129,3 @@ export async function getPharmacyOpsNotificationSnapshot(
     },
   };
 }
-
-export const OPS_NOTIFICATION_POLL_MS = 15_000;

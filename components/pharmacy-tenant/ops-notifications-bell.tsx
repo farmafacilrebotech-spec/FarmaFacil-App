@@ -18,7 +18,7 @@ import {
   OPS_NOTIFICATION_POLL_MS,
   type OpsNotificationItem,
   type OpsNotificationSnapshot,
-} from '@/lib/pharmacy/ops-notifications';
+} from '@/lib/pharmacy/ops-notifications-shared';
 import { cn } from '@/lib/utils';
 
 const SOUND_KEY = (pharmacyId: string) =>

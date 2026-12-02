@@ -3,7 +3,7 @@
 import * as React from 'react';
 
 import { getPharmacyOpsNotificationSnapshotAction } from '@/app/f/[pharmacyId]/ops-notifications/actions';
-import { OPS_NOTIFICATION_POLL_MS } from '@/lib/pharmacy/ops-notifications';
+import { OPS_NOTIFICATION_POLL_MS } from '@/lib/pharmacy/ops-notifications-shared';
 import { cn } from '@/lib/utils';
 
 export function OrdersPendingBadge({
