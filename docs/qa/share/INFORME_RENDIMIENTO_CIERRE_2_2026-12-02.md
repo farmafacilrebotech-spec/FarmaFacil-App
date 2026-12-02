@@ -5,6 +5,8 @@
 **Base:** informe 1 (`INFORME_RENDIMIENTO_GLOBAL_2026-12-02.md`) + ENTREGA 1B.1  
 **Sin:** prod, APK prod, rotación de passwords QA, CIMA/Cartera, IA de pago.
 
+> **Incidencia 02/12 (post-medición):** `staging-perf-probe.mjs --set-temp-password` alteró solo `catalog.owner.074@…` y **no restauró**. Restaurado con `E2E_PASSWORD` (kit completo verificado). Flag deshabilitado; probes usan `perf.probe.074@farmafacil.test` + magiclink.
+
 ---
 
 ## 1. Catálogo — paginación servidor

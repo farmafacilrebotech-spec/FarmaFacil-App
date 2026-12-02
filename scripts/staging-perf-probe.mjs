@@ -3,26 +3,44 @@
  * Probe de rendimiento STAGING (sin secretos en salida).
  * - Región Vercel (x-vercel-id)
  * - TTFB páginas públicas
- * - Auth password + consultas autenticadas (mirror app)
+ * - Auth + consultas autenticadas vía usuario dedicado de rendimiento
  *
  * Uso:
  *   node scripts/staging-perf-probe.mjs
- *   E2E_PASSWORD=… node scripts/staging-perf-probe.mjs --auth
+ *   node scripts/staging-perf-probe.mjs --auth
  *
- * Si falta E2E_PASSWORD y hay service_role, puede --set-temp-password (solo cuentas lab).
+ * Auth (--auth): magiclink admin → verifyOtp sobre PERF_PROBE_EMAIL.
+ * NUNCA modifica contraseñas del kit QA manual.
+ * --set-temp-password está DESHABILITADO (rompe el kit).
  */
 import { createClient } from '@supabase/supabase-js';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
 const BASE = process.env.PERF_BASE_URL || 'https://farmafacil-staging.vercel.app';
 const PHARMACY_ID = '98ea2742-5b57-4271-8448-b132cae70598';
 const PUBLIC_ID = '2mo6cq0yjss6ratr';
-const OWNER_EMAIL = 'catalog.owner.074@farmafacil.test';
+/** Usuario exclusivo de probes; no forma parte del kit QA manual. */
+const PERF_PROBE_EMAIL =
+  process.env.PERF_PROBE_EMAIL || 'perf.probe.074@farmafacil.test';
+
+/** Correos del kit QA que NUNCA deben recibir updateUserById desde este script. */
+const QA_KIT_EMAILS = new Set(
+  [
+    'emails.sa.075-emails-stage@farmafacil.test',
+    'catalog.owner.074@farmafacil.test',
+    'catalog.admin.074@farmafacil.test',
+    'catalog.pharmacist.074@farmafacil.test',
+    'catalog.staff.074@farmafacil.test',
+    'cliente.test3070@farmafacil.test',
+    'lab.cliente.b.clientsqr@farmafacil.test',
+    'catalog.outsider.074@farmafacil.test',
+    'catalog.dual.074@farmafacil.test',
+  ].map((e) => e.toLowerCase())
+);
 
 function loadEnv(path) {
   if (!existsSync(path)) return {};
@@ -44,7 +62,6 @@ function loadEnv(path) {
 }
 
 const staging = loadEnv(resolve(root, '.env.staging.local'));
-const e2e = loadEnv(resolve(root, '.env.e2e.local'));
 const SUPABASE_URL = staging.NEXT_PUBLIC_SUPABASE_URL;
 const ANON = staging.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const SERVICE = staging.SUPABASE_SERVICE_ROLE_KEY;
@@ -102,15 +119,142 @@ async function fetchPage(path) {
   };
 }
 
+async function findUserByEmail(admin, email) {
+  const target = email.toLowerCase();
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({
+      page,
+      perPage: 200,
+    });
+    if (error) throw error;
+    const users = data?.users || [];
+    const hit = users.find((u) => (u.email || '').toLowerCase() === target);
+    if (hit) return hit;
+    if (users.length < 200) break;
+  }
+  return null;
+}
+
+/**
+ * Asegura usuario de rendimiento con membership active en Fase7.
+ * No toca usuarios del kit QA.
+ */
+async function ensurePerfProbeUser(admin) {
+  if (QA_KIT_EMAILS.has(PERF_PROBE_EMAIL.toLowerCase())) {
+    throw new Error(
+      `PERF_PROBE_EMAIL no puede ser un usuario del kit QA (${PERF_PROBE_EMAIL})`
+    );
+  }
+  if (!SUPABASE_URL?.includes('dazfdcjscnpfvhcyjddt')) {
+    throw new Error('Abort: probe auth solo en staging dazfdcjscnpfvhcyjddt');
+  }
+
+  let user = await findUserByEmail(admin, PERF_PROBE_EMAIL);
+  if (!user) {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: PERF_PROBE_EMAIL,
+      email_confirm: true,
+      user_metadata: { purpose: 'perf-probe', lab: true },
+    });
+    if (error) throw new Error(`createUser perf: ${error.message}`);
+    user = data.user;
+  }
+
+  const { error: profileErr } = await admin.from('profiles').upsert(
+    {
+      id: user.id,
+      email: PERF_PROBE_EMAIL,
+      full_name: 'Perf Probe Lab',
+      account_kind: 'staff',
+    },
+    { onConflict: 'id' }
+  );
+  if (profileErr) {
+    console.log(
+      JSON.stringify({
+        type: 'warn',
+        message: 'profiles upsert',
+        detail: profileErr.message,
+      })
+    );
+  }
+
+  const { data: roleRow, error: roleErr } = await admin
+    .from('roles')
+    .select('id')
+    .eq('key', 'STAFF')
+    .maybeSingle();
+  if (roleErr || !roleRow?.id) {
+    throw new Error(roleErr?.message || 'Rol STAFF no encontrado');
+  }
+
+  const { data: existingMem } = await admin
+    .from('pharmacy_memberships')
+    .select('id, status')
+    .eq('pharmacy_id', PHARMACY_ID)
+    .eq('profile_id', user.id)
+    .maybeSingle();
+
+  if (!existingMem) {
+    const { error: memErr } = await admin.from('pharmacy_memberships').insert({
+      pharmacy_id: PHARMACY_ID,
+      profile_id: user.id,
+      role_id: roleRow.id,
+      status: 'active',
+    });
+    if (memErr) throw new Error(`membership insert: ${memErr.message}`);
+  } else if (existingMem.status !== 'active') {
+    const { error: memErr } = await admin
+      .from('pharmacy_memberships')
+      .update({ status: 'active', role_id: roleRow.id })
+      .eq('id', existingMem.id);
+    if (memErr) throw new Error(`membership update: ${memErr.message}`);
+  }
+
+  return user;
+}
+
+async function sessionViaMagicLink(admin, email) {
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: 'magiclink',
+    email,
+  });
+  if (error) throw new Error(`generateLink: ${error.message}`);
+  const tokenHash = data.properties?.hashed_token;
+  if (!tokenHash) throw new Error('sin hashed_token');
+  const client = createClient(SUPABASE_URL, ANON, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const verified = await client.auth.verifyOtp({
+    type: 'email',
+    token_hash: tokenHash,
+  });
+  if (verified.error || !verified.data.session) {
+    throw new Error(verified.error?.message || 'verifyOtp failed');
+  }
+  return { client, session: verified.data.session, user: verified.data.user };
+}
+
 async function main() {
   const wantAuth = process.argv.includes('--auth');
-  const setTemp = process.argv.includes('--set-temp-password');
+  if (process.argv.includes('--set-temp-password')) {
+    console.error(
+      JSON.stringify({
+        type: 'error',
+        message:
+          '--set-temp-password está deshabilitado: alteraba el kit QA. Usa --auth (magiclink sobre perf.probe).',
+      })
+    );
+    process.exit(2);
+  }
+
   console.log(
     JSON.stringify({
       type: 'env',
       base: BASE,
       pharmacyId: PHARMACY_ID,
       publicId: PUBLIC_ID,
+      perfProbeEmail: PERF_PROBE_EMAIL,
       at: new Date().toISOString(),
     })
   );
@@ -126,89 +270,55 @@ async function main() {
     console.log(
       JSON.stringify({
         type: 'hint',
-        message: 'Re-ejecutar con --auth (+ E2E_PASSWORD o --set-temp-password)',
+        message:
+          'Re-ejecutar con --auth (magiclink sobre usuario perf.probe; no toca kit QA)',
       })
     );
     return;
   }
 
-  if (!SUPABASE_URL || !ANON) {
-    console.error('Falta SUPABASE URL/ANON en .env.staging.local');
+  if (!SUPABASE_URL || !ANON || !SERVICE) {
+    console.error('Falta SUPABASE URL/ANON/SERVICE en .env.staging.local');
     process.exit(1);
   }
-
-  let password =
-    process.env.E2E_PASSWORD || e2e.E2E_PASSWORD || staging.E2E_PASSWORD;
-
-  if ((!password || setTemp) && SERVICE) {
-    password = `FfPerf_${randomBytes(6).toString('hex')}!aA1`;
-    const admin = createClient(SUPABASE_URL, SERVICE, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: listed, error: listErr } = await admin.auth.admin.listUsers({
-      page: 1,
-      perPage: 200,
-    });
-    if (listErr) {
-      console.error('listUsers', listErr.message);
-      process.exit(1);
-    }
-    const user = listed.users.find(
-      (u) => (u.email || '').toLowerCase() === OWNER_EMAIL
-    );
-    if (!user) {
-      console.error('Owner lab no encontrado');
-      process.exit(1);
-    }
-    const { error: upErr } = await admin.auth.admin.updateUserById(user.id, {
-      password,
-    });
-    if (upErr) {
-      console.error('set password', upErr.message);
-      process.exit(1);
-    }
-    console.log(
-      JSON.stringify({
-        type: 'auth_setup',
-        email: OWNER_EMAIL,
-        tempPasswordSet: true,
-      })
-    );
+  if (!SUPABASE_URL.includes('dazfdcjscnpfvhcyjddt')) {
+    console.error('Abort: no es staging dazfdcjscnpfvhcyjddt');
+    process.exit(2);
   }
 
-  if (!password) {
-    console.error('Sin E2E_PASSWORD ni --set-temp-password');
-    process.exit(1);
-  }
-
-  const client = createClient(SUPABASE_URL, ANON, {
+  const admin = createClient(SUPABASE_URL, SERVICE, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  await timeSamples('auth:signInWithPassword', 3, async () => {
-    const { data, error } = await client.auth.signInWithPassword({
-      email: OWNER_EMAIL,
-      password,
-    });
-    if (error) throw new Error(error.message);
-    return { hasSession: Boolean(data.session) };
-  });
+  await ensurePerfProbeUser(admin);
+  console.log(
+    JSON.stringify({
+      type: 'auth_setup',
+      email: PERF_PROBE_EMAIL,
+      method: 'magiclink',
+      passwordMutated: false,
+      kitUntouched: true,
+    })
+  );
 
-  // Sesión estable para el resto
-  const { data: signed, error: signErr } = await client.auth.signInWithPassword({
-    email: OWNER_EMAIL,
-    password,
-  });
-  if (signErr || !signed.session) {
-    console.error('login failed', signErr?.message);
-    process.exit(1);
-  }
+  const tAuth0 = performance.now();
+  const { client, user } = await sessionViaMagicLink(admin, PERF_PROBE_EMAIL);
+  console.log(
+    JSON.stringify({
+      type: 'sample',
+      label: 'auth:magiclink_verifyOtp',
+      n: 1,
+      p50: Math.round(performance.now() - tAuth0),
+      p95: Math.round(performance.now() - tAuth0),
+      meta: { hasSession: true, userId: user.id },
+    })
+  );
 
   await timeSamples('db:profile', 5, async () => {
     const { error } = await client
       .from('profiles')
       .select('id, email, full_name, last_pharmacy_id, account_kind')
-      .eq('id', signed.user.id)
+      .eq('id', user.id)
       .maybeSingle();
     if (error) throw new Error(error.message);
   });
@@ -216,8 +326,10 @@ async function main() {
   await timeSamples('db:memberships_active', 5, async () => {
     const { error } = await client
       .from('pharmacy_memberships')
-      .select('id, pharmacy_id, roles!pharmacy_memberships_role_id_fkey!inner(key,name)')
-      .eq('profile_id', signed.user.id)
+      .select(
+        'id, pharmacy_id, roles!pharmacy_memberships_role_id_fkey!inner(key,name)'
+      )
+      .eq('profile_id', user.id)
       .eq('status', 'active');
     if (error) throw new Error(error.message);
   });
@@ -245,16 +357,13 @@ async function main() {
     ]);
     if (a.error) throw new Error(a.error.message);
     if (b.error) throw new Error(b.error.message);
-    // trial table may miss on older DBs
     void c;
   });
 
   await timeSamples('db:products_limit150', 5, async () => {
     const { error, data } = await client
       .from('pharmacy_products')
-      .select(
-        'id, name, price, stock, is_active, category, brand, sku, ean'
-      )
+      .select('id, name, price, stock, is_active, category, brand, sku, ean')
       .eq('pharmacy_id', PHARMACY_ID)
       .order('name')
       .range(0, 149);
@@ -284,9 +393,6 @@ async function main() {
     return { rows: data?.length ?? 0 };
   });
 
-  // HTML autenticado: cookie supabase (formato chunked simplificado no siempre funciona).
-  // Medimos redirección a login vs 200 con Bearer no aplica a RSC.
-  // Proxy: coste de «layout tenant» ≈ auth + memberships + commercial_bundle + pharmacies list.
   console.log(
     JSON.stringify({
       type: 'derived',

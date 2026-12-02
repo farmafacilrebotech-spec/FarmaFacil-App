@@ -23,7 +23,9 @@ const root = resolve(__dirname, '..');
 const BASE = process.env.PERF_BASE_URL || 'https://farmafacil-staging.vercel.app';
 const PHARMACY_ID = '98ea2742-5b57-4271-8448-b132cae70598';
 const PUBLIC_ID = '2mo6cq0yjss6ratr';
-const OWNER_EMAIL = 'catalog.owner.074@farmafacil.test';
+/** Usuario dedicado de rendimiento (no kit QA manual). */
+const PERF_PROBE_EMAIL =
+  process.env.PERF_PROBE_EMAIL || 'perf.probe.074@farmafacil.test';
 const SA_EMAIL = 'emails.sa.075-emails-stage@farmafacil.test';
 
 function loadEnv(path) {
@@ -154,7 +156,7 @@ async function main() {
   });
 
   const { client: owner, cookieHeader: ownerCookie } =
-    await sessionFor(OWNER_EMAIL);
+    await sessionFor(PERF_PROBE_EMAIL);
   const tAuth0 = performance.now();
   const [{ data: profile }, mem, commercial] = await Promise.all([
     owner.from('profiles').select('id,email,last_pharmacy_id').limit(1).maybeSingle(),

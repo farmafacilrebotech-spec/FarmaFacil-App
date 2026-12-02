@@ -19,7 +19,8 @@
 
 ## 2. Medición ANTES (iad1 + tip estabilización)
 
-Fuente: `node scripts/staging-perf-probe.mjs --auth --set-temp-password` · Mac ES · 2026-12-02.
+Fuente: `node scripts/staging-perf-probe.mjs --auth` · Mac ES · 2026-12-02.  
+**Nota:** `--set-temp-password` quedó **deshabilitado** (alteraba el kit QA). Auth vía magiclink sobre `perf.probe.074@farmafacil.test`.
 
 | Operación | p50 (ms) | p95 (ms) | Notas |
 |-----------|----------|----------|-------|
@@ -107,8 +108,9 @@ Verificado: `x-vercel-id: cdg1::dub1::…` en 5/5 samples.
 ```bash
 cd .worktrees/integration-staging-merge
 node scripts/staging-perf-probe.mjs
-node scripts/staging-perf-probe.mjs --auth --set-temp-password
-# Browser: login owner lab → dashboard → pedidos → catálogo; DevTools Network/LCP
+node scripts/staging-perf-probe.mjs --auth
+# Browser: login owner lab (E2E_PASSWORD) → dashboard → pedidos → catálogo; DevTools Network/LCP
+# Nunca usar --set-temp-password (deshabilitado; rompía kit QA).
 ```
 
 **iPhone (Safari)**  
