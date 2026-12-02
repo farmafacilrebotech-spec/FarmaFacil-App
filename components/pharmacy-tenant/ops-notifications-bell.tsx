@@ -217,10 +217,16 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
           ))
         )}
         <DropdownMenuSeparator />
-        <div className="flex gap-2 px-2 py-1.5 text-[11px] text-muted-foreground">
-          <span>Pedidos: {snapshot.pendingOrders}</span>
-          <span>·</span>
-          <span>Consultas: {snapshot.pendingConsults}</span>
+        <div className="space-y-1 px-2 py-1.5 text-[11px] text-muted-foreground">
+          <p>
+            Sin leer (campana): {unreadCount} · Pedidos pendientes de
+            atención: {snapshot.pendingOrders} · Consultas:{' '}
+            {snapshot.pendingConsults}
+          </p>
+          <p className="leading-snug">
+            Marcar como leído no cambia el estado del pedido ni de la
+            consulta.
+          </p>
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

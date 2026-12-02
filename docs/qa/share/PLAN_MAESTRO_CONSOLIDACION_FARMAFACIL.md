@@ -1,9 +1,20 @@
 # Plan maestro de consolidación funcional y documental — FarmaFácil
 
-**Fecha:** 2026-11-24 · **Actualizado:** 2026-11-27 (cierre consolidado pedidos/material + auditoría multicanal)  
-**Estado:** plan de diseño y ejecución · **STAGING autorizado** para cierre QA pedidos/kiosko/material (mig. 106 + deploy farmafacil-staging). **No autoriza** producción, consumo IA de pago ni reorg SuperAdmin en código.  
+**Fecha:** 2026-11-24 · **Actualizado:** 2026-12-02 (auditoría global de consolidación)  
+**Estado:** plan de diseño y ejecución aprobado funcionalmente · **no autoriza** migraciones, merge, deploy, consumo de IA de pago ni implementación de la reorganización SuperAdmin  
 **Fuentes aprobadas (con ajustes):**  
-`AUDITORIA_SISTEMA_DOCUMENTAL_FARMAFACIL.md` · `PROPUESTA_ASISTENTE_AREA_CLIENTE_2026-11-23.md` · `PROPUESTA_CARTERA_VS_FARMACIAS_2026-11-23.md` · decisiones funcionales SuperAdmin (aceptación 2026-11-25) · `REQUISITOS_FUNCIONALES_SUPERADMIN_REORG_CATALOGOS_RENTABILIDAD_2026-11-25.md` · `AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md` · `ENTREGA_CIERRE_CONSOLIDADO_PEDIDOS_MATERIAL_2026-11-27.md`
+`AUDITORIA_SISTEMA_DOCUMENTAL_FARMAFACIL.md` · `PROPUESTA_ASISTENTE_AREA_CLIENTE_2026-11-23.md` · `PROPUESTA_CARTERA_VS_FARMACIAS_2026-11-23.md` · decisiones funcionales SuperAdmin (aceptación 2026-11-25) · `REQUISITOS_FUNCIONALES_SUPERADMIN_REORG_CATALOGOS_RENTABILIDAD_2026-11-25.md` · `AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md` · **`AUDITORIA_GLOBAL_CONSOLIDACION_2026-12-02.md`** (inventario vivo; prevalece sobre cifras de Fase 0 de este plan cuando discrepen)
+
+### Addendum 2026-12-02 (planificación — sin aceptación de QA)
+
+- **Tronco operativo de facto:** STAGING Vercel + worktree `integration-staging-merge` / `feature/assistant-multichannel-dictation` (`86aaea2`), no `main` local ni solo `integration/farmafacil-release`.
+- **Migraciones en tip staging:** presentes 105–108 y 119–122 (hueco 109–118). La nota histórica «última mig = 104» queda **obsoleta**.
+- **Asistente multicanal + dictado web:** hay **código y deploy en STAGING**; **no** se da por aceptado en piloto hasta cierre de aceptación manual (OpenAI/STT, privacidad).
+- **Menú SA:** agrupación + cabeceras grises en STAGING; faltan acordeón CIMA, hub «Maestro de productos» unificado y Cartera.
+- **Cartera:** sigue sin implementación de producto (solo docs + plantilla Excel stub).
+- **CIMA / :3080:** línea independiente con **colisión de numeración de migraciones 107–119**; integrar solo tras renumeración.
+- **PDF presupuestos:** mitigación por ruta API Chromium desplegada; validación autenticada en STAGING **pendiente**.
+- Detalle, matriz de integración y menú propuesto: ver `AUDITORIA_GLOBAL_CONSOLIDACION_2026-12-02.md`.
 
 ---
 
@@ -152,16 +163,6 @@ Detalle: `AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md`.
 
 - Menú SuperAdmin reorganizado (§1.8): **sigue sin integrar** en código.
 - Estrategia voz: **no** Web Speech como única vía; MediaRecorder + Whisper (u homólogo) + texto editable; sin escucha permanente; sin retención de audio.
-
-### 1.10 Cierre consolidado pedidos / kiosko / material (2026-11-27)
-
-**Estado código+SQL staging:** implementado en `fix/qa-cierre-pedidos-material-2026-11-27` · mig. **106** en `dazfdcj…` · deploy solo `farmafacil-staging`.  
-**Aceptación física / APK 0.2.16 / producción:** pendientes.
-
-Detalle: `ENTREGA_CIERRE_CONSOLIDADO_PEDIDOS_MATERIAL_2026-11-27.md`.
-
-Incluye: ticket subtotal si pendientes; valoración kiosko + modificar pre-cobro + devoluciones; gates ready/paid/delivered; polling `/o`; A5 cover + ad sin gris + pack 3 págs (4 flyers × 3 copias = 12).  
-Cierre pendiente de aceptación: buscador catálogo en modificar pedido; correctiva **107** (`price_pending` solo en pedidos abiertos; cerrados históricos sin reinterpretar). Detalle: `ACEPTACION_CIERRE_PEDIDOS_MATERIAL_BUSCADOR_106_2026-11-27.md`.
 
 ---
 
@@ -555,13 +556,14 @@ Las correcciones técnicas previamente autorizadas pueden continuar **dentro de 
 
 ## 13. Índice de entregables relacionados
 
+- `docs/qa/share/AUDITORIA_GLOBAL_CONSOLIDACION_2026-12-02.md` *(inventario + menú propuesto + matriz 02/12)*  
 - `docs/qa/share/AUDITORIA_SISTEMA_DOCUMENTAL_FARMAFACIL.md`  
 - `docs/qa/share/PROPUESTA_CARTERA_VS_FARMACIAS_2026-11-23.md`  
 - `docs/qa/share/PROPUESTA_ASISTENTE_AREA_CLIENTE_2026-11-23.md`  
-- `docs/qa/share/REQUISITOS_FUNCIONALES_SUPERADMIN_REORG_CATALOGOS_RENTABILIDAD_2026-11-25.md` *(nuevo · no implementado)*  
+- `docs/qa/share/REQUISITOS_FUNCIONALES_SUPERADMIN_REORG_CATALOGOS_RENTABILIDAD_2026-11-25.md` *(requisitos · menú/rentabilidad no cerrados en código)*  
 - `docs/qa/share/ENTREGA_STAGING_INTEGRADO_ACEPTACION_2026-11-24.md`  
 - `docs/qa/share/PLAN_CATALOGOS_TAXONOMIA_IMPORT_2026-11-24.md`  
 - `docs/qa/share/Referencias_Corporativas/`  
 - `docs/qa/INFORME_CIERRE_TECNICO_QA_2026-11-24.md`  
-- PR #28 / #29 / #30 integrados en `integration/farmafacil-release` (ver entrega staging)  
+- PR #28 / #29 / #30 históricos en `integration/farmafacil-release` (ver entrega staging); tip operativo actual = rama assistant / STAGING Vercel  
 
