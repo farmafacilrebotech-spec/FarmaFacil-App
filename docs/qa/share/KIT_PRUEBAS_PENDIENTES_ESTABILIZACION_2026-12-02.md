@@ -1,8 +1,8 @@
 # Inventario de pruebas manuales pendientes — estabilización Fase 1
 
 **Fecha:** 02/12/2026 · **Entorno:** https://farmafacil-staging.vercel.app  
-**Tip código de referencia:** `86aaea2` (+ commit estabilización notifs si se despliega después)  
-**Deploy READY verificado:** `dpl_BfNmXNegYkfAVNpCbRKL7g9WFPNP`  
+**Tip código de referencia:** `528b996` (base `86aaea2` + clarificación notifs + docs)  
+**Deploy READY verificado:** `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3`  
 **APK:** `FarmaFacil-TEST-0.2.18-staging.apk` (SHA-256 en `PUNTO_RECUPERACION_STAGING_2026-12-02.md`)
 
 Contraseñas: **no** en este documento · usar kit E2E / `.env.e2e.local`.

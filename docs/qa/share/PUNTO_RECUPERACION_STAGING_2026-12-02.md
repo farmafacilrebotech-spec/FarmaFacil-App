@@ -12,11 +12,11 @@
 |-------|--------|
 | Worktree | `.worktrees/integration-staging-merge` |
 | Rama | `feature/assistant-multichannel-dictation` |
-| HEAD verificado | `86aaea25ca3139c3c3709b477906810a46e9dae1` (`86aaea2`) |
-| Mensaje | `fix(build): arrow functions en confirmación de seguimiento QR` |
-| Fecha commit | 2026-12-02 12:32:05 +0100 |
+| HEAD estabilización Fase 1 | `528b996` — docs + clarificación contadores notifs |
+| Base previa verificada | `86aaea2` (confirmación seguimiento QR) |
+| Fecha | 2026-12-02 |
 
-> Cualquier commit de estabilización **posterior** a este SHA debe listarse en el informe de entrega del día. Este archivo se actualizará al **congelar** la versión estable tras aceptación manual.
+> **Congelado estable:** pendiente de aceptación manual de la checklist. Tras OK, no avanzar integración CIMA/Cartera sin nueva autorización.
 
 ---
 
@@ -24,14 +24,13 @@
 
 | Campo | Valor |
 |-------|--------|
-| Deployment READY (alias) | `dpl_BfNmXNegYkfAVNpCbRKL7g9WFPNP` |
+| Deployment READY (alias) | `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3` |
 | URL alias | https://farmafacil-staging.vercel.app |
-| URL deployment | https://farmafacil-staging-3nnc69zb7-pilars-projects-4b376277.vercel.app |
-| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/BfNmXNegYkfAVNpCbRKL7g9WFPNP |
-| Creado | 2026-12-02 ~12:32 CET |
+| URL deployment | https://farmafacil-staging-egoctbtdp-pilars-projects-4b376277.vercel.app |
+| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/AMLcCVvwDrSHA9W43PgWG9JaBgo3 |
+| Creado | 2026-12-02 (Fase 1 estabilización) |
 | Target | production **del proyecto staging** (no app de producción FarmaFácil) |
-| Rollback candidato | sí (`isRollbackCandidate: true`) |
-| Candidato anterior READY | `dpl_FaEcatBbNEx4xoMYAk4GQ9uMMRtv` (Bloque 3B / FAQs) |
+| Rollback candidato previo | `dpl_BfNmXNegYkfAVNpCbRKL7g9WFPNP` (`86aaea2`) |
 
 **Recuperación rápida (solo STAGING, con autorización):** promover/redeploy el deployment candidato o `vercel rollback` sobre el proyecto `farmafacil-staging` — **nunca** sobre producción.
 

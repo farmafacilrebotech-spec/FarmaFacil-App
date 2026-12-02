@@ -10,8 +10,8 @@
 | Comprobación | Resultado |
 |--------------|-----------|
 | Worktree | `.worktrees/integration-staging-merge` |
-| HEAD al inicio Fase 1 | `86aaea2` (`86aaea25ca3139c3c3709b477906810a46e9dae1`) |
-| Deploy READY alias | `dpl_BfNmXNegYkfAVNpCbRKL7g9WFPNP` → https://farmafacil-staging.vercel.app |
+| HEAD inicio Fase 1 | `86aaea2` |
+| HEAD + deploy Fase 1 | `528b996` · `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3` → https://farmafacil-staging.vercel.app |
 | Proyecto Vercel | `farmafacil-staging` (≠ producción FarmaFácil) |
 | DB staging | RPCs token QR + columnas `origin_*` **presentes** (mig 122 aplicada) |
 | APK 0.2.18 | Código `versionName=0.2.18` / `versionCode=19`; binario Desktop SHA-256 `4ea5c7cbb9…421a9` |
