@@ -207,6 +207,9 @@ export function KioskAssistantView({
       if (isConversationIdle(next, now)) {
         next = emptyAssistantConversation(welcomeText, sessionBinding);
         void endKioskClientPurchaseSession();
+      } else if (next.messages.length <= 1) {
+        // Conversación sin turnos de cliente: alinear bienvenida con config vigente.
+        next = emptyAssistantConversation(welcomeText, sessionBinding);
       }
       setMessages(next.messages);
       setProductsByMessage(productsRecordToMap(next.productsByMessage));
@@ -375,6 +378,7 @@ export function KioskAssistantView({
       getOrCreateClientTurn(sessionBinding);
       setMessages([initialMessage]);
       setProductsByMessage({});
+      setActionsByMessage({});
       setActiveConsults([]);
       deliveredIdsRef.current = new Set();
       setDraft('');
@@ -383,6 +387,8 @@ export function KioskAssistantView({
       setError(null);
       setShowQuick(true);
       setSending(false);
+      // Recupera nombre/bienvenida/config vigentes sin reinstalar APK.
+      router.refresh();
       inputRef.current?.focus();
     });
   }
@@ -595,7 +601,7 @@ export function KioskAssistantView({
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#F7F9FA]">
       <header className="sticky top-0 z-20 border-b border-[#1ABBB3]/25 bg-[#1ABBB3] px-4 pb-4 pt-4 text-white shadow-md sm:px-6 lg:px-8 lg:pb-5 lg:pt-5">
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-3 lg:gap-4">
+        <div className="mx-auto flex w-full max-w-5xl items-center gap-3 lg:gap-4">
           <Link
             href="/k"
             onClick={abandonPurchaseSession}
@@ -638,7 +644,7 @@ export function KioskAssistantView({
 
       <div
         ref={listRef}
-        className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4 sm:px-6 lg:px-8 lg:py-5"
+        className="mx-auto w-full max-w-5xl flex-1 overflow-y-auto px-3 py-4 sm:px-5 lg:px-6 lg:py-5"
       >
         <ul className="space-y-3 lg:space-y-4">
           {messages.map((m, i) => (
@@ -651,7 +657,7 @@ export function KioskAssistantView({
             >
               <div
                 className={cn(
-                  'max-w-[94%] whitespace-pre-wrap rounded-3xl px-5 py-4 text-lg leading-relaxed shadow-sm sm:max-w-[88%] sm:px-6 sm:py-5 sm:text-xl lg:text-2xl',
+                  'max-w-[98%] whitespace-pre-wrap rounded-3xl px-5 py-4 text-xl leading-relaxed shadow-sm sm:max-w-[94%] sm:px-6 sm:py-5 sm:text-2xl lg:text-[1.65rem]',
                   m.role === 'user'
                     ? 'rounded-br-lg bg-[#1ABBB3] text-white'
                     : 'rounded-bl-lg bg-white text-slate-800 ring-1 ring-slate-200/70'
@@ -660,18 +666,22 @@ export function KioskAssistantView({
                 {m.content}
               </div>
               {m.role === 'assistant' && actionsByMessage[i]?.length ? (
-                <div className="mt-2 flex w-full max-w-[92%] flex-wrap gap-2 sm:max-w-[85%]">
+                <div className="mt-2 flex w-full max-w-[98%] flex-wrap gap-3 sm:max-w-[94%]">
                   {actionsByMessage[i]!.map((action) => {
-                    if (action.kind === 'maps_qr' && action.qrValue) {
+                    if (
+                      (action.kind === 'maps_qr' ||
+                        action.kind === 'entrypoint_qr') &&
+                      action.qrValue
+                    ) {
                       return (
                         <div
                           key={action.id}
-                          className="flex w-full flex-col items-center gap-2 rounded-2xl bg-white p-3 ring-1 ring-slate-200/70"
+                          className="flex w-full flex-col items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70"
                         >
-                          <p className="text-center text-sm font-medium text-slate-700">
+                          <p className="text-center text-base font-semibold text-slate-800 sm:text-lg">
                             {action.label}
                           </p>
-                          <ScannableQr value={action.qrValue} size={160} />
+                          <ScannableQr value={action.qrValue} size={200} />
                         </div>
                       );
                     }
@@ -692,7 +702,7 @@ export function KioskAssistantView({
                       <Link
                         key={action.id}
                         href={action.href}
-                        className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800"
+                        className="inline-flex min-h-14 items-center rounded-2xl border border-slate-200 bg-white px-5 py-3 text-base font-semibold text-slate-800 sm:text-lg"
                       >
                         {action.label}
                       </Link>
@@ -701,7 +711,7 @@ export function KioskAssistantView({
                 </div>
               ) : null}
               {m.role === 'assistant' && productsByMessage[i]?.length ? (
-                <div className="mt-1 w-full max-w-[92%] sm:max-w-[85%]">
+                <div className="mt-1 w-full max-w-[98%] sm:max-w-[94%]">
                   <KioskAssistantProductCards
                     products={productsByMessage[i]}
                     demoMode={mode === 'demo'}
@@ -738,7 +748,7 @@ export function KioskAssistantView({
                   }
                   void sendMessage(q.userText ?? '', q.intent);
                 }}
-                className="rounded-2xl border border-[#1ABBB3]/35 bg-white px-4 py-4 text-left text-base font-semibold text-slate-800 shadow-sm active:scale-[0.99] disabled:opacity-60 sm:py-5 sm:text-lg"
+                className="min-h-[4.5rem] rounded-2xl border border-[#1ABBB3]/35 bg-white px-5 py-5 text-left text-lg font-semibold text-slate-800 shadow-sm active:scale-[0.99] disabled:opacity-60 sm:min-h-[5.25rem] sm:text-xl"
               >
                 {q.intent === 'consult_pharmacist' && !digitalConsultEnabled
                   ? 'Acércate al mostrador'
@@ -814,14 +824,14 @@ export function KioskAssistantView({
         ) : null}
       </div>
 
-      <div className="sticky bottom-0 border-t border-slate-200/80 bg-[#F7F9FA]/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-6 lg:px-8">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+      <div className="sticky bottom-0 border-t border-slate-200/80 bg-[#F7F9FA]/95 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-5 lg:px-6">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
               disabled={sending || consultSending}
               onClick={openConsultComposer}
-              className="inline-flex h-14 items-center gap-2 self-start rounded-2xl bg-[#0B0B0B] px-5 text-base font-semibold text-white active:scale-[0.99] disabled:opacity-60 sm:h-16 sm:text-lg"
+              className="inline-flex h-16 items-center gap-2 self-stretch rounded-2xl bg-[#0B0B0B] px-5 text-lg font-semibold text-white active:scale-[0.99] disabled:opacity-60 sm:h-[4.5rem] sm:self-start sm:text-xl"
             >
               {digitalConsultEnabled ? (
                 <Stethoscope className="h-5 w-5" />
@@ -880,18 +890,18 @@ export function KioskAssistantView({
                   }
                 }}
                 placeholder="Escribe tu consulta… (revisa el dictado antes de enviar)"
-                className="min-h-[4rem] flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-3 text-lg text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:min-h-[5rem] sm:text-xl lg:text-2xl"
+                className="min-h-[5rem] flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-4 text-xl text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:min-h-[5.5rem] sm:text-2xl"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
-                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#1ABBB3] text-white shadow-md active:scale-95 disabled:opacity-50 sm:h-20 sm:w-20"
+                className="flex h-[5rem] w-[5rem] shrink-0 items-center justify-center rounded-2xl bg-[#1ABBB3] text-white shadow-md active:scale-95 disabled:opacity-50 sm:h-[5.5rem] sm:w-[5.5rem]"
                 aria-label="Enviar"
               >
                 {sending ? (
-                  <Loader2 className="h-7 w-7 animate-spin" />
+                  <Loader2 className="h-8 w-8 animate-spin" />
                 ) : (
-                  <Send className="h-7 w-7" />
+                  <Send className="h-8 w-8" />
                 )}
               </button>
             </div>

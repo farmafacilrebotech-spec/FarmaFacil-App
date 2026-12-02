@@ -75,6 +75,26 @@ export function CustomerAssistantSheet({
   const [consultBusy, setConsultBusy] = React.useState(false);
   const [consultRef, setConsultRef] = React.useState<string | null>(null);
 
+  async function refreshStatus() {
+    const status = await getCustomerAssistantStatusAction(publicId);
+    setReady(true);
+    if (!status.ok) {
+      setAvailable(false);
+      setGateMessage(status.message);
+      return;
+    }
+    setAvailable(true);
+    setAssistantName(status.context.settings.assistantName || 'Asistente');
+    setWelcome(
+      status.context.settings.welcomeMessage ||
+        'Puedo orientarte sobre el catálogo de esta farmacia. No sustituyo al farmacéutico.'
+    );
+    setPharmacistConsultEnabled(
+      status.context.mode === 'contracted' &&
+        status.context.pharmacistConsultEnabled === true
+    );
+  }
+
   React.useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -192,6 +212,10 @@ export function CustomerAssistantSheet({
     return (
       <ul className="mt-2 flex flex-wrap gap-2">
         {actions.map((action) => {
+          if (action.kind === 'entrypoint_qr') {
+            // En el móvil del cliente no tiene sentido escanear un QR: ya hay enlaces.
+            return null;
+          }
           if (action.kind === 'maps_qr' && action.qrValue) {
             return (
               <li key={action.id} className="w-full">
@@ -254,7 +278,11 @@ export function CustomerAssistantSheet({
       {/* FAB abajo-izquierda: no tapa fichas (CTAs a la derecha) ni barra de carrito. */}
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          // Config vigente (nombre/bienvenida) en cada apertura.
+          void refreshStatus();
+        }}
         className="fixed z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#1ABBB3] text-white shadow-lg shadow-teal-900/20"
         style={{
           bottom:

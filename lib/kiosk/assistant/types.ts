@@ -30,7 +30,8 @@ export type AssistantReplyAction = {
     | 'catalog'
     | 'orders'
     | 'consult'
-    | 'maps_qr';
+    | 'maps_qr'
+    | 'entrypoint_qr';
   href?: string;
   qrValue?: string;
 };

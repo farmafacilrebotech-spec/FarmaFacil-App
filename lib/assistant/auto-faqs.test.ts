@@ -115,7 +115,12 @@ describe('auto faqs', () => {
 
   it('lista servicios de forma legible', () => {
     const multi = buildPharmacyPublicContext({
-      ...ctx,
+      pharmacyId: ctx.pharmacyId,
+      visibleName: 'Farmacia Centro',
+      addressLine: 'Calle Mayor 1',
+      postalCode: '28001',
+      city: 'Madrid',
+      phone: '910000000',
       servicesInfo: 'Toma de tensión; Análisis de orina; SPD',
     });
     assert.match(answerAutoFaq('services', multi).answer, /· Toma de tensión/);
@@ -132,5 +137,55 @@ describe('auto faqs', () => {
     });
     const addr = formatPharmacyAddress(same) ?? '';
     assert.equal((addr.match(/Madrid/g) || []).length, 1);
+  });
+
+  it('distingue pedido ahora vs pedido desde casa', () => {
+    const home = matchDeterministicAutoFaq(
+      '¿Puedo encargar productos desde casa?',
+      ctx,
+      { channel: 'kiosk', publicId: '2mo6cq0yjss6ratr' }
+    );
+    assert.ok(home);
+    assert.equal(home!.id, 'order_from_home');
+    assert.ok(home!.actions.some((a) => a.kind === 'entrypoint_qr' && a.qrValue));
+    assert.doesNotMatch(home!.answer, /catálogo del kiosko y enviar/i);
+
+    const now = matchDeterministicAutoFaq('¿Cómo puedo hacer un pedido?', ctx, {
+      channel: 'kiosk',
+      publicId: '2mo6cq0yjss6ratr',
+    });
+    assert.ok(now);
+    assert.equal(now!.id, 'how_to_order');
+    assert.ok(now!.actions.some((a) => a.kind === 'catalog' && a.href === '/k/catalogo'));
+  });
+
+  it('reconoce app, guardar farmacia y pendientes', () => {
+    const app = matchDeterministicAutoFaq('¿Tenéis aplicación?', ctx, {
+      channel: 'kiosk',
+      publicId: 'abc123',
+    });
+    assert.equal(app?.id, 'mobile_app');
+
+    const save = matchDeterministicAutoFaq(
+      '¿Cómo guardo esta farmacia?',
+      ctx,
+      { channel: 'kiosk', publicId: 'abc123' }
+    );
+    assert.equal(save?.id, 'save_pharmacy');
+
+    const pending = matchDeterministicAutoFaq('¿Hacéis pendientes?', ctx, {
+      channel: 'kiosk',
+      publicId: 'abc123',
+    });
+    assert.equal(pending?.id, 'pending_orders');
+  });
+
+  it('en portal ofrece enlaces y no QR de entrypoint', () => {
+    const home = answerAutoFaq('order_from_home', ctx, {
+      channel: 'customer_portal',
+      publicId: '2mo6cq0yjss6ratr',
+    });
+    assert.ok(home.actions.some((a) => a.kind === 'catalog'));
+    assert.ok(home.actions.every((a) => a.kind !== 'entrypoint_qr'));
   });
 });

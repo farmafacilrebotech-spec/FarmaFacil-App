@@ -1,9 +1,11 @@
 /**
  * FAQs automáticas del asistente: respuestas dinámicas desde datos públicos.
  * Deterministas (sin OpenAI). No editables ni sobrescribibles por FAQs custom.
+ * Respuestas y acciones dependen del canal (kiosko vs área cliente).
  */
 
 import { CLIENT_AVAILABILITY_COPY } from '../catalog/stock-policy.ts';
+import { pharmacyEntrypointPublicUrl } from '../kiosk/entrypoint-url.ts';
 import {
   formatPharmacyAddress,
   hasCompletePharmacyAddress,
@@ -19,24 +21,29 @@ export type AutoFaqId =
   | 'services'
   | 'website'
   | 'how_to_order'
+  | 'order_from_home'
+  | 'pending_orders'
   | 'when_pickup'
   | 'check_order'
   | 'consult_pharmacist'
-  | 'save_pharmacy';
+  | 'save_pharmacy'
+  | 'mobile_app';
 
 export type AutoFaqDefinition = {
   id: AutoFaqId;
   question: string;
   /** Palabras clave normalizadas para matching (sin acentos). */
   matchTerms: string[];
+  /** Prioridad relativa cuando varias FAQs puntúan (mayor gana). */
+  priority?: number;
 };
 
 export type AssistantFaqAction = {
   id: string;
   label: string;
   /**
-   * link | tel | whatsapp | catalog | orders | consult | maps_qr
-   * maps_qr: kiosko muestra QR para abrir Maps en el móvil.
+   * link | tel | whatsapp | catalog | orders | consult | maps_qr | entrypoint_qr
+   * maps_qr / entrypoint_qr: kiosko muestra QR (no abre navegador externo).
    */
   kind:
     | 'link'
@@ -45,9 +52,10 @@ export type AssistantFaqAction = {
     | 'catalog'
     | 'orders'
     | 'consult'
-    | 'maps_qr';
+    | 'maps_qr'
+    | 'entrypoint_qr';
   href?: string;
-  /** Contenido del QR (p. ej. URL de Google Maps). */
+  /** Contenido del QR (p. ej. URL de Google Maps o /e/{publicId}). */
   qrValue?: string;
 };
 
@@ -114,6 +122,65 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
     matchTerms: ['pagina web', 'página web', 'sitio web', 'web de la farmacia'],
   },
   {
+    id: 'order_from_home',
+    question: '¿Puedo pedir desde casa?',
+    priority: 12,
+    matchTerms: [
+      'pedir desde casa',
+      'pedido desde casa',
+      'encargar desde casa',
+      'encargos desde casa',
+      'productos desde casa',
+      'desde casa',
+      'desde el movil',
+      'desde el móvil',
+      'desde mi movil',
+      'desde mi móvil',
+      'encargos desde el movil',
+      'encargos desde el móvil',
+      'hacer encargos desde el movil',
+      'hacer encargos desde el móvil',
+      'pedir desde el movil',
+      'pedir desde el móvil',
+      'acceso desde el movil',
+      'acceso desde el móvil',
+      'en casa',
+    ],
+  },
+  {
+    id: 'mobile_app',
+    question: '¿Tenéis aplicación?',
+    priority: 12,
+    matchTerms: [
+      'teneis aplicacion',
+      'tenéis aplicación',
+      'teneis app',
+      'tenéis app',
+      'aplicacion movil',
+      'aplicación móvil',
+      'descargar la app',
+      'descargo la app',
+      'como me descargo',
+      'cómo me descargo',
+      'instalar la app',
+      'app de la farmacia',
+    ],
+  },
+  {
+    id: 'pending_orders',
+    question: '¿Hacéis pendientes?',
+    priority: 11,
+    matchTerms: [
+      'haceis pendientes',
+      'hacéis pendientes',
+      'hacen pendientes',
+      'pendientes',
+      'encargos',
+      'reservas de productos',
+      'reservar productos',
+    ],
+  },
+  {
     id: 'how_to_order',
     question: '¿Cómo puedo hacer un pedido?',
     matchTerms: [
@@ -122,6 +189,9 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
       'solicitar',
       'encargar',
       'pedido',
+      'pedir ahora',
+      'pedir aqui',
+      'pedir aquí',
     ],
   },
   {
@@ -159,9 +229,12 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
   {
     id: 'save_pharmacy',
     question: '¿Cómo puedo guardar esta farmacia en mi móvil?',
+    priority: 11,
     matchTerms: [
       'guardar esta farmacia',
       'guardar farmacia',
+      'como guardo esta farmacia',
+      'cómo guardo esta farmacia',
       'mis farmacias',
       'en mi movil',
       'en mi móvil',
@@ -212,6 +285,24 @@ function ordersHref(opts: AutoFaqChannelOpts): string {
   return id ? `/e/${id}/cuenta` : '/e';
 }
 
+function accountHref(opts: AutoFaqChannelOpts): string {
+  const id = (opts.publicId ?? '').trim();
+  return id ? `/e/${id}/cuenta` : '/e';
+}
+
+function savedPharmaciesHref(): string {
+  return '/cuenta/mis-farmacias';
+}
+
+/** URL absoluta del área cliente de esta farmacia (dominio del entorno). */
+export function pharmacyClientAccessUrl(
+  publicId: string | null | undefined
+): string | null {
+  const id = String(publicId ?? '').trim();
+  if (!id) return null;
+  return pharmacyEntrypointPublicUrl(id);
+}
+
 /** Lista legible de servicios (saltos, comas o punto y coma). */
 export function formatServicesList(servicesInfo: string | null): string | null {
   const raw = String(servicesInfo ?? '').trim();
@@ -222,6 +313,52 @@ export function formatServicesList(servicesInfo: string | null): string | null {
     .filter(Boolean);
   if (items.length <= 1) return raw;
   return items.map((s) => `· ${s}`).join('\n');
+}
+
+const MOBILE_ACCESS_ADVANTAGES =
+  'Desde el móvil puedes consultar el catálogo sin registrarte, solicitar productos cuando te venga bien, guardar esta farmacia y seguir tus pedidos. No necesitas estar en el kiosko.';
+
+function pushEntrypointCaptureActions(
+  actions: AssistantFaqAction[],
+  opts: AutoFaqChannelOpts,
+  channel: 'kiosk' | 'customer_portal'
+): void {
+  const url = pharmacyClientAccessUrl(opts.publicId);
+  if (channel === 'kiosk') {
+    if (url) {
+      actions.push({
+        id: 'entrypoint_qr',
+        label: 'Escanea para abrir esta farmacia en tu móvil',
+        kind: 'entrypoint_qr',
+        qrValue: url,
+      });
+    }
+    actions.push({
+      id: 'catalog_now',
+      label: 'Ver catálogo en este kiosko',
+      kind: 'catalog',
+      href: '/k/catalogo',
+    });
+    return;
+  }
+  actions.push({
+    id: 'catalog',
+    label: 'Ir al catálogo',
+    kind: 'catalog',
+    href: catalogHref(opts),
+  });
+  actions.push({
+    id: 'save_pharmacy',
+    label: 'Mis farmacias / guardar',
+    kind: 'link',
+    href: savedPharmaciesHref(),
+  });
+  actions.push({
+    id: 'account',
+    label: 'Mi cuenta',
+    kind: 'orders',
+    href: accountHref(opts),
+  });
 }
 
 export function answerAutoFaq(
@@ -350,15 +487,17 @@ export function answerAutoFaq(
     case 'website':
       if (ctx.web) {
         answer = `La página web publicada de ${ctx.displayName} es ${ctx.web}.`;
-        const href = /^https?:\/\//i.test(ctx.web)
-          ? ctx.web
-          : `https://${ctx.web}`;
-        actions.push({
-          id: 'website',
-          label: 'Abrir página web',
-          kind: 'link',
-          href,
-        });
+        if (channel !== 'kiosk') {
+          const href = /^https?:\/\//i.test(ctx.web)
+            ? ctx.web
+            : `https://${ctx.web}`;
+          actions.push({
+            id: 'website',
+            label: 'Abrir página web',
+            kind: 'link',
+            href,
+          });
+        }
       } else {
         answer = missing('una página web');
       }
@@ -366,14 +505,48 @@ export function answerAutoFaq(
     case 'how_to_order':
       answer =
         channel === 'kiosk'
-          ? `Puedes buscar productos en el catálogo del kiosko y enviar una solicitud. ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm}`
-          : `Puedes solicitar productos desde el catálogo de esta farmacia en FarmaFácil (área cliente o QR). ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm}`;
+          ? `Puedes buscar productos en el catálogo de este kiosko y enviar una solicitud ahora. ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm} Si prefieres hacerlo más tarde desde casa, pregunta «¿Puedo pedir desde casa?» y te muestro el acceso para tu móvil.`
+          : `Puedes solicitar productos desde el catálogo de esta farmacia ahora. ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm} No hace falta cuenta para consultar el catálogo.`;
       actions.push({
         id: 'catalog',
-        label: 'Ir al catálogo',
+        label: channel === 'kiosk' ? 'Ir al catálogo del kiosko' : 'Ir al catálogo',
         kind: 'catalog',
         href: catalogHref(opts),
       });
+      break;
+    case 'order_from_home':
+      answer =
+        channel === 'kiosk'
+          ? `Sí. ${MOBILE_ACCESS_ADVANTAGES} Escanea el QR con tu móvil para abrir el acceso de ${ctx.displayName}. El catálogo se puede consultar sin registrarte.`
+          : `Sí. ${MOBILE_ACCESS_ADVANTAGES} Ya estás en el acceso de ${ctx.displayName}: usa el catálogo o guarda la farmacia en Mi cuenta.`;
+      pushEntrypointCaptureActions(actions, opts, channel);
+      break;
+    case 'mobile_app':
+      answer =
+        channel === 'kiosk'
+          ? `FarmaFácil funciona como web/app en el móvil (PWA): no hace falta una tienda para empezar. ${MOBILE_ACCESS_ADVANTAGES} Escanea el QR para abrir esta farmacia en tu teléfono e instalarla desde el navegador si lo deseas.`
+          : `FarmaFácil funciona como web/app en tu móvil (PWA). Puedes usarla desde el navegador y, si tu sistema lo permite, añadirla a la pantalla de inicio. ${MOBILE_ACCESS_ADVANTAGES}`;
+      pushEntrypointCaptureActions(actions, opts, channel);
+      break;
+    case 'pending_orders':
+      answer =
+        channel === 'kiosk'
+          ? `Sí: puedes solicitar productos (pendientes/encargos) desde el catálogo del kiosko o más tarde desde tu móvil. ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm}`
+          : `Sí: puedes solicitar productos (pendientes/encargos) desde el catálogo. ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm}`;
+      actions.push({
+        id: 'catalog',
+        label: channel === 'kiosk' ? 'Ver catálogo en el kiosko' : 'Ir al catálogo',
+        kind: 'catalog',
+        href: catalogHref(opts),
+      });
+      if (channel === 'kiosk' && pharmacyClientAccessUrl(opts.publicId)) {
+        actions.push({
+          id: 'entrypoint_qr',
+          label: 'También desde el móvil (escanea el QR)',
+          kind: 'entrypoint_qr',
+          qrValue: pharmacyClientAccessUrl(opts.publicId)!,
+        });
+      }
       break;
     case 'when_pickup':
       answer = CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm;
@@ -413,7 +586,10 @@ export function answerAutoFaq(
       break;
     case 'save_pharmacy':
       answer =
-        'Desde el área cliente de FarmaFácil puedes guardar esta farmacia en «Mis farmacias» (con cuenta) e instalar la app/PWA en tu móvil si tu navegador lo permite.';
+        channel === 'kiosk'
+          ? `Para guardar ${ctx.displayName} en tu móvil, escanea el QR del acceso FarmaFácil de esta farmacia. Podrás consultar el catálogo sin registrarte y, con cuenta, guardarla en «Mis farmacias» e instalar la PWA si tu navegador lo permite.`
+          : `Puedes guardar ${ctx.displayName} en «Mis farmacias» (con cuenta) e instalar la app/PWA en tu móvil si tu navegador lo permite. El catálogo se puede consultar sin registrarte.`;
+      pushEntrypointCaptureActions(actions, opts, channel);
       break;
     default:
       answer = 'Pregunta en el mostrador para más información.';
@@ -447,6 +623,11 @@ export function matchDeterministicAutoFaq(
   const norm = normalizeFaqMatchText(userMessage);
   if (!norm || norm.length > 160) return null;
 
+  const remoteIntent =
+    /\b(casa|movil|app|aplicacion|descarg|guardar esta farmacia|guardo esta farmacia|mis farmacias)\b/.test(
+      norm
+    ) || /\bdesde\s+(casa|el\s+movil|mi\s+movil)\b/.test(norm);
+
   let best: { def: AutoFaqDefinition; score: number } | null = null;
   for (const def of AUTO_FAQ_DEFINITIONS) {
     let score = 0;
@@ -455,6 +636,21 @@ export function matchDeterministicAutoFaq(
       if (!t) continue;
       if (norm === t) score += 10;
       else if (norm.includes(t)) score += t.length >= 8 ? 4 : 2;
+    }
+    if (score > 0) {
+      score += def.priority ?? 0;
+      // Pedido «ahora» no debe ganar a «desde casa / móvil / app».
+      if (remoteIntent && def.id === 'how_to_order') {
+        score = Math.min(score, 2);
+      }
+      if (
+        remoteIntent &&
+        (def.id === 'order_from_home' ||
+          def.id === 'mobile_app' ||
+          def.id === 'save_pharmacy')
+      ) {
+        score += 6;
+      }
     }
     if (score > 0 && (!best || score > best.score)) {
       best = { def, score };
@@ -466,7 +662,9 @@ export function matchDeterministicAutoFaq(
     /\b(crema|vitamina|proteina|protector|champu|gel|pomada|jarabe|ibuprofeno|paracetamol)\b/.test(
       norm
     ) &&
-    best.def.id !== 'how_to_order'
+    best.def.id !== 'how_to_order' &&
+    best.def.id !== 'order_from_home' &&
+    best.def.id !== 'pending_orders'
   ) {
     return null;
   }

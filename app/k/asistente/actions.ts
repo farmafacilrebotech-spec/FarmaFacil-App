@@ -140,10 +140,12 @@ export async function sendKioskAssistantMessageAction(input: {
   }
 
   const runtimePeek = await loadAssistantRuntimeStatus();
-  const publicCtx =
+  const [publicCtx, home] = await Promise.all([
     runtimePeek.ok
-      ? await loadPharmacyPublicContext(session.session.pharmacyId)
-      : null;
+      ? loadPharmacyPublicContext(session.session.pharmacyId)
+      : Promise.resolve(null),
+    loadKioskHomeContext(session.session),
+  ]);
   if (publicCtx && runtimePeek.ok) {
     const consultOn = resolvePharmacistConsultEnabled({
       mode: runtimePeek.context.mode,
@@ -152,7 +154,10 @@ export async function sendKioskAssistantMessageAction(input: {
     const auto = matchDeterministicAutoFaq(
       normalized.text,
       { ...publicCtx, pharmacistConsultEnabled: consultOn },
-      { channel: 'kiosk' }
+      {
+        channel: 'kiosk',
+        publicId: home.entrypoint?.publicId ?? null,
+      }
     );
     if (auto) {
       return {
@@ -247,7 +252,6 @@ export async function sendKioskAssistantMessageAction(input: {
     ? formatCatalogHitsForPrompt(catalog.products)
     : null;
 
-  const home = await loadKioskHomeContext(session.session);
   const pharmacyName =
     home.pharmacyName || session.session.displayName || 'Tu farmacia';
 
@@ -286,7 +290,10 @@ export async function sendKioskAssistantMessageAction(input: {
             ...publicCtx,
             pharmacistConsultEnabled: consultOn,
           },
-          { channel: 'kiosk' }
+          {
+            channel: 'kiosk',
+            publicId: home.entrypoint?.publicId ?? null,
+          }
         )
       : null;
 
