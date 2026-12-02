@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { previewControlledFile } from '@/lib/catalog/intelligence/controlled-flow';
+import { syntheticContext } from '@/lib/catalog/intelligence/synthetic-set';
+
 import {
   DictionaryView,
   EnrichmentTabs,
@@ -60,7 +63,14 @@ export async function IntelligenceSection({
       </header>
       <EnrichmentTabs current={current} />
       <Notice code={one(searchParams.aviso)} />
-      {current === 'resumen' ? <SummaryView summary={await enrichmentSummary(profileId)} jobs={jobs.length} /> : null}
+      {current === 'resumen' ? (
+        <SummaryView
+          summary={await enrichmentSummary(profileId)}
+          jobs={jobs.length}
+          preview={previewControlledFile(readFileSync(path.join(process.cwd(), 'docs/catalog/b144/catalogo-sintetico-b144.csv'), 'utf8'), syntheticContext())}
+          simulation={one(searchParams.simulacion)}
+        />
+      ) : null}
       {current === 'trabajos' ? <JobsView jobs={jobs} selected={query.trabajo} /> : null}
       {current === 'revision' ? (
         <ReviewView

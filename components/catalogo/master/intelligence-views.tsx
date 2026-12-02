@@ -7,6 +7,7 @@ import {
 } from '@/app/(app)/catalogo/inteligencia-acciones';
 import { ReviewSheet } from '@/components/catalogo/master/review-sheet';
 import type { DictionaryEntry } from '@/lib/catalog/intelligence/schema';
+import type { ControlledPreview } from '@/lib/catalog/intelligence/controlled-flow';
 import type {
   EnrichmentSummary,
   IntelligenceJob,
@@ -96,7 +97,12 @@ function Indicator({ label, value, href: target }: { label: string; value: strin
   );
 }
 
-export function SummaryView({ summary, jobs }: { summary: EnrichmentSummary; jobs: number }) {
+export function SummaryView({ summary, jobs, preview, simulation }: {
+  summary: EnrichmentSummary;
+  jobs: number;
+  preview: ControlledPreview;
+  simulation?: string;
+}) {
   return (
     <div className="space-y-4">
       <section className="rounded-md border border-border p-4">
@@ -137,8 +143,78 @@ export function SummaryView({ summary, jobs }: { summary: EnrichmentSummary; job
           <p className="text-muted-foreground">Hefame no está incorporado ni enviado a IA.</p>
         </article>
       </section>
+      <ControlledPreviewView preview={preview} simulation={simulation} />
     </div>
   );
+}
+
+const PREVIEW_GROUPS = [
+  ['reconocidos', 'Reconocidos en el maestro'],
+  ['reglas', 'Resueltos mediante reglas'],
+  ['nuevos', 'Nuevos candidatos'],
+  ['ia', 'Con propuesta de IA simulada'],
+  ['revision', 'Pendientes de revisión'],
+  ['conflictos', 'Con conflictos'],
+  ['bloqueados', 'Bloqueados'],
+] as const;
+
+function ControlledPreviewView({ preview, simulation }: { preview: ControlledPreview; simulation?: string }) {
+  const visible = preview.items.filter((item) => !item.duplicate && matchesSimulation(item, simulation));
+  return (
+    <section className="space-y-3 rounded-md border border-primary/40 bg-primary/5 p-4">
+      <h2 className="font-semibold">Previsualización controlada</h2>
+      <p className="text-sm text-muted-foreground">
+        Simulación local del archivo sintético. No llama a un proveedor, no incorpora al maestro y no publica.
+        {` ${formatSpanishCount(preview.products)} productos y ${formatSpanishCount(preview.attributes)} atributos. `}
+        Sin esta política quedarían {formatSpanishCount(preview.attributes)} tareas; con ella quedan {formatSpanishCount(preview.reviewAttributes)} atributos por revisar.
+        Coste estimado {formatEuroAmount(preview.estimatedCents / 100)}. Coste medido {formatEuroAmount(preview.measuredCents)}.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Indicator label="Productos analizados" value={formatSpanishCount(preview.products)} href={href('resumen')} />
+        {PREVIEW_GROUPS.map(([id, label]) => (
+          <Indicator key={id} label={label} value={formatSpanishCount(previewCount(preview, id))} href={href('resumen', { simulacion: id })} />
+        ))}
+      </div>
+      {simulation ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr>{['Farmacia', 'Nombre', 'Precio', 'Stock', 'Motivo'].map((label) => <th key={label} className="px-2 py-2 font-medium">{label}</th>)}</tr>
+            </thead>
+            <tbody>
+              {visible.map((item) => (
+                <tr key={`${item.pharmacyId}-${item.fingerprint}-${item.name}`} className="border-t border-border align-top">
+                  <td className="px-2 py-2">{item.pharmacyId}</td>
+                  <td className="px-2 py-2">{item.name}</td>
+                  <td className="px-2 py-2 tabular-nums">{item.priceCents == null ? 'Sin precio' : formatEuroAmount(item.priceCents / 100)}</td>
+                  <td className="px-2 py-2 tabular-nums">{item.stock == null ? 'Sin stock' : formatSpanishCount(item.stock)}</td>
+                  <td className="px-2 py-2">{item.reasons[0] ?? 'Resuelto sin tarea de revisión'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function previewCount(preview: ControlledPreview, id: (typeof PREVIEW_GROUPS)[number][0]): number {
+  return preview.items.filter((item) => !item.duplicate && matchesSimulation(item, id)).length;
+}
+
+function matchesSimulation(item: ControlledPreview['items'][number], simulation?: string): boolean {
+  if (!simulation) return false;
+  const pending = item.decisions.some((decision) => decision.status === 'pending');
+  const rules = item.decisions.some((decision) => decision.status === 'automatic' && (decision.lane === 'classification' || decision.lane === 'deterministic'));
+  if (simulation === 'reconocidos') return item.recognized;
+  if (simulation === 'reglas') return rules && !item.blocked && !pending;
+  if (simulation === 'nuevos') return !item.recognized && !item.blocked;
+  if (simulation === 'ia') return item.decisions.some((decision) => decision.lane === 'ai');
+  if (simulation === 'revision') return pending || item.blocked;
+  if (simulation === 'conflictos') return item.decisions.some((decision) => decision.lane === 'conflict');
+  if (simulation === 'bloqueados') return item.blocked;
+  return false;
 }
 
 export function JobsView({ jobs, selected }: { jobs: IntelligenceJob[]; selected?: string }) {

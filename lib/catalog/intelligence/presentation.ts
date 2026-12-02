@@ -101,6 +101,9 @@ export function reviewCells(input: {
 
 export function statusLabel(status: string): string {
   if (status === 'pending' || status === 'queued') return 'Pendiente';
+  if (status === 'automatic') return 'Resuelta por política';
+  if (status === 'recorded') return 'Sin tarea';
+  if (status === 'paused') return 'En pausa';
   if (status === 'accepted' || status === 'approved') return 'Aceptada';
   if (status === 'rejected') return 'Rechazada';
   if (status === 'running') return 'En curso';

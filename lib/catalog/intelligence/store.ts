@@ -9,6 +9,7 @@ import {
   sourceBlocked,
   type ClassifiedRow,
 } from './engine.ts';
+import { storedStatus } from './automation-policy.ts';
 import { dictionaryWriteAllowed } from './protection.ts';
 import {
   buildSyntheticCatalog,
@@ -148,7 +149,7 @@ export async function stepIntelligenceJob(profileId: string, jobId: string): Pro
     );
     const job = current.rows[0];
     if (!job) throw new Error('intelligence_job_missing');
-    if (job.status === 'cancelled' || job.status === 'completed') return (await readJob(client, jobId))!;
+    if (job.status === 'cancelled' || job.status === 'completed' || job.status === 'paused') return (await readJob(client, jobId))!;
     if (job.status === 'error' && job.attempts >= job.max_attempts) throw new Error('intelligence_retries_exhausted');
     if (sourceBlocked(job.source_name)) throw new Error('hefame_enrichment_blocked');
     await client.query(
@@ -164,16 +165,16 @@ export async function stepIntelligenceJob(profileId: string, jobId: string): Pro
           `insert into public.ff_catalog_intelligence_proposals (
              job_id, row_index, fingerprint, scope, source_name, attribute, original_name,
              proposed_value, evidence, method, source, confidence, model, prompt_version, taxonomy_version,
-             is_protected, discrepancy, abstention_reason
+             is_protected, discrepancy, abstention_reason, validation_status
            )
-           select $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, null, $12, $13, $14, $15, $16, $17
+           select $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, null, $12, $13, $14, $15, $16, $17, $18
            where not exists (
              select 1 from public.ff_catalog_intelligence_proposals existing
              where existing.fingerprint = $3
                and existing.attribute = $6
                and existing.scope = $4
                and coalesce(existing.source_name, '') = coalesce($5, '')
-               and existing.validation_status = 'pending'
+               and existing.validation_status = any (array['pending', 'automatic', 'recorded'])
                and existing.proposed_value is not distinct from $8
                and existing.job_id <> $1::uuid
            )
@@ -196,6 +197,7 @@ export async function stepIntelligenceJob(profileId: string, jobId: string): Pro
             proposal.protected,
             proposal.discrepancy,
             proposal.abstentionReason,
+            storedStatus(proposal).status,
           ]
         );
       }
@@ -393,12 +395,34 @@ export async function createSyntheticJob(profileId: string, actorName: string, b
   });
 }
 
+export async function pauseIntelligenceJob(profileId: string, jobId: string): Promise<void> {
+  await withSuperAdmin(profileId, async (client) => {
+    await client.query(
+      `update public.ff_catalog_intelligence_jobs
+       set status = 'paused'
+       where id = $1::uuid and status = any (array['queued', 'running'])`,
+      [jobId]
+    );
+  });
+}
+
+export async function resumeIntelligenceJob(profileId: string, jobId: string): Promise<void> {
+  await withSuperAdmin(profileId, async (client) => {
+    await client.query(
+      `update public.ff_catalog_intelligence_jobs
+       set status = 'queued', last_error = null
+       where id = $1::uuid and status = any (array['paused', 'error']) and attempts < max_attempts`,
+      [jobId]
+    );
+  });
+}
+
 export async function cancelIntelligenceJob(profileId: string, jobId: string): Promise<void> {
   await withSuperAdmin(profileId, async (client) => {
     await client.query(
       `update public.ff_catalog_intelligence_jobs
        set status = 'cancelled', finished_at = now()
-       where id = $1::uuid and status = any (array['queued', 'running', 'error'])`,
+       where id = $1::uuid and status = any (array['queued', 'running', 'paused', 'error'])`,
       [jobId]
     );
   });
