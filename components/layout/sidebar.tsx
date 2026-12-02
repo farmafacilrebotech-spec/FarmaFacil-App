@@ -7,6 +7,7 @@ import { ChevronDown, ChevronsLeft, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import type { NavGroup, NavItem } from '@/lib/navigation';
+import { activePlatformHref } from '@/lib/navigation-active';
 import { BrandLogo } from '@/components/brand';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { initials } from '@/lib/format';
@@ -32,9 +33,8 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const userInitials = initials(user.name || user.email);
-  const activeGroupId = groups.find((group) =>
-    group.items.some((item) => isItemActive(pathname, item.href))
-  )?.id;
+  const activeHref = activePlatformHref(pathname, groups.flatMap((group) => group.items.map((item) => item.href)));
+  const activeGroupId = groups.find((group) => group.items.some((item) => item.href === activeHref))?.id;
   const [openId, setOpenId] = React.useState<string | null>(activeGroupId ?? null);
 
   React.useEffect(() => {
@@ -108,7 +108,7 @@ export function Sidebar({
                       <NavLink
                         key={item.href}
                         item={item}
-                        active={isItemActive(pathname, item.href)}
+                        active={item.href === activeHref}
                         collapsed={collapsed}
                         onNavigate={onMobileClose}
                       />
@@ -165,10 +165,6 @@ export function Sidebar({
       </aside>
     </>
   );
-}
-
-function isItemActive(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function NavLink({

@@ -62,6 +62,8 @@ export type DictionaryEntry = {
   familyName: string | null;
   subfamilyName: string | null;
   status: 'approved' | 'rejected';
+  evidence?: string | null;
+  createdAt?: string;
 };
 
 export type MasterHit = {

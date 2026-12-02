@@ -35,6 +35,8 @@ export type IntelligenceJob = {
   actorName: string;
   createdAt: string;
   finishedAt: string | null;
+  attributeCount?: number;
+  productCount?: number;
 };
 
 export type StoredProposal = {
@@ -162,9 +164,19 @@ export async function stepIntelligenceJob(profileId: string, jobId: string): Pro
              job_id, row_index, fingerprint, scope, source_name, attribute, original_name,
              proposed_value, evidence, method, source, confidence, model, prompt_version, taxonomy_version,
              is_protected, discrepancy, abstention_reason
-           ) values (
-             $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, null, $12, $13, $14, $15, $16, $17
-           ) on conflict (job_id, row_index, attribute) do nothing`,
+           )
+           select $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, null, $12, $13, $14, $15, $16, $17
+           where not exists (
+             select 1 from public.ff_catalog_intelligence_proposals existing
+             where existing.fingerprint = $3
+               and existing.attribute = $6
+               and existing.scope = $4
+               and coalesce(existing.source_name, '') = coalesce($5, '')
+               and existing.validation_status = 'pending'
+               and existing.proposed_value is not distinct from $8
+               and existing.job_id <> $1::uuid
+           )
+           on conflict (job_id, row_index, attribute) do nothing`,
           [
             jobId,
             item.rowIndex,
@@ -394,14 +406,19 @@ export async function cancelIntelligenceJob(profileId: string, jobId: string): P
 export async function listIntelligenceJobs(profileId: string): Promise<IntelligenceJob[]> {
   return withSuperAdmin(profileId, async (client) => {
     const rows = await client.query<IntelligenceJob>(
-      `select id::text, status, source_name as "sourceName", scope, budget_cents as "budgetCents",
-              spent_cents as "spentCents", prompt_tokens as "promptTokens",
-              completion_tokens as "completionTokens", estimated_cents::float as "estimatedCents",
-              total_rows as "totalRows", processed_rows as "processedRows", attempts,
-              last_error as "lastError", actor_name as "actorName", created_at::text as "createdAt",
-              finished_at::text as "finishedAt"
-       from public.ff_catalog_intelligence_jobs
-       order by created_at desc
+      `select job.id::text, job.status, job.source_name as "sourceName", job.scope,
+              job.budget_cents as "budgetCents", job.spent_cents as "spentCents",
+              job.prompt_tokens as "promptTokens", job.completion_tokens as "completionTokens",
+              job.estimated_cents::float as "estimatedCents", job.total_rows as "totalRows",
+              job.processed_rows as "processedRows", job.attempts, job.last_error as "lastError",
+              job.actor_name as "actorName", job.created_at::text as "createdAt",
+              job.finished_at::text as "finishedAt",
+              count(proposal.id)::int as "attributeCount",
+              count(distinct proposal.row_index)::int as "productCount"
+       from public.ff_catalog_intelligence_jobs job
+       left join public.ff_catalog_intelligence_proposals proposal on proposal.job_id = job.id
+       group by job.id
+       order by job.created_at desc
        limit 20`
     );
     return rows.rows;
@@ -466,7 +483,10 @@ export async function reviewProposals(input: {
     const updated = await client.query(
       `update public.ff_catalog_intelligence_proposals
        set validation_status = $2
-       where id = any($1::uuid[]) and validation_status = 'pending'`,
+       where id = any($1::uuid[])
+         and validation_status = 'pending'
+         and proposed_value is not null
+         and not (method = 'model' and is_protected and discrepancy is not null)`,
       [ids, input.decision]
     );
     const rows = await client.query<{
@@ -510,7 +530,8 @@ export async function listIntelligenceDictionary(profileId: string): Promise<Dic
   return withSuperAdmin(profileId, async (client) => {
     const rows = await client.query<DictionaryEntry>(
       `select kind, scope, source_name as "sourceName", term, value,
-              family_name as "familyName", subfamily_name as "subfamilyName", status
+              family_name as "familyName", subfamily_name as "subfamilyName", status,
+              evidence, created_at::text as "createdAt"
        from public.ff_catalog_intelligence_dictionary
        order by kind, term
        limit 100`
@@ -596,5 +617,259 @@ export async function costSnapshot(profileId: string): Promise<{
        from public.ff_catalog_intelligence_jobs`
     );
     return rows.rows[0];
+  });
+}
+
+export type EnrichmentSummary = {
+  products: number;
+  historicalProducts: number;
+  attributes: number;
+  historicalAttributes: number;
+  productsPending: number;
+  attributesPending: number;
+  conflicts: number;
+  unknown: number;
+  notApplicable: number;
+  modelProposals: number;
+  humanCorrections: number;
+  jobErrors: number;
+  syntheticProducts: number;
+  authorizedProducts: number;
+  commercialProducts: number;
+};
+
+const FAMILY_WITH_SUBFAMILY = `array['Dermocosmética', 'Protección solar', 'Bebé e infantil']`;
+
+export async function enrichmentSummary(profileId: string): Promise<EnrichmentSummary> {
+  return withSuperAdmin(profileId, async (client) => {
+    const rows = await client.query<EnrichmentSummary>(
+      `with current as (
+         select distinct on (fingerprint, scope, coalesce(source_name, ''))
+           fingerprint, scope, source_name, job_id, row_index
+         from public.ff_catalog_intelligence_proposals
+         order by fingerprint, scope, coalesce(source_name, ''), created_at desc
+       ),
+       current_rows as (
+         select proposal.*
+         from current
+         join public.ff_catalog_intelligence_proposals proposal
+           on proposal.job_id = current.job_id
+          and proposal.row_index = current.row_index
+          and proposal.fingerprint = current.fingerprint
+       ),
+       family as (
+         select job_id, row_index, fingerprint, proposed_value
+         from current_rows
+         where attribute = 'family'
+       )
+       select
+         (select count(*)::int from current) as products,
+         (select count(distinct (fingerprint, scope, coalesce(source_name, '')))::int from public.ff_catalog_intelligence_proposals) as "historicalProducts",
+         (select count(*)::int from current_rows) as attributes,
+         (select count(*)::int from public.ff_catalog_intelligence_proposals) as "historicalAttributes",
+         (select count(distinct (job_id, row_index, fingerprint))::int from current_rows where validation_status = 'pending' and proposed_value is not null and attribute <> 'inconsistency') as "productsPending",
+         (select count(*)::int from current_rows where validation_status = 'pending' and proposed_value is not null and attribute <> 'inconsistency') as "attributesPending",
+         (select count(*)::int from current_rows where discrepancy is not null or (attribute = 'inconsistency' and proposed_value is not null)) as conflicts,
+         (select count(*)::int from current_rows proposal
+           left join family on family.job_id = proposal.job_id and family.row_index = proposal.row_index and family.fingerprint = proposal.fingerprint
+           where proposal.proposed_value is null
+             and proposal.attribute <> 'inconsistency'
+             and not (
+               proposal.attribute in ('pack', 'abbreviation', 'genericType')
+               or (proposal.attribute = 'subfamily' and coalesce(family.proposed_value, '') <> all (${FAMILY_WITH_SUBFAMILY}))
+             )) as unknown,
+         (select count(*)::int from current_rows proposal
+           left join family on family.job_id = proposal.job_id and family.row_index = proposal.row_index and family.fingerprint = proposal.fingerprint
+           where proposal.proposed_value is null
+             and (
+               proposal.attribute in ('pack', 'abbreviation', 'genericType', 'inconsistency')
+               or (proposal.attribute = 'subfamily' and coalesce(family.proposed_value, '') <> all (${FAMILY_WITH_SUBFAMILY}))
+             )) as "notApplicable",
+         (select count(*)::int from current_rows where method = 'model') as "modelProposals",
+         (select count(*)::int from public.ff_catalog_intelligence_proposals where validation_status = any (array['accepted', 'rejected'])) as "humanCorrections",
+         (select count(*)::int from public.ff_catalog_intelligence_jobs where status = 'error' or last_error is not null) as "jobErrors",
+         (select count(*)::int from current where source_name ilike '%sint%') as "syntheticProducts",
+         (select count(*)::int from current where source_name ilike '%evalu%') as "authorizedProducts",
+         (select count(*)::int from current where coalesce(source_name, '') !~* '(sint|evalu)') as "commercialProducts"`
+    );
+    return rows.rows[0];
+  });
+}
+
+export type ReviewProduct = {
+  fingerprint: string;
+  scope: string;
+  sourceName: string | null;
+  jobId: string;
+  rowIndex: number;
+  originalName: string | null;
+  identifier: string | null;
+  brand: string | null;
+  family: string | null;
+  subfamily: string | null;
+  pendingCount: number;
+  conflictCount: number;
+  status: string;
+};
+
+export async function listReviewProducts(input: {
+  profileId: string;
+  query: string;
+  source: string;
+  jobId: string;
+  brand: string;
+  family: string;
+  subfamily: string;
+  filter: string;
+  sort: string;
+  direction: 'asc' | 'desc';
+  page: number;
+}): Promise<{ total: number; rows: ReviewProduct[] }> {
+  return withSuperAdmin(input.profileId, async (client) => {
+    const params: unknown[] = [];
+    const filters: string[] = [];
+    const add = (sql: string, value?: unknown) => {
+      if (value !== undefined) {
+        params.push(value);
+        filters.push(sql.replaceAll('$?', `$${params.length}`));
+      } else {
+        filters.push(sql);
+      }
+    };
+    if (input.query.trim()) add(`(original_name ilike $? or coalesce(identifier, '') ilike $? or coalesce(brand, '') ilike $?)`, `%${input.query.trim().replace(/[%_]/g, '')}%`);
+    if (input.source) add(`coalesce(source_name, '') = $?`, input.source);
+    if (input.jobId) add(`job_id::text = $?`, input.jobId);
+    if (input.brand) add(`coalesce(brand, '') = $?`, input.brand);
+    if (input.family) add(`coalesce(family, '') = $?`, input.family);
+    if (input.subfamily) add(`coalesce(subfamily, '') = $?`, input.subfamily);
+    if (input.filter === 'conflictos') add(`conflict_count > 0`);
+    if (input.filter === 'ia') add(`model_count > 0`);
+    if (input.filter === 'desconocidos') add(`unknown_count > 0`);
+    if (input.filter === 'no-aplicables') add(`not_applicable_count > 0`);
+    if (input.filter === 'pendientes') add(`pending_count > 0`);
+    if (input.filter === 'aceptados') add(`status = 'accepted'`);
+    if (input.filter === 'rechazados') add(`status = 'rejected'`);
+    const where = filters.length ? `where ${filters.join(' and ')}` : '';
+    const sortColumns: Record<string, string> = {
+      nombre: 'original_name',
+      pendientes: 'pending_count',
+      conflictos: 'conflict_count',
+      fuente: 'source_name',
+      estado: 'status',
+    };
+    const sort = sortColumns[input.sort] ?? 'original_name';
+    const direction = input.direction === 'desc' ? 'desc' : 'asc';
+    const counted = await client.query<{ total: number }>(
+      `select count(*)::int as total from (${reviewProductSql()}) products ${where}`,
+      params
+    );
+    const page = Math.max(1, input.page);
+    params.push(20, (page - 1) * 20);
+    const rows = await client.query<ReviewProduct>(
+      `select fingerprint, scope, source_name as "sourceName", job_id::text as "jobId", row_index as "rowIndex",
+              original_name as "originalName", identifier, brand, family, subfamily,
+              pending_count as "pendingCount", conflict_count as "conflictCount", status
+       from (${reviewProductSql()}) products
+       ${where}
+       order by ${sort} ${direction} nulls last, fingerprint
+       limit $${params.length - 1} offset $${params.length}`,
+      params
+    );
+    return { total: counted.rows[0]?.total ?? 0, rows: rows.rows };
+  });
+}
+
+function reviewProductSql(): string {
+  return `with ranked as (
+    select distinct on (fingerprint, scope, coalesce(source_name, ''))
+      fingerprint, scope, source_name, job_id, row_index, original_name
+    from public.ff_catalog_intelligence_proposals
+    order by fingerprint, scope, coalesce(source_name, ''), created_at desc
+  ),
+  shaped as (
+    select ranked.fingerprint, ranked.scope, ranked.source_name, ranked.job_id, ranked.row_index, ranked.original_name,
+           (select coalesce(nullif(item->>'cn', ''), nullif(item->>'ean', ''))
+            from public.ff_catalog_intelligence_jobs job
+            cross join lateral jsonb_array_elements(job.items) item
+            where job.id = ranked.job_id and (item->>'rowIndex')::int = ranked.row_index
+            limit 1) as identifier,
+           max(proposal.proposed_value) filter (where proposal.attribute = 'brand') as brand,
+           max(proposal.proposed_value) filter (where proposal.attribute = 'family') as family,
+           max(proposal.proposed_value) filter (where proposal.attribute = 'subfamily') as subfamily,
+           count(*) filter (where proposal.validation_status = 'pending' and proposal.proposed_value is not null and proposal.attribute <> 'inconsistency')::int as pending_count,
+           count(*) filter (where proposal.discrepancy is not null or (proposal.attribute = 'inconsistency' and proposal.proposed_value is not null))::int as conflict_count,
+           count(*) filter (where proposal.method = 'model')::int as model_count,
+           count(*) filter (where proposal.proposed_value is null and proposal.attribute not in ('pack', 'abbreviation', 'genericType', 'inconsistency', 'subfamily'))::int as unknown_count,
+           count(*) filter (where proposal.proposed_value is null and proposal.attribute in ('pack', 'abbreviation', 'genericType'))::int as not_applicable_count,
+           case
+             when count(*) filter (where proposal.validation_status = 'pending' and proposal.proposed_value is not null and proposal.attribute <> 'inconsistency') > 0 then 'pending'
+             when bool_or(proposal.validation_status = 'rejected') then 'rejected'
+             when bool_or(proposal.validation_status = 'accepted') then 'accepted'
+             else 'pending'
+           end as status
+    from ranked
+    join public.ff_catalog_intelligence_proposals proposal
+      on proposal.job_id = ranked.job_id
+     and proposal.row_index = ranked.row_index
+     and proposal.fingerprint = ranked.fingerprint
+    group by ranked.fingerprint, ranked.scope, ranked.source_name, ranked.job_id, ranked.row_index, ranked.original_name
+  )
+  select * from shaped`;
+}
+
+export async function listProductProposals(input: {
+  profileId: string;
+  fingerprint: string;
+  jobId: string;
+  rowIndex: number;
+}): Promise<StoredProposal[]> {
+  if (!/^[0-9a-f-]{36}$/i.test(input.jobId) || !Number.isInteger(input.rowIndex)) return [];
+  return withSuperAdmin(input.profileId, async (client) => {
+    const rows = await client.query<StoredProposal>(
+      `select id::text, job_id::text as "jobId", row_index as "rowIndex", attribute,
+              original_name as "originalName", proposed_value as "proposedValue", evidence,
+              method, source, confidence::float as confidence, model, prompt_version as "promptVersion",
+              validation_status as "validationStatus", created_at::text as "createdAt",
+              is_protected as "protected", discrepancy, abstention_reason as "abstentionReason",
+              scope, source_name as "sourceName", fingerprint
+       from public.ff_catalog_intelligence_proposals
+       where fingerprint = $1 and job_id = $2::uuid and row_index = $3
+       order by attribute`,
+      [input.fingerprint, input.jobId, input.rowIndex]
+    );
+    return rows.rows;
+  });
+}
+
+export async function listReviewOptions(profileId: string): Promise<{
+  brands: string[];
+  families: string[];
+  subfamilies: string[];
+}> {
+  return withSuperAdmin(profileId, async (client) => {
+    const rows = await client.query<{ attribute: string; value: string }>(
+      `select attribute, proposed_value as value
+       from public.ff_catalog_intelligence_proposals
+       where attribute = any (array['brand', 'family', 'subfamily'])
+         and proposed_value is not null
+       group by attribute, proposed_value
+       order by proposed_value`
+    );
+    return {
+      brands: rows.rows.filter((row) => row.attribute === 'brand').map((row) => row.value),
+      families: rows.rows.filter((row) => row.attribute === 'family').map((row) => row.value),
+      subfamilies: rows.rows.filter((row) => row.attribute === 'subfamily').map((row) => row.value),
+    };
+  });
+}
+
+export async function listIntelligenceSources(profileId: string): Promise<string[]> {
+  return withSuperAdmin(profileId, async (client) => {
+    const rows = await client.query<{ source: string }>(
+      `select distinct coalesce(source_name, '') as source
+       from public.ff_catalog_intelligence_proposals
+       order by source`
+    );
+    return rows.rows.map((row) => row.source);
   });
 }

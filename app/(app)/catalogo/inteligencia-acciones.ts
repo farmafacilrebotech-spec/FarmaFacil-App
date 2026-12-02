@@ -74,17 +74,32 @@ export async function runSyntheticIntelligenceAction(formData: FormData) {
   } catch (error) {
     redirect(`/catalogo?seccion=enriquecimiento&aviso=${encodeURIComponent(messageOf(error))}`);
   }
-  redirect('/catalogo?seccion=enriquecimiento&aviso=sintetica');
+  redirect('/catalogo?seccion=enriquecimiento&apartado=trabajos&aviso=sintetica');
+}
+
+function enrichmentReturn(formData: FormData, notice?: string): string {
+  const requested = String(formData.get('apartado') ?? 'resumen');
+  const apartado = ['resumen', 'trabajos', 'revision', 'diccionarios', 'evaluacion'].includes(requested)
+    ? requested
+    : 'resumen';
+  const params = new URLSearchParams({ seccion: 'enriquecimiento', apartado });
+  const detalle = String(formData.get('detalle') ?? '');
+  if (/^[0-9a-f]+$/i.test(detalle)) params.set('detalle', detalle);
+  if (notice) params.set('aviso', notice);
+  return `/catalogo?${params.toString()}`;
 }
 
 export async function reviewIntelligenceAction(formData: FormData) {
   const who = await actor();
   if (!who.ok) redirect('/catalogo?seccion=enriquecimiento&aviso=sesion');
+  if (!formData.getAll('confirmar').map(String).includes('si')) {
+    redirect(enrichmentReturn(formData, 'confirmacion'));
+  }
   const decision = formData.get('decision') === 'rejected' ? 'rejected' : 'accepted';
   const ids = formData.getAll('ids').map(String);
   await reviewProposals({ profileId: who.profileId, ids, decision });
   revalidatePath('/catalogo');
-  redirect('/catalogo?seccion=enriquecimiento');
+  redirect(enrichmentReturn(formData, decision === 'accepted' ? 'aceptadas' : 'rechazadas'));
 }
 
 export async function cancelIntelligenceAction(formData: FormData) {
@@ -92,7 +107,7 @@ export async function cancelIntelligenceAction(formData: FormData) {
   if (!who.ok) return;
   await cancelIntelligenceJob(who.profileId, String(formData.get('job') ?? ''));
   revalidatePath('/catalogo');
-  redirect('/catalogo?seccion=enriquecimiento');
+  redirect('/catalogo?seccion=enriquecimiento&apartado=trabajos');
 }
 
 export async function setIntelligenceAutoAction(formData: FormData) {
