@@ -39,6 +39,7 @@ import {
 import {
   bulkSetPharmacyProductsActiveAction,
   bulkSetPharmacyProductsCategoryAction,
+  searchPharmacyCatalogAction,
   setPharmacyProductActiveAction,
 } from '@/app/f/[pharmacyId]/catalogo/actions';
 import { ProductFormDialog } from '@/components/pharmacy-catalog/product-form-dialog';
@@ -58,9 +59,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 export function PharmacyCatalogView({
   pharmacyId,
   pharmacyName,
-  products,
-  categories,
-  loadError,
+  products: initialProducts,
+  categories: initialCategories,
+  total: initialTotal = initialProducts.length,
+  page: initialPage = 1,
+  pageSize: initialPageSize = 50,
+  loadError: initialLoadError,
   catalogMode = 'own',
   writeCapability = 'manage',
   variant = 'page',
@@ -70,6 +74,9 @@ export function PharmacyCatalogView({
   pharmacyName: string;
   products: PharmacyProduct[];
   categories: string[];
+  total?: number;
+  page?: number;
+  pageSize?: number;
   loadError?: string | null;
   /** generic: sin PVP/stock ficticios ni import propio */
   catalogMode?: 'generic' | 'own';
@@ -83,6 +90,7 @@ export function PharmacyCatalogView({
   const ui = catalogUiPermissions(writeCapability);
   const showWriteActions = !isGeneric && (ui.canEditStock || ui.canEditCommercial);
   const [query, setQuery] = React.useState('');
+  const [debouncedQuery, setDebouncedQuery] = React.useState('');
   const [category, setCategory] = React.useState('all');
   const [status, setStatus] = React.useState<
     'all' | 'active' | 'inactive' | 'pending'
@@ -92,11 +100,17 @@ export function PharmacyCatalogView({
   const [importOpen, setImportOpen] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [page, setPage] = React.useState(1);
+  const [page, setPage] = React.useState(initialPage);
+  const [products, setProducts] = React.useState(initialProducts);
+  const [categories, setCategories] = React.useState(initialCategories);
+  const [total, setTotal] = React.useState(initialTotal);
+  const [loadError, setLoadError] = React.useState(initialLoadError ?? null);
+  const [listBusy, setListBusy] = React.useState(false);
   /** Stock es opcional: oculto por defecto (no inventariamos FarmaFácil). */
   const [showStockColumn, setShowStockColumn] = React.useState(false);
-  const pageSize = 50;
+  const pageSize = initialPageSize;
   const taxonomyCats = React.useMemo(() => listCommercialCategories(), []);
+  const requestIdRef = React.useRef(0);
 
   const categoryOptions = React.useMemo(() => {
     const fromTaxonomy = taxonomyCats.map((c) => c.name);
@@ -107,36 +121,51 @@ export function PharmacyCatalogView({
     return [...fromTaxonomy, ...extras.sort((a, b) => a.localeCompare(b, 'es'))];
   }, [categories, taxonomyCats]);
 
-  const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return products.filter((p) => {
-      const pending = isPendingClassificationCategory(p.category);
-      if (status === 'active' && (!p.isActive || pending)) return false;
-      if (status === 'inactive' && (p.isActive || pending)) return false;
-      if (status === 'pending' && !pending) return false;
-      if (category !== 'all' && p.category !== category) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        (p.sku?.toLowerCase().includes(q) ?? false) ||
-        (p.ean?.toLowerCase().includes(q) ?? false) ||
-        (p.brand?.toLowerCase().includes(q) ?? false) ||
-        (p.category?.toLowerCase().includes(q) ?? false)
-      );
-    });
-  }, [products, query, category, status]);
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paged = React.useMemo(() => {
-    const safe = Math.min(page, pageCount);
-    const start = (safe - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, page, pageCount]);
-
   React.useEffect(() => {
-    setPage(1);
-    setSelected(new Set());
-  }, [query, category, status]);
+    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  const refreshList = React.useCallback(
+    async (nextPage: number) => {
+      const req = ++requestIdRef.current;
+      setListBusy(true);
+      const result = await searchPharmacyCatalogAction(pharmacyId, {
+        q: debouncedQuery || undefined,
+        category: category === 'all' ? undefined : category,
+        status,
+        page: nextPage,
+        pageSize,
+      });
+      if (req !== requestIdRef.current) return;
+      setListBusy(false);
+      if (!result.ok) {
+        setLoadError(result.error);
+        return;
+      }
+      setLoadError(null);
+      setProducts(result.products);
+      setCategories(result.categories);
+      setTotal(result.total);
+      setPage(result.page);
+      setSelected(new Set());
+    },
+    [pharmacyId, debouncedQuery, category, status, pageSize]
+  );
+
+  const filtersBootstrapped = React.useRef(false);
+  React.useEffect(() => {
+    // Conservar SSR inicial; refetch solo al cambiar filtros/búsqueda.
+    if (!filtersBootstrapped.current) {
+      filtersBootstrapped.current = true;
+      return;
+    }
+    void refreshList(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshList estable por useCallback
+  }, [debouncedQuery, category, status]);
+
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const paged = products;
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -176,6 +205,7 @@ export function PharmacyCatalogView({
         ? `${ids.length} productos reactivados.`
         : `${ids.length} productos archivados.`
     );
+    void refreshList(page);
   }
 
   async function bulkCategorize(catName: string) {
@@ -192,6 +222,7 @@ export function PharmacyCatalogView({
     }
     setSelected(new Set());
     toast.success(`Categoría «${catName}» aplicada a ${ids.length} productos.`);
+    void refreshList(page);
   }
 
   function downloadTemplate() {
@@ -220,6 +251,7 @@ export function PharmacyCatalogView({
     toast.success(
       product.isActive ? 'Producto archivado.' : 'Producto reactivado.'
     );
+    void refreshList(page);
   }
 
   const actions = (
@@ -297,8 +329,8 @@ export function PharmacyCatalogView({
               Catálogo de productos
             </h3>
             <p className="text-sm text-muted-foreground">
-              {products.length} producto{products.length === 1 ? '' : 's'} ·{' '}
-              {pharmacyName}
+              {total} producto{total === 1 ? '' : 's'} · {pharmacyName}
+              {listBusy ? ' · actualizando…' : ''}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
@@ -311,7 +343,7 @@ export function PharmacyCatalogView({
         </div>
       ) : null}
 
-      {products.length === 0 && !loadError ? (
+      {total === 0 && !loadError && !listBusy && !debouncedQuery && category === 'all' && status === 'all' ? (
         <EmptyState
           icon={Package}
           title="Todavía no hay productos"
@@ -404,8 +436,9 @@ export function PharmacyCatalogView({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
             <p>
-              {filtered.length} producto{filtered.length === 1 ? '' : 's'} ·
+              {total} resultado{total === 1 ? '' : 's'} (catálogo completo) ·
               página {Math.min(page, pageCount)} / {pageCount}
+              {listBusy ? ' · buscando…' : ''}
               {selected.size > 0 ? ` · ${selected.size} seleccionados` : ''}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -413,8 +446,8 @@ export function PharmacyCatalogView({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || listBusy}
+                onClick={() => void refreshList(Math.max(1, page - 1))}
               >
                 Anterior
               </Button>
@@ -422,8 +455,8 @@ export function PharmacyCatalogView({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={page >= pageCount}
-                onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                disabled={page >= pageCount || listBusy}
+                onClick={() => void refreshList(Math.min(pageCount, page + 1))}
               >
                 Siguiente
               </Button>

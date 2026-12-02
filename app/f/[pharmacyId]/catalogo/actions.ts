@@ -5,10 +5,12 @@ import {
   type PharmacyProductInput,
 } from '@/lib/pharmacies/products-types';
 import {
+  listPharmacyProductIdentities,
   listPharmacyProducts,
   toProductInsert,
   toProductUpdate,
 } from '@/lib/pharmacies/products';
+import type { ProductListFilters } from '@/lib/pharmacies/products-types';
 import {
   buildProductImportPreview,
   shouldPersistImportRow,
@@ -43,6 +45,14 @@ export type ActionResult =
 export type CreateProductResult =
   | { ok: true; productId: string }
   | { ok: false; error: string };
+
+/** Búsqueda/paginación servidor para UI de catálogo (no solo los cargados). */
+export async function searchPharmacyCatalogAction(
+  pharmacyId: string,
+  filters: ProductListFilters
+) {
+  return listPharmacyProducts(pharmacyId, filters);
+}
 
 function mapDbError(message: string, code?: string): string {
   const m = message.toLowerCase();
@@ -238,7 +248,7 @@ export async function previewProductImportAction(
   const parsed = await parseSpreadsheetFile(file);
   if (!parsed.ok) return parsed;
 
-  const list = await listPharmacyProducts(pharmacyId, { status: 'all' });
+  const list = await listPharmacyProductIdentities(pharmacyId);
   if (!list.ok) return { ok: false, error: list.error };
 
   const suggestedMapping = suggestProductColumnMapping(parsed.data.headers);

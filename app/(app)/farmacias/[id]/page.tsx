@@ -98,7 +98,7 @@ export default async function PharmacyDetailPage({
     listLaunchSeatEvents(30, pharmacyId),
     listPharmacyMembers(pharmacyId),
     listPharmacyRoles(),
-    listPharmacyProducts(pharmacyId, { status: 'all', limit: 150 }),
+    listPharmacyProducts(pharmacyId, { status: 'all', page: 1, pageSize: 50 }),
     getPharmacyCatalogMode(pharmacyId),
     pharmacyHasMasterCatalogProjection(pharmacyId),
     listPharmacyKioskDevices(pharmacyId),
@@ -164,6 +164,9 @@ export default async function PharmacyDetailPage({
       usersCapabilities={usersCapabilities}
       catalogProducts={catalog.ok ? catalog.products : []}
       catalogCategories={catalog.ok ? catalog.categories : []}
+      catalogTotal={catalog.ok ? catalog.total : 0}
+      catalogPage={catalog.ok ? catalog.page : 1}
+      catalogPageSize={catalog.ok ? catalog.pageSize : 50}
       catalogLoadError={catalog.ok ? null : catalog.error}
       catalogMode={catalogMode}
       hasMasterProjection={hasMasterProjection}

@@ -11,7 +11,12 @@ export default async function PharmacyCatalogPage({
   searchParams,
 }: {
   params: { pharmacyId: string };
-  searchParams?: { q?: string; category?: string; status?: string };
+  searchParams?: {
+    q?: string;
+    category?: string;
+    status?: string;
+    page?: string;
+  };
 }) {
   const ctx = await loadPharmacyTenantContext(params.pharmacyId);
   if (!ctx.ok) {
@@ -20,15 +25,22 @@ export default async function PharmacyCatalogPage({
 
   const statusParam = searchParams?.status;
   const status =
-    statusParam === 'active' || statusParam === 'inactive'
+    statusParam === 'active' ||
+    statusParam === 'inactive' ||
+    statusParam === 'pending'
       ? statusParam
       : 'all';
+
+  const page = Math.max(Number(searchParams?.page ?? 1) || 1, 1);
+  const pageSize = 50;
 
   const [list, catalogMode, capabilityGate] = await Promise.all([
     listPharmacyProducts(params.pharmacyId, {
       q: searchParams?.q,
       category: searchParams?.category,
       status,
+      page,
+      pageSize,
     }),
     getPharmacyCatalogMode(params.pharmacyId),
     resolvePharmacyCatalogCapability(params.pharmacyId),
@@ -44,6 +56,9 @@ export default async function PharmacyCatalogPage({
       pharmacyName={ctx.context.pharmacy.name}
       products={list.ok ? list.products : []}
       categories={list.ok ? list.categories : []}
+      total={list.ok ? list.total : 0}
+      page={list.ok ? list.page : 1}
+      pageSize={pageSize}
       loadError={list.ok ? null : list.error}
       catalogMode={catalogMode}
       writeCapability={writeCapability}

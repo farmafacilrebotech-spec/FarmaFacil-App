@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
 
-import { getPharmacyOpsNotificationSnapshotAction } from '@/app/f/[pharmacyId]/ops-notifications/actions';
+import { useOpsNotifications } from '@/components/pharmacy-tenant/ops-notifications-provider';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -14,11 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  OPS_NOTIFICATION_POLL_MS,
-  type OpsNotificationItem,
-  type OpsNotificationSnapshot,
-} from '@/lib/pharmacy/ops-notifications-shared';
+import type { OpsNotificationItem } from '@/lib/pharmacy/ops-notifications-shared';
 import { cn } from '@/lib/utils';
 
 const SOUND_KEY = (pharmacyId: string) =>
@@ -55,15 +51,10 @@ function formatWhen(iso: string): string {
 
 /**
  * Campana global: pedidos nuevos + consultas pendientes.
- * Leído = marcado en local; gestionado = ya no aparece (sale del snapshot).
- * Sonido opcional, desactivado por defecto.
+ * Snapshot compartido con el badge (OpsNotificationsProvider).
  */
 export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
-  const [snapshot, setSnapshot] = React.useState<OpsNotificationSnapshot>({
-    pendingOrders: 0,
-    pendingConsults: 0,
-    items: [],
-  });
+  const { snapshot } = useOpsNotifications();
   const [readIds, setReadIds] = React.useState<Set<string>>(new Set());
   const [soundOn, setSoundOn] = React.useState(false);
   const knownIdsRef = React.useRef<Set<string>>(new Set());
@@ -79,48 +70,34 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
   }, [pharmacyId]);
 
   React.useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      const result = await getPharmacyOpsNotificationSnapshotAction(pharmacyId);
-      if (cancelled || !result.ok) return;
-      const next = result.snapshot;
-      setSnapshot(next);
-
-      const nextIds = new Set(next.items.map((i) => i.id));
-      if (primedRef.current && soundOn) {
-        for (const id of Array.from(nextIds)) {
-          if (!knownIdsRef.current.has(id) && !readIds.has(id)) {
-            try {
-              const Ctx =
-                window.AudioContext ||
-                (window as unknown as { webkitAudioContext: typeof AudioContext })
-                  .webkitAudioContext;
-              const ctx = new Ctx();
-              const osc = ctx.createOscillator();
-              const gain = ctx.createGain();
-              osc.frequency.value = 880;
-              gain.gain.value = 0.04;
-              osc.connect(gain);
-              gain.connect(ctx.destination);
-              osc.start();
-              osc.stop(ctx.currentTime + 0.12);
-            } catch {
-              /* ignore */
-            }
-            break;
+    const nextIds = new Set(snapshot.items.map((i) => i.id));
+    if (primedRef.current && soundOn) {
+      for (const id of Array.from(nextIds)) {
+        if (!knownIdsRef.current.has(id) && !readIds.has(id)) {
+          try {
+            const Ctx =
+              window.AudioContext ||
+              (window as unknown as { webkitAudioContext: typeof AudioContext })
+                .webkitAudioContext;
+            const ctx = new Ctx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.frequency.value = 880;
+            gain.gain.value = 0.04;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.12);
+          } catch {
+            /* ignore */
           }
+          break;
         }
       }
-      knownIdsRef.current = nextIds;
-      primedRef.current = true;
     }
-    void load();
-    const id = window.setInterval(() => void load(), OPS_NOTIFICATION_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [pharmacyId, soundOn, readIds]);
+    knownIdsRef.current = nextIds;
+    primedRef.current = true;
+  }, [snapshot.items, soundOn, readIds]);
 
   const unreadItems = snapshot.items.filter((i) => !readIds.has(i.id));
   const unreadCount = unreadItems.length;

@@ -1,9 +1,6 @@
 'use client';
 
-import * as React from 'react';
-
-import { getPharmacyOpsNotificationSnapshotAction } from '@/app/f/[pharmacyId]/ops-notifications/actions';
-import { OPS_NOTIFICATION_POLL_MS } from '@/lib/pharmacy/ops-notifications-shared';
+import { useOpsNotifications } from '@/components/pharmacy-tenant/ops-notifications-provider';
 import { cn } from '@/lib/utils';
 
 export function OrdersPendingBadge({
@@ -13,22 +10,9 @@ export function OrdersPendingBadge({
   pharmacyId: string;
   collapsed: boolean;
 }) {
-  const [count, setCount] = React.useState(0);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      const result = await getPharmacyOpsNotificationSnapshotAction(pharmacyId);
-      if (cancelled || !result.ok) return;
-      setCount(result.snapshot.pendingOrders);
-    }
-    void load();
-    const id = window.setInterval(() => void load(), OPS_NOTIFICATION_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [pharmacyId]);
+  const { snapshot, pharmacyId: ctxPharmacyId } = useOpsNotifications();
+  const count =
+    ctxPharmacyId === pharmacyId ? snapshot.pendingOrders : 0;
 
   if (count < 1) return null;
 

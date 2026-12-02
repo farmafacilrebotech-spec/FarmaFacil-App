@@ -1,6 +1,10 @@
 import { createClient } from '@/lib/supabase/server';
 import { requirePharmacyCatalogAccess } from '@/lib/auth/access';
 import {
+  PENDING_CLASSIFICATION_NAME,
+  PENDING_CLASSIFICATION_SLUG,
+} from '@/lib/catalog/taxonomy';
+import {
   mapPharmacyProduct,
   type PharmacyProduct,
   type PharmacyProductInput,
@@ -9,11 +13,82 @@ import {
 } from '@/lib/pharmacies/products-types';
 
 export type ProductsResult =
-  | { ok: true; products: PharmacyProduct[]; categories: string[] }
+  | {
+      ok: true;
+      products: PharmacyProduct[];
+      categories: string[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }
   | { ok: false; error: string };
+
+const LIST_SELECT =
+  'id, pharmacy_id, sku, ean, name, brand, category, subcategory, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, master_catalog_id, created_at, updated_at';
+
+function resolvePaging(filters: ProductListFilters): {
+  page: number;
+  pageSize: number;
+  offset: number;
+} {
+  const pageSize = Math.min(
+    Math.max(
+      Number(filters.pageSize ?? filters.limit ?? 50) || 50,
+      1
+    ),
+    100
+  );
+  const page = Math.max(Number(filters.page ?? 1) || 1, 1);
+  const offset =
+    filters.offset != null
+      ? Math.max(Number(filters.offset) || 0, 0)
+      : (page - 1) * pageSize;
+  return { page: Math.floor(offset / pageSize) + 1, pageSize, offset };
+}
+
+function applyProductFilters(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  query: any,
+  filters: ProductListFilters
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): any {
+  const status = filters.status ?? 'all';
+  if (status === 'active') {
+    query = query
+      .eq('is_active', true)
+      .neq('category', PENDING_CLASSIFICATION_NAME)
+      .neq('category', PENDING_CLASSIFICATION_SLUG);
+  } else if (status === 'inactive') {
+    query = query
+      .eq('is_active', false)
+      .neq('category', PENDING_CLASSIFICATION_NAME)
+      .neq('category', PENDING_CLASSIFICATION_SLUG);
+  } else if (status === 'pending') {
+    query = query.in('category', [
+      PENDING_CLASSIFICATION_NAME,
+      PENDING_CLASSIFICATION_SLUG,
+    ]);
+  }
+
+  if (filters.category && filters.category !== 'all') {
+    query = query.eq('category', filters.category);
+  }
+
+  const q = filters.q?.trim();
+  if (q) {
+    const escaped = q.replace(/[%_,]/g, '');
+    if (escaped) {
+      query = query.or(
+        `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,brand.ilike.%${escaped}%`
+      );
+    }
+  }
+  return query;
+}
 
 /**
  * Lista productos de la farmacia tras comprobar membership active.
+ * Paginación y filtros en servidor (count exacto sobre el conjunto filtrado).
  * No confía en pharmacyId del cliente más allá de filtrar memberships autorizadas.
  */
 export async function listPharmacyProducts(
@@ -26,41 +101,19 @@ export async function listPharmacyProducts(
   }
 
   const supabase = createClient();
-  // Listado: sin `description` (payload); el detalle usa getPharmacyProduct.
+  const { page, pageSize, offset } = resolvePaging(filters);
+
   let query = supabase
     .from('pharmacy_products')
-    .select(
-      'id, pharmacy_id, sku, ean, name, brand, category, subcategory, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, master_catalog_id, created_at, updated_at'
-    )
+    .select(LIST_SELECT, { count: 'exact' })
     .eq('pharmacy_id', pharmacyId)
     .order('name', { ascending: true });
 
-  const status = filters.status ?? 'all';
-  if (status === 'active') query = query.eq('is_active', true);
-  if (status === 'inactive') query = query.eq('is_active', false);
+  query = applyProductFilters(query, filters);
+  query = query.range(offset, offset + pageSize - 1);
 
-  if (filters.category && filters.category !== 'all') {
-    query = query.eq('category', filters.category);
-  }
+  let { data, error, count } = await query;
 
-  const q = filters.q?.trim();
-  if (q) {
-    const escaped = q.replace(/[%_,]/g, '');
-    query = query.or(
-      `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,brand.ilike.%${escaped}%`
-    );
-  }
-
-  const limit = Math.min(
-    Math.max(Number(filters.limit ?? 150) || 150, 1),
-    2000
-  );
-  const offset = Math.max(Number(filters.offset ?? 0) || 0, 0);
-  query = query.range(offset, offset + limit - 1);
-
-  let { data, error } = await query;
-
-  // Compatibilidad: si 022 aún no está aplicada, reintenta sin source/source_ref.
   if (
     error &&
     (error.message.includes('source') ||
@@ -73,25 +126,17 @@ export async function listPharmacyProducts(
     let fallback = supabase
       .from('pharmacy_products')
       .select(
-        'id, pharmacy_id, sku, ean, name, description, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, created_at, updated_at'
+        'id, pharmacy_id, sku, ean, name, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, created_at, updated_at',
+        { count: 'exact' }
       )
       .eq('pharmacy_id', pharmacyId)
       .order('name', { ascending: true });
-    if (status === 'active') fallback = fallback.eq('is_active', true);
-    if (status === 'inactive') fallback = fallback.eq('is_active', false);
-    if (filters.category && filters.category !== 'all') {
-      fallback = fallback.eq('category', filters.category);
-    }
-    if (q) {
-      const escaped = q.replace(/[%_,]/g, '');
-      fallback = fallback.or(
-        `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,brand.ilike.%${escaped}%`
-      );
-    }
-    fallback = fallback.range(offset, offset + limit - 1);
+    fallback = applyProductFilters(fallback, filters);
+    fallback = fallback.range(offset, offset + pageSize - 1);
     const retried = await fallback;
     data = retried.data as typeof data;
     error = retried.error;
+    count = retried.count;
   }
 
   if (error) {
@@ -109,15 +154,85 @@ export async function listPharmacyProducts(
   const products = (data as PharmacyProductRow[] | null ?? []).map((row) =>
     mapPharmacyProduct({ ...row, description: row.description ?? null })
   );
-  const categories = Array.from(
+
+  // Categorías del catálogo completo (no solo la página) para filtros.
+  const categories = await listPharmacyProductCategories(pharmacyId);
+
+  return {
+    ok: true,
+    products,
+    categories,
+    total: typeof count === 'number' ? count : products.length,
+    page,
+    pageSize,
+  };
+}
+
+/**
+ * Identidades ligeras para import/dedup (todo el catálogo, columnas mínimas).
+ * No sustituye el listado paginado de UI.
+ */
+export async function listPharmacyProductIdentities(
+  pharmacyId: string
+): Promise<
+  | { ok: true; products: PharmacyProduct[] }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'read');
+  if (!access.ok) {
+    return { ok: false, error: 'No autorizado.' };
+  }
+  const supabase = createClient();
+  const pageSize = 1000;
+  const products: PharmacyProduct[] = [];
+  for (let offset = 0; offset < 20_000; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('pharmacy_products')
+      .select(
+        'id, pharmacy_id, sku, ean, name, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, created_at, updated_at'
+      )
+      .eq('pharmacy_id', pharmacyId)
+      .order('name', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      console.error('[products] identities', error.code, error.message);
+      return { ok: false, error: 'No se ha podido cargar el catálogo.' };
+    }
+    const rows = (data as PharmacyProductRow[] | null) ?? [];
+    for (const row of rows) {
+      products.push(
+        mapPharmacyProduct({ ...row, description: row.description ?? null })
+      );
+    }
+    if (rows.length < pageSize) break;
+  }
+  return { ok: true, products };
+}
+
+/** Categorías distintas de la farmacia (payload ligero). */
+export async function listPharmacyProductCategories(
+  pharmacyId: string
+): Promise<string[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('pharmacy_products')
+    .select('category')
+    .eq('pharmacy_id', pharmacyId)
+    .not('category', 'is', null)
+    .limit(5000);
+
+  if (error || !data) {
+    console.error('[products] categories', error?.code, error?.message);
+    return [];
+  }
+
+  return Array.from(
     new Set(
-      products
-        .map((p) => p.category)
-        .filter((c): c is string => !!c && c.trim().length > 0)
+      data
+        .map((r) => String((r as { category?: string | null }).category ?? '').trim())
+        .filter((c) => c.length > 0)
     )
   ).sort((a, b) => a.localeCompare(b, 'es'));
-
-  return { ok: true, products, categories };
 }
 
 export async function getPharmacyProduct(
@@ -168,7 +283,6 @@ export function toProductInsert(
     created_by: profileId,
     updated_by: profileId,
   };
-  // Solo incluir source si se pide explícitamente (requiere migración 022).
   if (meta?.source) {
     payload.source = meta.source;
     payload.source_ref = meta.sourceRef ?? null;

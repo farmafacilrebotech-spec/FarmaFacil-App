@@ -8,6 +8,7 @@ import { pharmacyRoleLabel } from '@/lib/pharmacies/role-labels';
 import type { PharmacyTenantContext } from '@/lib/pharmacies/tenant';
 import { PharmacyTenantSidebar } from './pharmacy-tenant-sidebar';
 import { PharmacyTenantHeader } from './pharmacy-tenant-header';
+import { OpsNotificationsProvider } from './ops-notifications-provider';
 import Link from 'next/link';
 import { PendingInvitationsList } from '@/components/auth/pending-invitations-list';
 
@@ -39,6 +40,7 @@ export function PharmacyTenantShell({
   };
 
   return (
+    <OpsNotificationsProvider pharmacyId={pharmacy.id}>
     <div className="min-h-screen overflow-x-hidden bg-background">
       <PharmacyTenantSidebar
         collapsed={collapsed}
@@ -84,5 +86,6 @@ export function PharmacyTenantShell({
         </main>
       </div>
     </div>
+    </OpsNotificationsProvider>
   );
 }

@@ -124,6 +124,17 @@ async function resolveExecutablePath(): Promise<{
   );
 }
 
+type BrowserSlot = {
+  browser: Browser;
+  launchedAt: number;
+};
+
+declare global {
+  // Reuso entre invocaciones del mismo isolate (Vercel Fluid / warm).
+  // eslint-disable-next-line no-var
+  var __ffPdfBrowserSlot: BrowserSlot | null | undefined;
+}
+
 async function launchBrowser(): Promise<Browser> {
   const puppeteer = await import('puppeteer-core');
   const resolved = await resolveExecutablePath();
@@ -144,21 +155,44 @@ async function launchBrowser(): Promise<Browser> {
   return puppeteer.default.launch(options);
 }
 
+async function getSharedBrowser(): Promise<{
+  browser: Browser;
+  reuse: boolean;
+}> {
+  const existing = globalThis.__ffPdfBrowserSlot;
+  if (existing?.browser) {
+    try {
+      if (existing.browser.connected) {
+        return { browser: existing.browser, reuse: true };
+      }
+    } catch {
+      /* relaunch */
+    }
+    globalThis.__ffPdfBrowserSlot = null;
+  }
+  const browser = await launchBrowser();
+  globalThis.__ffPdfBrowserSlot = { browser, launchedAt: Date.now() };
+  return { browser, reuse: false };
+}
+
 /**
  * Renderiza HTML completo (documento) a PDF A4 con Chromium.
  * Pensado para plantillas corporativas autocontenidas (CSS inline + data URI).
+ * Reutiliza el browser en el mismo isolate para mitigar cold start.
  */
 export async function renderHtmlToPdf(
   html: string,
-  options: HtmlToPdfOptions = {}
+  options: HtmlToPdfOptions = {},
+  attempt = 0
 ): Promise<HtmlToPdfResult> {
   if (!html?.trim()) {
     throw new Error('HTML vacío: no se puede generar el PDF.');
   }
 
-  const browser = await launchBrowser();
+  const { browser, reuse } = await getSharedBrowser();
+  let page;
   try {
-    const page = await browser.newPage();
+    page = await browser.newPage();
     // Plantillas corporativas: CSS/inline + data URI; no esperar red externa.
     await page.setContent(html, {
       waitUntil: 'domcontentloaded',
@@ -182,13 +216,27 @@ export async function renderHtmlToPdf(
         left: `${margin.left ?? 0}mm`,
       },
     });
-    await page.close().catch(() => undefined);
     return {
       bytes: new Uint8Array(pdf),
       mimeType: 'application/pdf',
     };
+  } catch (err) {
+    // Si el browser reutilizado está roto, descartar y relanzar una vez.
+    if (reuse && attempt < 1) {
+      try {
+        await browser.close();
+      } catch {
+        /* ignore */
+      }
+      globalThis.__ffPdfBrowserSlot = null;
+      return renderHtmlToPdf(html, options, attempt + 1);
+    }
+    throw err;
   } finally {
-    await browser.close().catch(() => undefined);
+    if (page) {
+      await page.close().catch(() => undefined);
+    }
+    // No cerrar browser compartido (warm).
   }
 }
 

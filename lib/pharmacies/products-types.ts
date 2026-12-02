@@ -143,8 +143,13 @@ export type PharmacyProductInput = z.infer<typeof pharmacyProductInputSchema>;
 export type ProductListFilters = {
   q?: string;
   category?: string;
-  status?: 'all' | 'active' | 'inactive';
-  /** Límite servidor (default 500). Evita payloads enormes en farmacias grandes. */
+  /** all | active | inactive | pending (Pendiente de clasificar). */
+  status?: 'all' | 'active' | 'inactive' | 'pending';
+  /** Página 1-based (alternativa a offset). */
+  page?: number;
+  /** Tamaño de página (default 50, max 100). */
+  pageSize?: number;
+  /** @deprecated Prefer page/pageSize. Límite absoluto de filas. */
   limit?: number;
   /** Offset 0-based para paginación servidor. */
   offset?: number;

@@ -219,6 +219,9 @@ export function PharmacyDetailClient({
   usersCapabilities,
   catalogProducts = [],
   catalogCategories = [],
+  catalogTotal = 0,
+  catalogPage = 1,
+  catalogPageSize = 50,
   catalogLoadError = null,
   catalogMode = 'generic',
   hasMasterProjection = false,
@@ -258,6 +261,9 @@ export function PharmacyDetailClient({
   usersCapabilities: PharmacyUsersCapabilities;
   catalogProducts?: PharmacyProduct[];
   catalogCategories?: string[];
+  catalogTotal?: number;
+  catalogPage?: number;
+  catalogPageSize?: number;
   catalogLoadError?: string | null;
   catalogMode?: 'generic' | 'own';
   hasMasterProjection?: boolean;
@@ -1234,6 +1240,9 @@ export function PharmacyDetailClient({
             pharmacyName={pharmacy.name}
             products={catalogProducts}
             categories={catalogCategories}
+            total={catalogTotal}
+            page={catalogPage}
+            pageSize={catalogPageSize}
             loadError={catalogLoadError}
             catalogMode={catalogMode}
             hasMasterProjection={hasMasterProjection}

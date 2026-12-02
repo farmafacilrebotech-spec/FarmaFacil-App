@@ -14,6 +14,9 @@ export function CatalogoTab({
   pharmacyName,
   products,
   categories,
+  total = products.length,
+  page = 1,
+  pageSize = 50,
   loadError,
   catalogMode = 'generic',
   hasMasterProjection = false,
@@ -22,6 +25,9 @@ export function CatalogoTab({
   pharmacyName: string;
   products: PharmacyProduct[];
   categories: string[];
+  total?: number;
+  page?: number;
+  pageSize?: number;
   loadError?: string | null;
   catalogMode?: PharmacyCatalogMode;
   hasMasterProjection?: boolean;
@@ -32,6 +38,9 @@ export function CatalogoTab({
       pharmacyName={pharmacyName}
       products={products}
       categories={categories}
+      total={total}
+      page={page}
+      pageSize={pageSize}
       loadError={loadError}
       catalogMode={catalogMode}
       variant="embedded"
