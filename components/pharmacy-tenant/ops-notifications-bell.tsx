@@ -37,7 +37,7 @@ function loadReadIds(pharmacyId: string): Set<string> {
 }
 
 function saveReadIds(pharmacyId: string, ids: Set<string>) {
-  const trimmed = [...ids].slice(-80);
+  const trimmed = Array.from(ids).slice(-80);
   localStorage.setItem(READ_KEY(pharmacyId), JSON.stringify(trimmed));
 }
 
