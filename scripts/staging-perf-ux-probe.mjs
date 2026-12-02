@@ -9,7 +9,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL as NodeURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { createChunks } = require('@supabase/ssr/dist/main/utils/chunker.js');
+const { stringToBase64URL } = require(
+  '@supabase/ssr/dist/main/utils/base64url.js'
+);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
@@ -73,53 +80,28 @@ async function samples(label, n, fn) {
   return row;
 }
 
-function cookieJar() {
-  const jar = new Map();
-  return {
-    store(res) {
-      const raw = res.headers.getSetCookie?.() || [];
-      for (const c of raw) {
-        const part = c.split(';')[0];
-        const eq = part.indexOf('=');
-        if (eq > 0) jar.set(part.slice(0, eq), part.slice(eq + 1));
-      }
-      const single = res.headers.get('set-cookie');
-      if (single && raw.length === 0) {
-        for (const c of single.split(/,(?=[^;]+?=)/)) {
-          const part = c.split(';')[0].trim();
-          const eq = part.indexOf('=');
-          if (eq > 0) jar.set(part.slice(0, eq), part.slice(eq + 1));
-        }
-      }
-    },
-    header() {
-      return Array.from(jar.entries())
-        .map(([k, v]) => `${k}=${v}`)
-        .join('; ');
-    },
-    size() {
-      return jar.size;
-    },
-  };
+function projectRefFromUrl(supabaseUrl) {
+  try {
+    return new NodeURL(supabaseUrl).hostname.split('.')[0];
+  } catch {
+    return 'unknown';
+  }
 }
 
-async function followForCookies(startUrl, jar, maxHops = 8) {
-  let url = startUrl;
-  for (let i = 0; i < maxHops; i++) {
-    const res = await fetch(url, {
-      redirect: 'manual',
-      headers: jar.size() ? { cookie: jar.header() } : {},
-      cache: 'no-store',
-    });
-    jar.store(res);
-    const loc = res.headers.get('location');
-    if (res.status >= 300 && res.status < 400 && loc) {
-      url = new URL(loc, url).toString();
-      continue;
-    }
-    return { status: res.status, url, bytes: (await res.arrayBuffer()).byteLength };
-  }
-  return { status: 0, url, bytes: 0 };
+/** Cookies Next/@supabase/ssr a partir de una sesión (sin Site URL localhost). */
+function sessionCookieHeader(session) {
+  const storageKey = `sb-${projectRefFromUrl(URL)}-auth-token`;
+  const payload = JSON.stringify({
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    expires_at: session.expires_at,
+    expires_in: session.expires_in,
+    token_type: session.token_type ?? 'bearer',
+    user: session.user,
+  });
+  const encoded = `base64-${stringToBase64URL(payload)}`;
+  const chunks = createChunks(storageKey, encoded);
+  return chunks.map((c) => `${c.name}=${c.value}`).join('; ');
 }
 
 async function sessionFor(email) {
@@ -132,7 +114,6 @@ async function sessionFor(email) {
   });
   if (error) throw new Error(`generateLink ${email}: ${error.message}`);
   const tokenHash = data.properties?.hashed_token;
-  const actionLink = data.properties?.action_link;
   if (!tokenHash) throw new Error('sin hashed_token');
   const client = createClient(URL, ANON, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -144,7 +125,11 @@ async function sessionFor(email) {
   if (verified.error || !verified.data.session) {
     throw new Error(verified.error?.message || 'verifyOtp failed');
   }
-  return { client, actionLink, session: verified.data.session };
+  return {
+    client,
+    session: verified.data.session,
+    cookieHeader: sessionCookieHeader(verified.data.session),
+  };
 }
 
 async function main() {
@@ -168,7 +153,8 @@ async function main() {
     return { status: r.status, region: id.split('::')[1] || null };
   });
 
-  const { client: owner, actionLink: ownerLink } = await sessionFor(OWNER_EMAIL);
+  const { client: owner, cookieHeader: ownerCookie } =
+    await sessionFor(OWNER_EMAIL);
   const tAuth0 = performance.now();
   const [{ data: profile }, mem, commercial] = await Promise.all([
     owner.from('profiles').select('id,email,last_pharmacy_id').limit(1).maybeSingle(),
@@ -324,26 +310,18 @@ async function main() {
     };
   });
 
-  // HTML autenticado /f vía magiclink action_link (cookies Next)
-  if (ownerLink) {
-    const jar = cookieJar();
-    const t0 = performance.now();
-    const loginHop = await followForCookies(ownerLink, jar);
-    console.log(
-      JSON.stringify({
-        type: 'ux',
-        label: 'magiclink_cookie_bootstrap',
-        p50: Math.round(performance.now() - t0),
-        p95: Math.round(performance.now() - t0),
-        n: 1,
-        meta: { ...loginHop, cookies: jar.size() },
-      })
-    );
-
-    if (jar.size() > 0) {
-      await samples('html_auth:/f/dashboard', 3, async () => {
-        const r = await fetch(`${BASE}/f/${PHARMACY_ID}/dashboard`, {
-          headers: { cookie: jar.header() },
+  // HTML autenticado /f con cookies SSR sintetizadas (sin Site URL localhost)
+  if (ownerCookie) {
+    const authPages = [
+      ['html_auth:/f/dashboard', `/f/${PHARMACY_ID}/dashboard`],
+      ['html_auth:/f/catalogo', `/f/${PHARMACY_ID}/catalogo`],
+      ['html_auth:/f/pedidos', `/f/${PHARMACY_ID}/pedidos`],
+      ['html_auth:/f/consultas', `/f/${PHARMACY_ID}/asistente/consultas`],
+    ];
+    for (const [label, path] of authPages) {
+      await samples(label, 3, async () => {
+        const r = await fetch(`${BASE}${path}`, {
+          headers: { cookie: ownerCookie },
           cache: 'no-store',
           redirect: 'manual',
         });
@@ -355,49 +333,11 @@ async function main() {
           loc: r.headers.get('location'),
         };
       });
-
-      await samples('html_auth:/f/catalogo', 3, async () => {
-        const r = await fetch(`${BASE}/f/${PHARMACY_ID}/catalogo`, {
-          headers: { cookie: jar.header() },
-          cache: 'no-store',
-          redirect: 'manual',
-        });
-        const buf = await r.arrayBuffer();
-        return {
-          status: r.status,
-          bytes: buf.byteLength,
-          region: (r.headers.get('x-vercel-id') || '').split('::')[1] || null,
-        };
-      });
-
-      await samples('html_auth:/f/pedidos', 3, async () => {
-        const r = await fetch(`${BASE}/f/${PHARMACY_ID}/pedidos`, {
-          headers: { cookie: jar.header() },
-          cache: 'no-store',
-          redirect: 'manual',
-        });
-        const buf = await r.arrayBuffer();
-        return {
-          status: r.status,
-          bytes: buf.byteLength,
-          region: (r.headers.get('x-vercel-id') || '').split('::')[1] || null,
-        };
-      });
-
-      await samples('html_auth:/f/consultas', 3, async () => {
-        const r = await fetch(`${BASE}/f/${PHARMACY_ID}/consultas`, {
-          headers: { cookie: jar.header() },
-          cache: 'no-store',
-          redirect: 'manual',
-        });
-        const buf = await r.arrayBuffer();
-        return { status: r.status, bytes: buf.byteLength };
-      });
     }
   }
 
   try {
-    const { client: sa, actionLink: saLink } = await sessionFor(SA_EMAIL);
+    const { client: sa, cookieHeader: saCookie } = await sessionFor(SA_EMAIL);
     await samples('nav_sa:list_pharmacies_limit40', 4, async () => {
       const { data, error } = await sa
         .from('pharmacies')
@@ -408,24 +348,21 @@ async function main() {
       return { rows: data?.length ?? 0 };
     });
 
-    if (saLink) {
-      const jar = cookieJar();
-      await followForCookies(saLink, jar);
-      if (jar.size() > 0) {
-        await samples('html_auth:/farmacias', 3, async () => {
-          const r = await fetch(`${BASE}/farmacias`, {
-            headers: { cookie: jar.header() },
-            cache: 'no-store',
-            redirect: 'manual',
-          });
-          const buf = await r.arrayBuffer();
-          return {
-            status: r.status,
-            bytes: buf.byteLength,
-            region: (r.headers.get('x-vercel-id') || '').split('::')[1] || null,
-          };
+    if (saCookie) {
+      await samples('html_auth:/farmacias', 3, async () => {
+        const r = await fetch(`${BASE}/farmacias`, {
+          headers: { cookie: saCookie },
+          cache: 'no-store',
+          redirect: 'manual',
         });
-      }
+        const buf = await r.arrayBuffer();
+        return {
+          status: r.status,
+          bytes: buf.byteLength,
+          region: (r.headers.get('x-vercel-id') || '').split('::')[1] || null,
+          loc: r.headers.get('location'),
+        };
+      });
     }
   } catch (err) {
     console.log(

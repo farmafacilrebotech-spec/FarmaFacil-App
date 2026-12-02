@@ -18,6 +18,8 @@
 | Stock no bloqueante | Sin cambios de política |
 | Catálogo maestro | Sin tocar rama/maestro; solo listado farmacia |
 
+**Evidencia probe:** `catalog_page1` → `rows:50, total:2101`; búsqueda `crema` → `total:143` (sobre catálogo completo, no sobre la página).
+
 Archivos: `lib/pharmacies/products.ts`, `pharmacy-catalog-view.tsx`, `catalogo/actions.ts` (`searchPharmacyCatalogAction`).
 
 ---
@@ -41,6 +43,7 @@ No se eliminó ningún índice.
 - Poll solo con `document.visibilityState === 'visible'`.
 - Refresh inmediato en `focus` y al volver a visible.
 - Intervalo: 30 s (entrega 1).
+- Snapshot DB paralelo (orders+consults): **p50 144 ms** (Mac→EU).
 
 ---
 
@@ -49,31 +52,58 @@ No se eliminó ningún índice.
 - Reuso de Chromium en `globalThis.__ffPdfBrowserSlot` dentro del mismo isolate (Fluid/warm).
 - Relanzamiento único si el browser reutilizado falla.
 - Plantillas/permisos/legales: sin cambio de contenido.
-- **Límite:** el primer hit en isolate frío sigue pagando launch; siguientes en el mismo isolate bajan.
+- Medición STAGING `/api/commercial/quote-pdf` (SA autenticado, quote aceptado):
+
+| Hit | ms | status | bytes |
+|-----|-----|--------|-------|
+| cold (1º) | **4702** | 200 | 71203 |
+| warm | **949 / 882 / 692** | 200 | 71203 |
+
+Warm p50 ≈ **882 ms**; cold bajo objetivo 5 s.
 
 ---
 
 ## 5. Mediciones (sin rotar passwords)
 
-Probe: `node scripts/staging-perf-ux-probe.mjs` (magiclink admin → sesión; cookies Next vía action_link cuando aplica).
+Probe: `node scripts/staging-perf-ux-probe.mjs`  
+Auth: magiclink admin + cookies SSR sintetizadas (sin Site URL localhost).  
+Cliente de medición: Mac ES · 02/12/2026 · deploy `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` · región **dub1**.
 
-### 5.1 ANTES (referencia entrega 1 · iad1 / tip estabilización)
+### 5.1 ANTES (referencia entrega 1 · iad1)
 
-| Operación | p50 (ms) | p95 (ms) | Fuente |
-|-----------|----------|----------|--------|
-| GET `/login` | 191 | 298 | informe 1 |
-| GET `/e/…/catalogo` | 532 | 645 | informe 1 |
-| DB products 500 filas | 2322 | 2391 | informe 1 |
-| DB orders 80 | 191 | 198 | informe 1 |
-| Catálogo UI | truncado a 150 | — | pérdida de acceso |
+| Operación | p50 (ms) | p95 (ms) |
+|-----------|----------|----------|
+| GET `/login` | 191 | 298 |
+| GET `/e/…/catalogo` | 532 | 645 |
+| DB products 500 filas | 2322 | 2391 |
+| DB orders 80 | 191 | 198 |
+| Catálogo UI | truncado 150 | pérdida acceso |
+| PDF | sin reuso | — |
 
-### 5.2 DESPUÉS (cierre 2 · dub1 + paginación + poll + PDF reuse)
+### 5.2 DESPUÉS (cierre 2)
 
 | Operación | p50 | p95 | Notas |
 |-----------|-----|-----|-------|
-| _(rellenar tras probe post-deploy)_ | | | |
+| GET `/login` | **140** | 232 | dub1 |
+| Login→shell queries (owner) | **239** | 239 | profile∥memberships∥commercial |
+| HTML auth `/f/…/dashboard` | **3179** | 3248 | cookies Next, 200, dub1 |
+| HTML auth `/f/…/catalogo` | **2921** | 3825 | página 50 + total 2101 |
+| HTML auth `/f/…/pedidos` | **548** | 570 | |
+| HTML auth `/f/…/consultas` | **373** | 499 | |
+| HTML auth `/farmacias` (SA) | **302** | 331 | nav SuperAdmin |
+| DB catálogo page1 size50 | 2602 | 2625 | Mac→EU; `total:2101` |
+| DB búsqueda `crema` | 4987 | 5680 | `total:143` full-set |
+| DB catálogo page2 | 2662 | 2712 | acceso >150 OK |
+| DB orders 80 | **221** | 301 | |
+| Ops snapshot unificado | **144** | 157 | |
+| Mis consultas (RPC) | **89** | 162 | |
+| Valoración: lectura líneas | **181** | 215 | sin mutar |
+| GET `/e/…/catalogo` | **205** | 329 | −62 % vs iad1 base |
+| SA list pharmacies | **88** | 227 | |
+| PDF presupuesto cold | **4702** | — | |
+| PDF presupuesto warm | **882** | 949 | |
 
-HTML autenticado `/f/…` y PDF presupuesto: probe intenta cookies magiclink; completar LCP en browser si status≠200.
+**No medido con mutación** (evitar side-effects QA): guardado valoración, cambio estado pedido, envío solicitud móvil. Equivalentes de lectura/navegación cubiertos arriba; HTML público `/e` como proxy de apertura catálogo móvil.
 
 ---
 
@@ -93,10 +123,12 @@ HTML autenticado `/f/…` y PDF presupuesto: probe intenta cookies magiclink; co
 
 ## 7. Commit / deploy
 
-- Commits: _(rellenar)_  
-- Deploy STAGING: _(rellenar)_  
+- Commits: `2fe6406` (cierre 2) + docs/probe follow-up
+- Deploy STAGING: `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` · https://farmafacil-staging.vercel.app · región **dub1**
+- Índice 125: aplicado en DB staging
 - Pendientes reales:
-  - LCP browser autenticado (Mac/iPhone) si magiclink cookies no bastan
-  - PDF cold/warm medido en isolate Vercel (opcional warm-up cron)
+  - LCP percibido browser (Mac/iPhone) para matizar TTFB HTML auth
+  - Warm-up PDF programado (opcional; cold ya ≤5 s)
   - FTS/trigram si ILIKE degrada >10k SKUs
   - Autorización prod por bloques A→B→C
+  - Medir mutaciones (valoración/estado/solicitud) en ventana QA controlada
