@@ -29,6 +29,7 @@ export type IntelligenceMethod =
   | 'rule'
   | 'prior'
   | 'simulated'
+  | 'model'
   | 'abstain';
 
 export type ProposalStatus = 'pending' | 'accepted' | 'rejected';
@@ -92,6 +93,8 @@ export type IntelligenceContext = {
 export const COMMERCIAL_FAMILIES = FF_TAXONOMY_CATEGORIES
   .filter((category) => category.isCommercial && category.slug !== 'otros_productos')
   .map((category) => category.name);
+
+export const COMMERCIAL_SUBFAMILIES = FF_TAXONOMY_SUBCATEGORIES.map((item) => item.name);
 
 const FAMILY_OF_SUBFAMILY = new Map(
   FF_TAXONOMY_SUBCATEGORIES.map((item) => {

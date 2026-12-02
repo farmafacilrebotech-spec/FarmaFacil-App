@@ -46,6 +46,7 @@ export type StoredProposal = {
   evidence: string | null;
   method: string;
   source: string;
+  confidence: number | null;
   model: string | null;
   promptVersion: string;
   validationStatus: string;
@@ -405,6 +406,7 @@ export async function listIntelligenceProposals(input: {
   attribute: string;
   query: string;
   page: number;
+  unknown?: boolean;
 }): Promise<{ total: number; rows: StoredProposal[] }> {
   return withSuperAdmin(input.profileId, async (client) => {
     const params: unknown[] = [];
@@ -417,6 +419,7 @@ export async function listIntelligenceProposals(input: {
       params.push(input.attribute);
       filters.push(`attribute = $${params.length}`);
     }
+    if (input.unknown) filters.push('proposed_value is null');
     if (input.query.trim()) {
       params.push(`%${input.query.trim().replace(/[%_]/g, '')}%`);
       filters.push(`(original_name ilike $${params.length} or coalesce(proposed_value, '') ilike $${params.length})`);
@@ -431,7 +434,7 @@ export async function listIntelligenceProposals(input: {
     const rows = await client.query<StoredProposal>(
       `select id::text, job_id::text as "jobId", row_index as "rowIndex", attribute,
               original_name as "originalName", proposed_value as "proposedValue", evidence,
-              method, source, model, prompt_version as "promptVersion",
+              method, source, confidence::float as confidence, model, prompt_version as "promptVersion",
               validation_status as "validationStatus", created_at::text as "createdAt"
        from public.ff_catalog_intelligence_proposals
        ${where}
@@ -522,6 +525,40 @@ export async function setIntelligenceAuto(profileId: string, enabled: boolean): 
        on conflict (id) do update set auto_on_authorized = excluded.auto_on_authorized`,
       [enabled]
     );
+  });
+}
+
+export async function intelligenceOverview(profileId: string): Promise<{
+  pending: number;
+  accepted: number;
+  rejected: number;
+  cache: number;
+  model: number;
+  unknown: number;
+  errors: number;
+}> {
+  return withSuperAdmin(profileId, async (client) => {
+    const rows = await client.query<{
+      pending: number;
+      accepted: number;
+      rejected: number;
+      cache: number;
+      model: number;
+      unknown: number;
+    }>(
+      `select count(*) filter (where validation_status = 'pending')::int as pending,
+              count(*) filter (where validation_status = 'accepted')::int as accepted,
+              count(*) filter (where validation_status = 'rejected')::int as rejected,
+              count(*) filter (where method = 'prior')::int as cache,
+              count(*) filter (where method = 'model')::int as model,
+              count(*) filter (where proposed_value is null)::int as unknown
+       from public.ff_catalog_intelligence_proposals`
+    );
+    const jobs = await client.query<{ errors: number }>(
+      `select count(*) filter (where status = 'error' or last_error is not null)::int as errors
+       from public.ff_catalog_intelligence_jobs`
+    );
+    return { ...rows.rows[0], errors: jobs.rows[0]?.errors ?? 0 };
   });
 }
 

@@ -1,0 +1,347 @@
+{
+  "status": "completed",
+  "stopReason": null,
+  "model": "gpt-6-luna",
+  "modelListed": true,
+  "pilotCount": 20,
+  "pilotOk": true,
+  "generatedAt": "2026-12-02T10:37:34.202Z",
+  "strategies": {
+    "rules": {
+      "family": {
+        "labeled": 213,
+        "hits": 207,
+        "wrong": 0,
+        "abstentions": 11,
+        "inventions": 0,
+        "coverage": 207,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 101,
+        "wrong": 0,
+        "abstentions": 117,
+        "inventions": 0,
+        "coverage": 101,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 215,
+        "hits": 0,
+        "wrong": 0,
+        "abstentions": 218,
+        "inventions": 0,
+        "coverage": 0,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 5,
+        "inventions": 0,
+        "coverage": 213,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 212,
+        "hits": 212,
+        "wrong": 0,
+        "abstentions": 6,
+        "inventions": 0,
+        "coverage": 212,
+        "confidentWrong": 0
+      },
+      "normalizedName": {
+        "labeled": 218,
+        "hits": 218,
+        "wrong": 0,
+        "abstentions": 0,
+        "inventions": 0,
+        "coverage": 218,
+        "confidentWrong": 0
+      }
+    },
+    "model": {
+      "family": {
+        "labeled": 213,
+        "hits": 180,
+        "wrong": 33,
+        "abstentions": 2,
+        "inventions": 3,
+        "coverage": 216,
+        "confidentWrong": 16
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 78,
+        "wrong": 0,
+        "abstentions": 140,
+        "inventions": 0,
+        "coverage": 78,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 215,
+        "hits": 141,
+        "wrong": 74,
+        "abstentions": 2,
+        "inventions": 1,
+        "coverage": 216,
+        "confidentWrong": 56
+      },
+      "format": {
+        "labeled": 213,
+        "hits": 16,
+        "wrong": 128,
+        "abstentions": 72,
+        "inventions": 2,
+        "coverage": 146,
+        "confidentWrong": 112
+      },
+      "quantity": {
+        "labeled": 212,
+        "hits": 202,
+        "wrong": 2,
+        "abstentions": 12,
+        "inventions": 2,
+        "coverage": 206,
+        "confidentWrong": 4
+      },
+      "normalizedName": {
+        "labeled": 218,
+        "hits": 0,
+        "wrong": 217,
+        "abstentions": 1,
+        "inventions": 0,
+        "coverage": 217,
+        "confidentWrong": 179
+      }
+    },
+    "hybrid": {
+      "family": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 4,
+        "inventions": 1,
+        "coverage": 214,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 104,
+        "wrong": 0,
+        "abstentions": 114,
+        "inventions": 0,
+        "coverage": 104,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 215,
+        "hits": 4,
+        "wrong": 2,
+        "abstentions": 211,
+        "inventions": 1,
+        "coverage": 7,
+        "confidentWrong": 1
+      },
+      "format": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 5,
+        "inventions": 0,
+        "coverage": 213,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 212,
+        "hits": 212,
+        "wrong": 0,
+        "abstentions": 6,
+        "inventions": 0,
+        "coverage": 212,
+        "confidentWrong": 0
+      },
+      "normalizedName": {
+        "labeled": 218,
+        "hits": 218,
+        "wrong": 0,
+        "abstentions": 0,
+        "inventions": 0,
+        "coverage": 218,
+        "confidentWrong": 0
+      }
+    },
+    "cache": {
+      "family": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 4,
+        "inventions": 1,
+        "coverage": 214,
+        "confidentWrong": 0
+      },
+      "subfamily": {
+        "labeled": 104,
+        "hits": 104,
+        "wrong": 0,
+        "abstentions": 114,
+        "inventions": 0,
+        "coverage": 104,
+        "confidentWrong": 0
+      },
+      "brand": {
+        "labeled": 215,
+        "hits": 4,
+        "wrong": 2,
+        "abstentions": 211,
+        "inventions": 1,
+        "coverage": 7,
+        "confidentWrong": 0
+      },
+      "format": {
+        "labeled": 213,
+        "hits": 213,
+        "wrong": 0,
+        "abstentions": 5,
+        "inventions": 0,
+        "coverage": 213,
+        "confidentWrong": 0
+      },
+      "quantity": {
+        "labeled": 212,
+        "hits": 212,
+        "wrong": 0,
+        "abstentions": 6,
+        "inventions": 0,
+        "coverage": 212,
+        "confidentWrong": 0
+      },
+      "normalizedName": {
+        "labeled": 218,
+        "hits": 218,
+        "wrong": 0,
+        "abstentions": 0,
+        "inventions": 0,
+        "coverage": 218,
+        "confidentWrong": 0
+      }
+    }
+  },
+  "spend": {
+    "calls": 218,
+    "retries": 0,
+    "inputTokens": 108292,
+    "cachedInputTokens": 0,
+    "outputTokens": 15297,
+    "reasoningTokens": 0,
+    "usd": 0.018477700000000003,
+    "eur": 0.0176
+  },
+  "discardedSubfamilies": [],
+  "callsAvoided": 218,
+  "cacheDifferences": 0,
+  "cacheCalls": 0,
+  "examples": {
+    "hits": [
+      {
+        "name": "LUMEA crema facial hidratante 30 ML",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Dermocosmética",
+        "actual": "Dermocosmética"
+      },
+      {
+        "name": "LUMEA crema facial hidratante 50 ML",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Dermocosmética",
+        "actual": "Dermocosmética"
+      },
+      {
+        "name": "LUMEA crema facial hidratante 100 ML",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Dermocosmética",
+        "actual": "Dermocosmética"
+      },
+      {
+        "name": "DERMIA serum facial 30 ML",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Dermocosmética",
+        "actual": "Dermocosmética"
+      }
+    ],
+    "errors": [
+      {
+        "name": "VENDAX aposito 10 U",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Equipamiento sanitario",
+        "actual": "Botiquín y primeros auxilios"
+      },
+      {
+        "name": "VENDAX venda 5 M",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Equipamiento sanitario",
+        "actual": "Botiquín y primeros auxilios"
+      },
+      {
+        "name": "ALTHEA panal 30 U",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Bebé e infantil",
+        "actual": "Incontinencia y cuidado del mayor"
+      },
+      {
+        "name": "ALTHEA panal 40 U",
+        "note": "producto habitual",
+        "attribute": "family",
+        "expected": "Bebé e infantil",
+        "actual": "Incontinencia y cuidado del mayor"
+      }
+    ],
+    "abstentions": [
+      {
+        "name": "ORIX pasta dental 75 ML",
+        "note": "producto habitual",
+        "attribute": "format",
+        "expected": "75 ML",
+        "actual": null
+      },
+      {
+        "name": "HIDRAX gel de ducha 300 ML",
+        "note": "producto habitual",
+        "attribute": "format",
+        "expected": "300 ML",
+        "actual": null
+      },
+      {
+        "name": "SOLVEN protector solar infantil 100 ML",
+        "note": "producto habitual",
+        "attribute": "format",
+        "expected": "100 ML",
+        "actual": null
+      },
+      {
+        "name": "SOLVEN protector solar infantil 200 ML",
+        "note": "producto habitual",
+        "attribute": "format",
+        "expected": "200 ML",
+        "actual": null
+      }
+    ]
+  },
+  "elapsedMs": {
+    "rules": 5,
+    "model": 268585,
+    "hybrid": 0,
+    "cache": 1
+  }
+}

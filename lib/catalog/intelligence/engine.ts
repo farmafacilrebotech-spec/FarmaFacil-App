@@ -24,12 +24,15 @@ import {
 
 export type RowBucket = 'known' | 'rule' | 'needs_model' | 'conflict' | 'pending';
 
+export type ModelDisposition = 'cache' | 'human' | 'not_needed' | 'refused';
+
 export type ClassifiedRow = {
   rowIndex: number;
   fingerprint: string;
   bucket: RowBucket;
   proposals: CatalogProposal[];
   reusedPrior: boolean;
+  modelCall: ModelDisposition;
 };
 
 export function sourceBlocked(sourceName: string | null | undefined): boolean {
@@ -123,6 +126,7 @@ export function replayCached(
     bucket: bucketOf(proposals),
     proposals,
     reusedPrior: true,
+    modelCall: 'cache',
   };
 }
 
@@ -311,7 +315,14 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
     bucket: bucketOf(checked.items),
     proposals: checked.items,
     reusedPrior,
+    modelCall: modelDisposition(checked.items, blockedByMaster),
   };
+}
+
+function modelDisposition(items: readonly CatalogProposal[], blockedByMaster: boolean): ModelDisposition {
+  if (blockedByMaster) return 'human';
+  if (items.some((item) => item.attribute === 'family' && item.value)) return 'not_needed';
+  return 'refused';
 }
 
 function collapseInconsistencies(items: CatalogProposal[]): CatalogProposal[] {
