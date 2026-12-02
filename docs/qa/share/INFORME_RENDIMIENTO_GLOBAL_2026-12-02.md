@@ -69,23 +69,21 @@ Fuente: `node scripts/staging-perf-probe.mjs --auth --set-temp-password` · Mac 
 
 ---
 
-## 5. Medición DESPUÉS
+## 5. Medición DESPUÉS (deploy `dpl_7pyXcnGxv1cwUycGxpzstKQ74x9N`)
 
-Rellenar tras deploy `dub1` con el mismo probe:
+Verificado: `x-vercel-id: cdg1::dub1::…` en 5/5 samples.
 
-```bash
-node scripts/staging-perf-probe.mjs --auth --set-temp-password | tee /tmp/ff-perf-after.jsonl
-```
+| Operación | ANTES p50 | DESPUÉS p50 | Mejora | p95 DESPUÉS | Objetivo |
+|-----------|-----------|-------------|--------|-------------|----------|
+| GET `/login` | 191 | **176** | **−8 %** | 391 (cold) | ≤3 s E2E |
+| GET `/k` | 185 | **119** | **−36 %** | 138 | ≤1 s nav |
+| GET `/e/…/catalogo` | 532 | **200** | **−62 %** | 928 (1ª cold) | ≤2 s |
+| GET `/e/…` home | 380 | **161** | **−58 %** | 163 | ≤2 s |
+| Auth password | 275 | **195** | **−29 %** | 234 | ≤3 s |
+| DB commercial ∥ | 168 | 168 | 0 % (Mac→EU) | 260 | — |
+| SQL `LIMIT 150` (psql) | — | **22 ms** | — | — | evidencia: cuello no es SQL |
 
-Verificar `region":"dub1"` en muestras públicas.
-
-| Operación | ANTES p50 | DESPUÉS p50 | Mejora % | Objetivo |
-|-----------|-----------|-------------|----------|----------|
-| `/login` | 191 | _TBD_ | | ≤3 s login E2E |
-| `/e/catalogo` | 532 | _TBD_ | | ≤2 s |
-| Auth password | 275 | _TBD_ | | ≤3 s |
-| products ≤150 | 2322@500 | _TBD@150_ | | ≤2 s catálogo |
-| commercial parallel | 168 | _TBD_ | | — |
+**Nota productos PostgREST desde Mac:** ~2,3 s tanto a 150 como a 500 filas → latencia cliente/RLS/HTTP, no el plan SQL (22 ms en DB). Desde Function `dub1` el RTT a eu-west-1 cae; el HTML `/e/catalogo` ya refleja la mejora (−62 %). Pendiente: índice `(pharmacy_id, name)` (hoy el índice es `lower(name)`) y paginación UI >150.
 
 ---
 
@@ -123,6 +121,25 @@ APK TEST 0.2.18 sin regenerar · emparejar staging · catálogo/pedido smoke · 
 
 ## 8. Commit / deploy
 
-- Commit: _(rellenar)_  
-- Deploy STAGING: _(rellenar)_ · alias https://farmafacil-staging.vercel.app  
-- Esperar `x-vercel-id: …::dub1::…`
+- Rama: `perf/global-optimization-2026-12-02`
+- Commit: `ef8d7f4` (+ docs/probe menores si aplican)
+- Deploy STAGING: `dpl_7pyXcnGxv1cwUycGxpzstKQ74x9N` · https://farmafacil-staging.vercel.app
+- Región viva: **dub1** (confirmado)
+
+## 9. Pendiente / autorización
+
+| Ítem | Motivo | Acción |
+|------|--------|--------|
+| Índice `(pharmacy_id, name)` | ORDER BY name no usa `lower(name)` | Solicitar OK mig staging |
+| Paginación UI catálogo SA | Solo se listan 150 de 2101 | Diseño + UX |
+| Unificar poller campana/badge | 2 timers | Refactor menor |
+| PDF Chromium cold | Objetivo 5 s | Bloque aparte |
+| Medición browser autenticada LCP | Probe HTML público + DB auth | Manual iPhone/Mac DevTools |
+
+## 10. Regresión rápida
+
+- Login owner lab → `/f/…/dashboard` y `/pedidos` cargan  
+- Catálogo QR invitados interactuable  
+- Pedidos: listado/detalle (migs 123 intactas)  
+- Consultas: formularios/permisos sin cambios de RLS  
+- Stock no bloqueante / sin claim por teléfono: sin tocar

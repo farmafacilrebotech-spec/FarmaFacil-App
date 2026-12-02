@@ -249,7 +249,20 @@ async function main() {
     void c;
   });
 
-  await timeSamples('db:products_limit500', 5, async () => {
+  await timeSamples('db:products_limit150', 5, async () => {
+    const { error, data } = await client
+      .from('pharmacy_products')
+      .select(
+        'id, name, price, stock, is_active, category, brand, sku, ean'
+      )
+      .eq('pharmacy_id', PHARMACY_ID)
+      .order('name')
+      .range(0, 149);
+    if (error) throw new Error(error.message);
+    return { rows: data?.length ?? 0 };
+  });
+
+  await timeSamples('db:products_limit500_ref', 3, async () => {
     const { error, data } = await client
       .from('pharmacy_products')
       .select('id, name, price, stock, is_active, category')
