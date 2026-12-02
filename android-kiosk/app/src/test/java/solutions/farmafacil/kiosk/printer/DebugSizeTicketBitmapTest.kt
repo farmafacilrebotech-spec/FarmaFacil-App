@@ -18,7 +18,7 @@ class DebugSizeTicketBitmapTest {
         assertEquals("FF-0001", DebugSizeTicketBitmap.MARKER_TICKET)
         assertEquals("TOTAL: 12,50 €", DebugSizeTicketBitmap.MARKER_TOTAL)
         val texts = KioskTicketBitmap.visibleTexts(KioskTicketBitmap.Content.sampleDebugV2())
-        assertFalse(texts.contains("FARMAFÁCIL"))
+        assertTrue(texts.contains("FARMAFÁCIL"))
         assertTrue(texts.contains("PRUEBA GRANDE V2"))
     }
 

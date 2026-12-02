@@ -7,14 +7,23 @@ import { PharmacyLogo } from '@/components/brand';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { PharmacyTenantSubscriptionCard } from '@/components/pharmacy-tenant/pharmacy-tenant-subscription-card';
+import { PharmacyTenantPublicContactForm } from '@/components/pharmacy-tenant/pharmacy-tenant-public-contact-form';
 
 export function PharmacyTenantSettings({
   context,
   subscriptionSummary = null,
+  publicContact,
 }: {
   context: PharmacyTenantContext;
   /** Solo OWNER/ADMIN; null = no mostrar sección. */
   subscriptionSummary?: TenantSubscriptionSummary | null;
+  publicContact: {
+    canEdit: boolean;
+    schedule: string;
+    phone: string;
+    whatsapp: string;
+    email: string;
+  };
 }) {
   const userLabel = displayNameFromIdentity(
     context.profile.fullName,
@@ -33,6 +42,28 @@ export function PharmacyTenantSettings({
       {subscriptionSummary ? (
         <PharmacyTenantSubscriptionCard summary={subscriptionSummary} />
       ) : null}
+
+      <Card className="overflow-hidden">
+        <div className="border-b border-border bg-muted/30 px-6 py-4">
+          <h2 className="text-sm font-semibold text-foreground">
+            Horario y contacto públicos
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Editable por propietario y administrador. Alimenta el asistente y
+            las FAQs.
+          </p>
+        </div>
+        <PharmacyTenantPublicContactForm
+          pharmacyId={context.pharmacy.id}
+          canEdit={publicContact.canEdit}
+          initial={{
+            schedule: publicContact.schedule,
+            phone: publicContact.phone,
+            whatsapp: publicContact.whatsapp,
+            email: publicContact.email,
+          }}
+        />
+      </Card>
 
       <Card className="overflow-hidden">
         <div className="border-b border-border bg-muted/30 px-6 py-4">
@@ -113,8 +144,8 @@ export function PharmacyTenantSettings({
         </dl>
 
         <p className="border-t border-border px-6 py-4 text-xs text-muted-foreground">
-          El logo se usa automáticamente en el cartel QR. La edición ampliada
-          de colores y contacto se habilitará en una fase posterior.
+          Nombre comercial, dirección completa y datos identificativos: solo
+          FarmaFácil (SuperAdmin).
         </p>
       </Card>
     </div>

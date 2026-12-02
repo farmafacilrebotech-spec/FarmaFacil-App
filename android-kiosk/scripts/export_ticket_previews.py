@@ -2,7 +2,7 @@
 """
 Previsualización 80 mm alineada con KioskTicketBitmap (aceptación 01/12/2026).
 
-Sin texto FARMAFÁCIL bajo el logo (la marca va en el logo).
+Con título FARMAFÁCIL entre logo y nombre de farmacia.
 Todo pendiente → «PENDIENTE DE VALORACIÓN» sin importe 0,00 €.
 Mixto → SUBTOTAL + importe definitivo pendiente.
 Valorado → TOTAL.
@@ -38,6 +38,7 @@ QR_URL = "https://farmafacil-staging.vercel.app/o/abcdefghijklmnopqrstuvwxyz0123
 
 QR_CAPTION = "Escanea para consultar el estado de tu pedido"
 SLOGAN = "Gracias por confiar en tu farmacia"
+BRAND = "FARMAFÁCIL"
 DEFINITIVE_PENDING = "Importe definitivo pendiente de valoración"
 ALL_PENDING_TOTAL = "PENDIENTE DE VALORACIÓN"
 
@@ -172,6 +173,7 @@ def render_ticket(
     content_w = WIDTH - 2 * edge
     logo_size = max(96, min(WIDTH - 16, int(round(WIDTH * LOGO_RATIO))))
 
+    brand_font = load_font(size_for(WIDTH, 0.065, 20, 32), bold=True)
     pharmacy_font = load_font(size_for(WIDTH, 0.050, 16, 26), bold=False)
     headline_font = load_font(size_for(WIDTH, 0.095, 30, 46), bold=True)
     product_font = load_font(size_for(WIDTH, 0.050, 16, 24), bold=False)
@@ -187,6 +189,7 @@ def render_ticket(
 
     probe = Image.new("RGB", (WIDTH, 10), (255, 255, 255))
     pd = ImageDraw.Draw(probe)
+    h_brand = text_size(pd, BRAND, brand_font)[1] + 4
     h_ph = text_size(pd, pharmacy, pharmacy_font)[1] + 4
     h_hd = text_size(pd, f"Pedido {display}", headline_font)[1] + 4
     h_tot = text_size(pd, total, total_font)[1] + 4
@@ -197,7 +200,7 @@ def render_ticket(
 
     height = edge
     height += gap + logo_size + int(gap * 0.6)
-    height += h_ph + gap // 3 + h_hd + gap + 3 + gap
+    height += h_brand + gap // 3 + h_ph + gap // 3 + h_hd + gap + 3 + gap
     for left, right, detail in items:
         left_lines = wrap_text(pd, left, product_font, content_w * 0.62)
         height += h_prod * max(1, len(left_lines))
@@ -222,6 +225,8 @@ def render_ticket(
     img.paste(logo, (lx, int(y)))
     y += logo_size + gap * 0.6
 
+    y = draw_centered(draw, BRAND, WIDTH, y, brand_font)
+    y += gap / 3
     y = draw_centered(draw, pharmacy, WIDTH, y, pharmacy_font)
     y += gap / 3
     y = draw_centered(draw, f"Pedido {display}", WIDTH, y, headline_font)

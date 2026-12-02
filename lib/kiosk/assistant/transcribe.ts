@@ -84,11 +84,14 @@ export async function transcribeAssistantAudio(input: {
 
   const config = getAssistantOpenAiConfig();
   if (!config.ok) {
+    console.error(
+      '[assistant/stt] config_missing: OPENAI_API_KEY ausente en el entorno'
+    );
     return {
       ok: false,
       code: 'config_missing',
       message:
-        'Falta OPENAI_API_KEY de staging. Configúrala en Vercel (solo staging) sin guardarla en Git.',
+        'El dictado no está disponible ahora. Escribe tu mensaje o inténtalo más tarde.',
     };
   }
 

@@ -25,7 +25,7 @@ class KioskTicketBitmapTest {
     )
 
     @Test
-    fun mapsTwoProductOrderWithoutBrandTextUnderLogo() {
+    fun mapsTwoProductOrderWithBrandTextUnderLogo() {
         val content = KioskTicketBitmap.Content.fromPayload(
             payload(
                 items = listOf(
@@ -37,8 +37,8 @@ class KioskTicketBitmapTest {
         )
         val texts = KioskTicketBitmap.visibleTexts(content)
 
-        assertEquals("", content.brand)
-        assertFalse(texts.contains("FARMAFÁCIL"))
+        assertEquals(KioskTicketBitmap.BRAND, content.brand)
+        assertTrue(texts.contains("FARMAFÁCIL"))
         assertEquals("Farmacia Test", content.pharmacyName)
         assertEquals("Pedido 0009", content.headline)
         assertEquals("0009", content.ticketNumber)
@@ -193,18 +193,18 @@ class KioskTicketBitmapTest {
     }
 
     @Test
-    fun sampleDebugV2KeepsPhysicalMarkerWithoutBrandText() {
+    fun sampleDebugV2KeepsPhysicalMarkerWithBrandText() {
         val sample = KioskTicketBitmap.Content.sampleDebugV2()
         val texts = KioskTicketBitmap.visibleTexts(sample)
         assertEquals("PRUEBA GRANDE V2", sample.headline)
-        assertEquals("", sample.brand)
+        assertEquals(KioskTicketBitmap.BRAND, sample.brand)
         assertEquals("FF-0001", sample.ticketNumber)
         assertEquals("TOTAL: 20,50 €", sample.totalLabel)
         assertNull(sample.paymentLine)
         assertEquals(listOf("Pago pendiente en mostrador"), sample.footerLines)
         assertEquals(2, sample.items.size)
         assertTrue(texts.contains("PRUEBA GRANDE V2"))
-        assertFalse(texts.contains("FARMAFÁCIL"))
+        assertTrue(texts.contains("FARMAFÁCIL"))
         assertTrue(texts.contains("Escanea para consultar el estado de tu pedido"))
         assertTrue(texts.contains("Gracias por confiar en tu farmacia"))
         assertFalse(texts.contains("Tu farmacia, más cerca de tus clientes"))

@@ -8,6 +8,7 @@ import { listAutoFaqsWithAnswers } from '@/lib/assistant/auto-faqs';
 import { ensurePharmacyAssistantDefaults } from '@/lib/assistant/default-settings';
 import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 import { getPharmacyAssistantEntitlement } from '@/lib/kiosk/assistant/entitlement';
+import { resolvePharmacistConsultEnabled } from '@/lib/kiosk/assistant/pharmacist-consult';
 import {
   getPharmacyAssistantSettings,
   getPharmacyAssistantUsageCurrentMonth,
@@ -46,14 +47,20 @@ export default async function PharmacyAsistentePage({
     pharmacistConsultEnabled: false,
   };
 
+  const pharmacistConsultEnabled = resolvePharmacistConsultEnabled({
+    mode: ent.entitlement?.mode ?? 'off',
+    entitlementFlag: ent.entitlement?.pharmacistConsultEnabled === true,
+  });
+
   const ctxForFaqs =
     publicContext &&
     ({
       ...publicContext,
-      pharmacistConsultEnabled:
-        ent.moduleUsable &&
-        ent.uiState === 'contracted_active' &&
-        resolvedSettings.pharmacistConsultEnabled,
+      pharmacistConsultEnabled,
+      fields: {
+        ...publicContext.fields,
+        pharmacistConsult: pharmacistConsultEnabled ? 'available' : 'missing',
+      },
     } as typeof publicContext);
 
   const autoFaqs = ctxForFaqs
@@ -77,23 +84,14 @@ export default async function PharmacyAsistentePage({
         pharmacyId={pharmacyId}
         uiState={ent.uiState}
         moduleUsable={ent.moduleUsable}
-        settings={resolvedSettings}
+        settings={{
+          ...resolvedSettings,
+          pharmacistConsultEnabled,
+        }}
         requestCount={usage?.requestCount ?? 0}
         monthlyLimit={ent.entitlement?.monthlyRequestLimit ?? null}
         canEdit={canEdit}
-        publicContext={
-          ctxForFaqs
-            ? {
-                ...ctxForFaqs,
-                fields: {
-                  ...ctxForFaqs.fields,
-                  pharmacistConsult: resolvedSettings.pharmacistConsultEnabled
-                    ? 'available'
-                    : 'missing',
-                },
-              }
-            : publicContext
-        }
+        publicContext={ctxForFaqs ?? publicContext}
         autoFaqs={autoFaqs}
         channels={channels}
       />

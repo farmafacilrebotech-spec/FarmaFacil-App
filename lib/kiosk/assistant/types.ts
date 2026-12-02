@@ -19,12 +19,29 @@ export type AssistantProductCard = {
   imageUrl?: string | null;
 };
 
+/** Acciones deterministas (FAQ / enlaces) sin OpenAI. */
+export type AssistantReplyAction = {
+  id: string;
+  label: string;
+  kind:
+    | 'link'
+    | 'tel'
+    | 'whatsapp'
+    | 'catalog'
+    | 'orders'
+    | 'consult'
+    | 'maps_qr';
+  href?: string;
+  qrValue?: string;
+};
+
 export type AssistantSendResult =
   | {
       ok: true;
       reply: string;
       escalated: boolean;
       products?: AssistantProductCard[];
+      actions?: AssistantReplyAction[];
     }
   | {
       ok: false;

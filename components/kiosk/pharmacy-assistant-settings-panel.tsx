@@ -32,6 +32,7 @@ type AutoFaqPreview = {
   id: AutoFaqId;
   question: string;
   answer: string;
+  actions?: Array<{ id: string; label: string; kind: string }>;
 };
 
 function FieldStatus({
@@ -270,20 +271,32 @@ export function PharmacyAssistantSettingsPanel({
                   .filter(Boolean)
                   .join(' · ') || '—'
               }`}
-              href={cfgHref}
-              hrefLabel="Ir a Configuración"
+              href={
+                publicContext?.fields.phone === 'available' ? undefined : cfgHref
+              }
+              hrefLabel="Completar en Configuración"
             />
             <FieldStatus
               available={publicContext?.fields.email === 'available'}
               label={`Correo público: ${publicContext?.email ?? '—'}`}
-              href={cfgHref}
-              hrefLabel="Ir a Configuración"
+              href={
+                publicContext?.fields.email === 'available' ? undefined : cfgHref
+              }
+              hrefLabel="Completar en Configuración"
             />
             <FieldStatus
               available={publicContext?.fields.schedule === 'available'}
               label={`Horario: ${publicContext?.schedule ?? '—'}`}
-              href={cfgHref}
-              hrefLabel="Ir a Configuración"
+              href={
+                publicContext?.fields.schedule === 'available'
+                  ? undefined
+                  : cfgHref
+              }
+              hrefLabel="Completar horario en Configuración"
+            />
+            <FieldStatus
+              available={publicContext?.fields.address === 'available'}
+              label={`Dirección completa: ${address ?? '— (localidad sola no basta)'}`}
             />
             <FieldStatus
               available={publicContext?.fields.catalog === 'available'}
@@ -295,9 +308,7 @@ export function PharmacyAssistantSettingsPanel({
             />
             <FieldStatus
               available={false}
-              label="Promociones vigentes: aún no hay módulo de promociones"
-              href={tenantHref(pharmacyId, 'promociones')}
-              hrefLabel="Ver promociones"
+              label="Promociones: sin información en FarmaFácil (módulo no disponible)"
             />
             <FieldStatus
               available={publicContext?.fields.pharmacistConsult === 'available'}

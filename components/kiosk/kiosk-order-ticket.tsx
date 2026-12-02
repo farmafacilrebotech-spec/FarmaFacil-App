@@ -29,7 +29,7 @@ export type KioskTicketData = {
 
 /**
  * Vista de ticket (pantalla + CSS @media print).
- * Alineada con el ticket térmico: logo (marca incluida) → farmacia → Pedido →
+ * Alineada con el ticket térmico: logo → FARMAFÁCIL → farmacia → Pedido →
  * líneas → TOTAL / SUBTOTAL / PENDIENTE DE VALORACIÓN → pago → QR → gracias.
  */
 export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
@@ -54,7 +54,10 @@ export function KioskOrderTicket({ ticket }: { ticket: KioskTicketData }) {
         <div className="flex justify-center">
           <BrandLogo size={72} />
         </div>
-        <p className="mt-2 text-base font-normal text-slate-700">
+        <p className="mt-2 text-sm font-bold tracking-wide text-[#0B0B0B]">
+          FARMAFÁCIL
+        </p>
+        <p className="mt-1 text-base font-normal text-slate-700">
           {ticket.pharmacyName}
         </p>
         <p className="mt-3 text-3xl font-bold tracking-tight">

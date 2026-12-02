@@ -99,7 +99,8 @@ export function buildPharmacyPublicContext(input: {
   const servicesInfo = clean(input.servicesInfo);
   const catalogMode = input.catalogMode === 'own' ? 'own' : 'generic';
   const pharmacistConsultEnabled = input.pharmacistConsultEnabled === true;
-  const hasAddress = Boolean(addressLine || city || postalCode);
+  /** Dirección completa = calle/vía. Ciudad sola no cuenta. */
+  const hasCompleteAddress = Boolean(addressLine);
 
   return {
     pharmacyId: input.pharmacyId,
@@ -121,7 +122,7 @@ export function buildPharmacyPublicContext(input: {
     promotionsAvailable: false,
     fields: {
       displayName: displayName ? 'available' : 'missing',
-      address: hasAddress ? 'available' : 'missing',
+      address: hasCompleteAddress ? 'available' : 'missing',
       phone: phone || whatsapp ? 'available' : 'missing',
       email: email ? 'available' : 'missing',
       schedule: schedule ? 'available' : 'missing',
@@ -139,6 +140,13 @@ export function formatPharmacyAddress(
   return formatAddress(ctx);
 }
 
+/** True solo si hay calle/vía registrada (no basta la localidad). */
+export function hasCompletePharmacyAddress(
+  ctx: Pick<PharmacyPublicContext, 'addressLine'>
+): boolean {
+  return Boolean(ctx.addressLine && ctx.addressLine.trim());
+}
+
 export function formatPharmacyPublicContextForPrompt(
   ctx: PharmacyPublicContext
 ): string {
@@ -146,9 +154,11 @@ export function formatPharmacyPublicContextForPrompt(
   const lines = [
     'Datos públicos sincronizados de la farmacia (única fuente autorizada; no inventes):',
     `- Nombre comercial: ${ctx.displayName}`,
-    address
-      ? `- Dirección: ${address}`
-      : '- Dirección: no publicada. Indica que falta completar y sugiere el mostrador.',
+    hasCompletePharmacyAddress(ctx) && address
+      ? `- Dirección completa: ${address}`
+      : ctx.city
+        ? `- Dirección completa: no publicada (solo localidad: ${ctx.city}). No inventes calle ni uses la ciudad como dirección completa.`
+        : '- Dirección completa: no publicada. Indica que falta completar y sugiere el mostrador.',
     ctx.phone
       ? `- Teléfono público: ${ctx.phone}`
       : '- Teléfono público: no publicado.',
@@ -163,7 +173,7 @@ export function formatPharmacyPublicContextForPrompt(
       ? `- Servicios publicados: ${ctx.servicesInfo}`
       : '- Servicios publicados: no hay listado. No inventes servicios.',
     `- Catálogo: modo ${ctx.catalogMode === 'own' ? 'propio' : 'genérico'}. Orienta solo con coincidencias autorizadas del sistema; precios solo si el sistema los aporta.`,
-    '- Promociones: no hay promociones publicadas en FarmaFácil. No inventes ofertas.',
+    '- Promociones: FarmaFácil no dispone aún de un módulo de promociones. No afirmes que no hay promociones ni inventes ofertas; di que no tienes esa información y sugiere preguntar en el mostrador.',
     `- Pedidos y recogida: el cliente puede solicitar productos desde el catálogo o el kiosko. ${CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm}`,
     ctx.pharmacistConsultEnabled
       ? '- Consultas al farmacéutico: disponibles por el canal digital habilitado o en el mostrador.'

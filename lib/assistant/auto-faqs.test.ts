@@ -3,7 +3,9 @@ import { describe, it } from 'node:test';
 
 import {
   answerAutoFaq,
+  buildGoogleMapsUrl,
   matchDeterministicAutoFaq,
+  matchDeterministicCustomFaq,
   normalizeFaqMatchText,
 } from './auto-faqs.ts';
 import { buildPharmacyPublicContext } from './pharmacy-public-context.ts';
@@ -16,6 +18,7 @@ const ctx = buildPharmacyPublicContext({
   postalCode: '28001',
   city: 'Madrid',
   phone: '910000000',
+  whatsapp: '600111222',
   schedule: 'L-V 9-21',
   servicesInfo: 'Toma de tensión',
   catalogMode: 'own',
@@ -24,11 +27,14 @@ const ctx = buildPharmacyPublicContext({
 
 describe('auto faqs', () => {
   it('normaliza texto para matching', () => {
-    assert.equal(normalizeFaqMatchText('¿Cuál es vuestro horario?'), 'cual es vuestro horario');
+    assert.equal(
+      normalizeFaqMatchText('¿Cuál es vuestro horario?'),
+      'cual es vuestro horario'
+    );
   });
 
   it('responde horario publicado sin inventar', () => {
-    assert.match(answerAutoFaq('hours', ctx), /L-V 9-21/);
+    assert.match(answerAutoFaq('hours', ctx).answer, /L-V 9-21/);
   });
 
   it('indica ausencia sin inventar teléfono', () => {
@@ -36,7 +42,31 @@ describe('auto faqs', () => {
       pharmacyId: ctx.pharmacyId,
       visibleName: 'Farmacia Centro',
     });
-    assert.match(answerAutoFaq('phone', empty), /No tengo/);
+    assert.match(answerAutoFaq('phone', empty).answer, /No tengo/);
+  });
+
+  it('no trata la ciudad como dirección completa ni inventa Maps', () => {
+    const cityOnly = buildPharmacyPublicContext({
+      pharmacyId: ctx.pharmacyId,
+      visibleName: 'Farmacia Centro',
+      city: 'Madrid',
+    });
+    assert.equal(buildGoogleMapsUrl(cityOnly), null);
+    assert.match(answerAutoFaq('location', cityOnly).answer, /dirección completa|mostrador/i);
+    assert.equal(answerAutoFaq('location', cityOnly).actions.length, 0);
+  });
+
+  it('añade Maps/tel/WhatsApp con datos verificados', () => {
+    const loc = answerAutoFaq('location', ctx, { channel: 'customer_portal' });
+    assert.ok(loc.actions.some((a) => a.kind === 'link' && a.href?.includes('google.com/maps')));
+    const phone = answerAutoFaq('phone', ctx);
+    assert.ok(phone.actions.some((a) => a.kind === 'tel'));
+    assert.ok(phone.actions.some((a) => a.kind === 'whatsapp' && a.href?.includes('wa.me')));
+  });
+
+  it('en kiosko usa QR para Maps', () => {
+    const loc = answerAutoFaq('how_to_arrive', ctx, { channel: 'kiosk' });
+    assert.ok(loc.actions.some((a) => a.kind === 'maps_qr' && a.qrValue));
   });
 
   it('intercepta pregunta de horario sin OpenAI', () => {
@@ -52,5 +82,19 @@ describe('auto faqs', () => {
       ctx
     );
     assert.equal(hit, null);
+  });
+
+  it('resuelve FAQ personalizada sin OpenAI', () => {
+    const hit = matchDeterministicCustomFaq(
+      '¿Ofrecéis sistemas personalizados de dosificación?',
+      [
+        {
+          question: '¿Ofrecéis sistemas personalizados de dosificación (SPD)?',
+          answer: 'Sí, consulta en mostrador para el servicio SPD.',
+        },
+      ]
+    );
+    assert.ok(hit);
+    assert.match(hit!.answer, /SPD/);
   });
 });

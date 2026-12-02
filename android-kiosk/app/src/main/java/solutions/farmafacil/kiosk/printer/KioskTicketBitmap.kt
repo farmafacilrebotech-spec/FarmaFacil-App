@@ -15,12 +15,12 @@ import kotlin.math.roundToInt
  * Renderer de ticket kiosko (producción, papel 80 mm).
  *
  * Jerarquía aceptada (Pedido 0015 + cierre 0192):
- * logo circular (incluye marca) → farmacia → Pedido N → líneas →
+ * logo circular → FARMAFÁCIL → farmacia → Pedido N → líneas →
  * TOTAL / SUBTOTAL / PENDIENTE DE VALORACIÓN → pago → QR → «Gracias…».
  */
 object KioskTicketBitmap {
 
-    /** Solo referencia; el logo monocromo ya incluye la marca (no se imprime). */
+    /** Título de marca entre logo y nombre de farmacia (web + térmica). */
     const val BRAND = "FARMAFÁCIL"
 
     const val PENDING_VALUATION = "Pendiente de valoración"
@@ -48,8 +48,8 @@ object KioskTicketBitmap {
      */
     data class Content(
         val headline: String,
-        /** Vacío en producción: el logo ya incluye FARMAFÁCIL. */
-        val brand: String = "",
+        /** Título FARMAFÁCIL entre logo y farmacia. */
+        val brand: String = BRAND,
         val pharmacyName: String,
         val ticketNumber: String,
         val items: List<ItemLine>,
@@ -102,7 +102,7 @@ object KioskTicketBitmap {
                 }
                 return Content(
                     headline = "Pedido ${payload.displayNumber}",
-                    brand = "",
+                    brand = BRAND,
                     pharmacyName = payload.pharmacyName,
                     ticketNumber = payload.displayNumber,
                     items = items,
@@ -120,7 +120,7 @@ object KioskTicketBitmap {
             fun sampleDebugV2(): Content {
                 return Content(
                     headline = "PRUEBA GRANDE V2",
-                    brand = "",
+                    brand = BRAND,
                     pharmacyName = "Farmacia de prueba",
                     ticketNumber = "FF-0001",
                     items = listOf(
@@ -216,7 +216,7 @@ object KioskTicketBitmap {
         val edge = max(20, (w * 0.038f).roundToInt())
         val contentWidth = (w - 2 * edge).toFloat()
 
-        // Pedido destacado; TOTAL el mayor. Marca solo en el logo.
+        // Pedido destacado; TOTAL el mayor. Marca bajo el logo.
         val brandPaint = paint(Typeface.BOLD, sizeFor(w, 0.065f, 20f, 32f))
         val pharmacyPaint = paint(Typeface.NORMAL, sizeFor(w, 0.050f, 16f, 26f))
         val headlinePaint = paint(Typeface.BOLD, sizeFor(w, 0.095f, 30f, 46f))

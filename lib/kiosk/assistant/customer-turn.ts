@@ -4,9 +4,12 @@ import {
   isCustomerAssistantWebEnabled,
 } from '@/lib/assistant/channels';
 import {
+  ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
   formatAutoFaqsForPrompt,
   matchDeterministicAutoFaq,
+  matchDeterministicCustomFaq,
 } from '@/lib/assistant/auto-faqs';
+import { resolvePharmacistConsultEnabled } from '@/lib/kiosk/assistant/pharmacist-consult';
 import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
 import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 import { estimateAssistantCostCents } from '@/lib/kiosk/assistant/cost';
@@ -98,10 +101,11 @@ export async function sendCustomerAssistantMessage(input: {
       runtime.ok && runtime.context.mode === 'contracted'
         ? 'contracted'
         : 'demo';
-    const pharmacistConsultEnabled =
-      runtime.ok &&
-      runtime.context.mode === 'contracted' &&
-      runtime.context.pharmacistConsultEnabled === true;
+    const pharmacistConsultEnabled = resolvePharmacistConsultEnabled({
+      mode,
+      entitlementFlag:
+        runtime.ok && runtime.context.pharmacistConsultEnabled === true,
+    });
     return {
       ok: true,
       reply: resolveConsultPharmacistReply({
@@ -156,17 +160,15 @@ export async function sendCustomerAssistantMessage(input: {
     runtimePeek.ok
       ? await loadPharmacyPublicContext(runtimePeek.context.pharmacyId)
       : null;
-  if (publicCtx) {
+  if (publicCtx && runtimePeek.ok) {
+    const consultOn = resolvePharmacistConsultEnabled({
+      mode: runtimePeek.context.mode,
+      entitlementFlag: runtimePeek.context.pharmacistConsultEnabled,
+    });
     const auto = matchDeterministicAutoFaq(
       normalized.text,
-      {
-        ...publicCtx,
-        pharmacistConsultEnabled:
-          runtimePeek.ok &&
-          runtimePeek.context.mode === 'contracted' &&
-          runtimePeek.context.pharmacistConsultEnabled,
-      },
-      'customer_portal'
+      { ...publicCtx, pharmacistConsultEnabled: consultOn },
+      { channel: 'customer_portal', publicId }
     );
     if (auto) {
       return {
@@ -174,7 +176,22 @@ export async function sendCustomerAssistantMessage(input: {
         reply: auto.answer,
         escalated: false,
         products: [],
+        actions: auto.actions,
       };
+    }
+    if (runtimePeek.context.mode === 'contracted') {
+      const custom = matchDeterministicCustomFaq(
+        normalized.text,
+        runtimePeek.context.settings.faqs
+      );
+      if (custom) {
+        return {
+          ok: true,
+          reply: custom.answer,
+          escalated: false,
+          products: [],
+        };
+      }
     }
   }
 
@@ -188,8 +205,7 @@ export async function sendCustomerAssistantMessage(input: {
     return {
       ok: false,
       code: 'config_missing',
-      message:
-        'El asistente aún no está configurado en este entorno. Acércate al mostrador.',
+      message: ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
     };
   }
 
@@ -248,13 +264,15 @@ export async function sendCustomerAssistantMessage(input: {
     { role: 'user' as const, content: normalized.text },
   ];
 
+  const consultOn = resolvePharmacistConsultEnabled({
+    mode: turn.context.mode,
+    entitlementFlag: turn.context.pharmacistConsultEnabled,
+  });
   const ctxForPrompt =
     publicCtx && turn.context.mode === 'contracted'
       ? {
           ...publicCtx,
-          pharmacistConsultEnabled:
-            turn.context.mode === 'contracted' &&
-            turn.context.pharmacistConsultEnabled,
+          pharmacistConsultEnabled: consultOn,
         }
       : null;
 
@@ -266,15 +284,16 @@ export async function sendCustomerAssistantMessage(input: {
         mode: turn.context.mode,
         catalogAccess:
           turn.context.mode === 'contracted' && turn.context.catalogAccess,
-        pharmacistConsultEnabled:
-          turn.context.mode === 'contracted' &&
-          turn.context.pharmacistConsultEnabled,
+        pharmacistConsultEnabled: consultOn,
         settings: promptSettings,
         publicContextBlock: ctxForPrompt
           ? formatPharmacyPublicContextForPrompt(ctxForPrompt)
           : null,
         autoFaqsBlock: ctxForPrompt
-          ? formatAutoFaqsForPrompt(ctxForPrompt, 'customer_portal')
+          ? formatAutoFaqsForPrompt(ctxForPrompt, {
+              channel: 'customer_portal',
+              publicId,
+            })
           : null,
       },
       catalogGrounding,

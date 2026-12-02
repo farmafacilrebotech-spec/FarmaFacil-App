@@ -33,6 +33,8 @@ async function blobToBase64(blob: Blob): Promise<string> {
 export type VoiceDictationControlProps = {
   disabled?: boolean;
   className?: string;
+  /** Tamaño del botón mic (kiosko más grande). */
+  size?: 'default' | 'kiosk';
   /**
    * Recibe audio para transcribir en servidor.
    * El texto NO se envía al asistente: el padre lo pone en el textarea.
@@ -53,6 +55,7 @@ export type VoiceDictationControlProps = {
 export function VoiceDictationControl({
   disabled,
   className,
+  size = 'default',
   onAudioReady,
   onTranscript,
   onError,
@@ -193,41 +196,69 @@ export function VoiceDictationControl({
   }
 
   const seconds = Math.floor(elapsedMs / 1000);
+  const isKiosk = size === 'kiosk';
+  const micBtn = isKiosk
+    ? 'inline-flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white text-slate-800 shadow-sm disabled:opacity-50'
+    : 'inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 disabled:opacity-50';
+  const stopBtn = isKiosk
+    ? 'inline-flex h-14 items-center gap-2 rounded-2xl bg-red-600 px-5 text-base font-semibold text-white'
+    : 'inline-flex h-10 items-center gap-2 rounded-full bg-red-600 px-3 text-sm font-medium text-white';
 
   return (
-    <div className={cn('flex items-center gap-2', className)}>
+    <div className={cn('flex flex-wrap items-center gap-2', className)}>
       {phase === 'recording' ? (
         <>
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 font-semibold text-red-700',
+              isKiosk ? 'text-base' : 'text-xs'
+            )}
+            aria-live="polite"
+          >
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-600" />
+            </span>
+            Escuchando… {seconds}s
+          </span>
           <button
             type="button"
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-red-600 px-3 text-sm font-medium text-white"
+            className={stopBtn}
             onClick={() => void finishRecording(true)}
           >
-            <Square className="h-3.5 w-3.5 fill-current" />
-            Detener ({seconds}s)
+            <Square className={cn(isKiosk ? 'h-4 w-4' : 'h-3.5 w-3.5', 'fill-current')} />
+            Detener
           </button>
           <button
             type="button"
-            className="text-xs font-medium text-slate-600 underline"
+            className={cn(
+              'font-medium text-slate-600 underline',
+              isKiosk ? 'text-sm' : 'text-xs'
+            )}
             onClick={() => void finishRecording(false)}
           >
             Cancelar
           </button>
         </>
       ) : phase === 'transcribing' ? (
-        <span className="inline-flex items-center gap-2 text-xs text-slate-600">
+        <span
+          className={cn(
+            'inline-flex items-center gap-2 text-slate-600',
+            isKiosk ? 'text-sm' : 'text-xs'
+          )}
+        >
           <Loader2 className="h-4 w-4 animate-spin" />
-          Transcribiendo… (revisa el texto antes de enviar)
+          Transcribiendo… Revisa el texto antes de enviar
         </span>
       ) : (
         <button
           type="button"
           disabled={disabled}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 disabled:opacity-50"
+          className={micBtn}
           aria-label="Dictar por voz"
           onClick={() => void startRecording()}
         >
-          <Mic className="h-4 w-4" />
+          <Mic className={isKiosk ? 'h-7 w-7' : 'h-4 w-4'} />
         </button>
       )}
     </div>

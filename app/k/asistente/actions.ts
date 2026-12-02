@@ -34,12 +34,15 @@ import type {
 import { loadAssistantRuntimeStatus } from '@/lib/kiosk/assistant/runtime';
 import { requireValidKioskDeviceSession } from '@/lib/kiosk/device-session';
 import { loadKioskHomeContext } from '@/lib/kiosk/home-context';
-import { matchDeterministicAutoFaq } from '@/lib/assistant/auto-faqs';
 import {
+  ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
   formatAutoFaqsForPrompt,
+  matchDeterministicAutoFaq,
+  matchDeterministicCustomFaq,
 } from '@/lib/assistant/auto-faqs';
 import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
 import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
+import { resolvePharmacistConsultEnabled } from '@/lib/kiosk/assistant/pharmacist-consult';
 
 /**
  * Envía un turno al asistente. La farmacia sale solo de la sesión validada.
@@ -86,10 +89,11 @@ export async function sendKioskAssistantMessageAction(input: {
       runtime.ok && runtime.context.mode === 'contracted'
         ? 'contracted'
         : 'demo';
-    const pharmacistConsultEnabled =
-      runtime.ok &&
-      runtime.context.mode === 'contracted' &&
-      runtime.context.pharmacistConsultEnabled === true;
+    const pharmacistConsultEnabled = resolvePharmacistConsultEnabled({
+      mode,
+      entitlementFlag:
+        runtime.ok && runtime.context.pharmacistConsultEnabled === true,
+    });
     return {
       ok: true,
       reply: resolveConsultPharmacistReply({
@@ -140,15 +144,14 @@ export async function sendKioskAssistantMessageAction(input: {
       ? await loadPharmacyPublicContext(session.session.pharmacyId)
       : null;
   if (publicCtx && runtimePeek.ok) {
+    const consultOn = resolvePharmacistConsultEnabled({
+      mode: runtimePeek.context.mode,
+      entitlementFlag: runtimePeek.context.pharmacistConsultEnabled,
+    });
     const auto = matchDeterministicAutoFaq(
       normalized.text,
-      {
-        ...publicCtx,
-        pharmacistConsultEnabled:
-          runtimePeek.context.mode === 'contracted' &&
-          runtimePeek.context.pharmacistConsultEnabled,
-      },
-      'kiosk'
+      { ...publicCtx, pharmacistConsultEnabled: consultOn },
+      { channel: 'kiosk' }
     );
     if (auto) {
       return {
@@ -156,7 +159,22 @@ export async function sendKioskAssistantMessageAction(input: {
         reply: auto.answer,
         escalated: false,
         products: [],
+        actions: auto.actions,
       };
+    }
+    if (runtimePeek.context.mode === 'contracted') {
+      const custom = matchDeterministicCustomFaq(
+        normalized.text,
+        runtimePeek.context.settings.faqs
+      );
+      if (custom) {
+        return {
+          ok: true,
+          reply: custom.answer,
+          escalated: false,
+          products: [],
+        };
+      }
     }
   }
 
@@ -170,8 +188,7 @@ export async function sendKioskAssistantMessageAction(input: {
     return {
       ok: false,
       code: 'config_missing',
-      message:
-        'El asistente aún no está configurado en este entorno. Puedes consultar al farmacéutico en el mostrador.',
+      message: ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
     };
   }
 
@@ -250,13 +267,15 @@ export async function sendKioskAssistantMessageAction(input: {
     { role: 'user' as const, content: normalized.text },
   ];
 
+  const consultOn = resolvePharmacistConsultEnabled({
+    mode: turn.context.mode,
+    entitlementFlag: turn.context.pharmacistConsultEnabled,
+  });
   const publicContextBlock =
     turn.context.mode === 'contracted' && publicCtx
       ? formatPharmacyPublicContextForPrompt({
           ...publicCtx,
-          pharmacistConsultEnabled:
-            turn.context.mode === 'contracted' &&
-            turn.context.pharmacistConsultEnabled,
+          pharmacistConsultEnabled: consultOn,
         })
       : null;
   const autoFaqsBlock =
@@ -264,11 +283,9 @@ export async function sendKioskAssistantMessageAction(input: {
       ? formatAutoFaqsForPrompt(
           {
             ...publicCtx,
-            pharmacistConsultEnabled:
-              turn.context.mode === 'contracted' &&
-              turn.context.pharmacistConsultEnabled,
+            pharmacistConsultEnabled: consultOn,
           },
-          'kiosk'
+          { channel: 'kiosk' }
         )
       : null;
 
@@ -280,9 +297,7 @@ export async function sendKioskAssistantMessageAction(input: {
         mode: turn.context.mode,
         catalogAccess:
           turn.context.mode === 'contracted' && turn.context.catalogAccess,
-        pharmacistConsultEnabled:
-          turn.context.mode === 'contracted' &&
-          turn.context.pharmacistConsultEnabled,
+        pharmacistConsultEnabled: consultOn,
         settings: promptSettings,
         publicContextBlock,
         autoFaqsBlock,

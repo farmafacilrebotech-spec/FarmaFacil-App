@@ -2,7 +2,14 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Loader2, MessageCircle, Send, X } from 'lucide-react';
+import {
+  Loader2,
+  MessageCircle,
+  Package,
+  Send,
+  ShoppingCart,
+  X,
+} from 'lucide-react';
 
 import {
   getCustomerAssistantStatusAction,
@@ -10,12 +17,17 @@ import {
   transcribeCustomerAssistantAudioAction,
 } from '@/app/e/[publicId]/asistente/actions';
 import { VoiceDictationControl } from '@/components/assistant/voice-dictation-control';
+import { ScannableQr } from '@/components/kiosk/scannable-qr';
 import {
   ASSISTANT_MAX_HISTORY_MESSAGES,
   ASSISTANT_MAX_USER_CHARS,
   type AssistantChatMessage,
   type AssistantProductCard,
+  type AssistantReplyAction,
 } from '@/lib/kiosk/assistant/types';
+import {
+  formatKioskProductPrice,
+} from '@/lib/kiosk/catalog-display';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -37,9 +49,14 @@ export function CustomerAssistantSheet({
   const [gateMessage, setGateMessage] = React.useState<string | null>(null);
   const [welcome, setWelcome] = React.useState('');
   const [assistantName, setAssistantName] = React.useState('Asistente');
+  const [pharmacistConsultEnabled, setPharmacistConsultEnabled] =
+    React.useState(false);
   const [messages, setMessages] = React.useState<AssistantChatMessage[]>([]);
   const [productsByIdx, setProductsByIdx] = React.useState<
     Record<number, AssistantProductCard[]>
+  >({});
+  const [actionsByIdx, setActionsByIdx] = React.useState<
+    Record<number, AssistantReplyAction[]>
   >({});
   const [draft, setDraft] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -63,6 +80,10 @@ export function CustomerAssistantSheet({
         status.context.settings.welcomeMessage ||
           'Puedo orientarte sobre el catálogo de esta farmacia. No sustituyo al farmacéutico.'
       );
+      setPharmacistConsultEnabled(
+        status.context.mode === 'contracted' &&
+          status.context.pharmacistConsultEnabled === true
+      );
     })();
     return () => {
       cancelled = true;
@@ -75,7 +96,7 @@ export function CustomerAssistantSheet({
 
   if (!available) {
     return (
-      <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 max-w-[14rem] rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-md">
+      <div className="fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-4 z-40 max-w-[12rem] rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-md">
         {gateMessage ||
           'El asistente digital no está disponible. Acércate al mostrador.'}
       </div>
@@ -84,7 +105,9 @@ export function CustomerAssistantSheet({
 
   async function send(intent?: 'consult_pharmacist') {
     if (busy) return;
-    const text = intent ? draft || 'Quiero consultar al farmacéutico.' : draft.trim();
+    const text = intent
+      ? draft || 'Quiero consultar al farmacéutico.'
+      : draft.trim();
     if (!intent && !text) return;
     setBusy(true);
     setError(null);
@@ -110,39 +133,152 @@ export function CustomerAssistantSheet({
     }
     setMessages((m) => {
       const next = [...m, { role: 'assistant' as const, content: res.reply }];
+      const idx = next.length - 1;
       if (res.products?.length) {
-        setProductsByIdx((prev) => ({
-          ...prev,
-          [next.length - 1]: res.products!,
-        }));
+        setProductsByIdx((prev) => ({ ...prev, [idx]: res.products! }));
+      }
+      if (res.actions?.length) {
+        setActionsByIdx((prev) => ({ ...prev, [idx]: res.actions! }));
       }
       return next;
     });
   }
 
+  function renderActions(actions: AssistantReplyAction[]) {
+    return (
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {actions.map((action) => {
+          if (action.kind === 'maps_qr' && action.qrValue) {
+            return (
+              <li key={action.id} className="w-full">
+                <p className="mb-1 text-[11px] font-medium text-slate-600">
+                  {action.label}
+                </p>
+                <ScannableQr value={action.qrValue} size={140} />
+              </li>
+            );
+          }
+          if (action.kind === 'consult') {
+            if (!pharmacistConsultEnabled) return null;
+            return (
+              <li key={action.id}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800"
+                  onClick={() => void send('consult_pharmacist')}
+                >
+                  {action.label}
+                </button>
+              </li>
+            );
+          }
+          if (!action.href) return null;
+          const external =
+            action.href.startsWith('http') ||
+            action.href.startsWith('tel:') ||
+            action.href.startsWith('https://wa.me');
+          if (external) {
+            return (
+              <li key={action.id}>
+                <a
+                  href={action.href}
+                  target={action.href.startsWith('tel:') ? undefined : '_blank'}
+                  rel="noopener noreferrer"
+                  className="inline-flex rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+                >
+                  {action.label}
+                </a>
+              </li>
+            );
+          }
+          return (
+            <li key={action.id}>
+              <Link
+                href={action.href}
+                className="inline-flex rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+              >
+                {action.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  function renderProductCards(products: AssistantProductCard[]) {
+    return (
+      <ul className="mt-2 space-y-2">
+        {products.map((p) => (
+          <li key={p.id}>
+            <article className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-2.5">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
+                {p.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={p.imageUrl}
+                    alt=""
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <Package className="h-7 w-7" aria-hidden />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-2 text-sm font-semibold text-slate-900">
+                  {p.name}
+                </p>
+                <p className="mt-0.5 text-sm font-bold text-[#1ABBB3]">
+                  {formatKioskProductPrice({
+                    price: p.price,
+                    source: null,
+                  })}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <Link
+                    href={`/e/${publicId}/catalogo?q=${encodeURIComponent(p.name)}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1ABBB3] px-3 text-xs font-semibold text-white"
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                    Ver / añadir
+                  </Link>
+                </div>
+              </div>
+            </article>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
     <>
+      {/* FAB compacto turquesa, a la izquierda para no tapar carrito/Añadir. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-lg"
+        className="fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-[max(0.75rem,env(safe-area-inset-left))] z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#1ABBB3] text-white shadow-lg shadow-teal-900/20"
         aria-label="Pregunta al asistente"
       >
-        <MessageCircle className="h-4 w-4" />
-        Asistente
+        <MessageCircle className="h-5 w-5" />
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
           <div
-            className="flex h-[min(92vh,720px)] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+            className="flex max-h-[min(92dvh,720px)] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+            style={{
+              paddingTop: 'max(0.25rem, env(safe-area-inset-top))',
+              marginBottom: 'env(safe-area-inset-bottom)',
+            }}
             role="dialog"
             aria-modal="true"
             aria-label={assistantName}
           >
-            <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
+            <header className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3">
+              <div className="min-w-0 pr-2">
+                <p className="truncate text-sm font-semibold text-slate-900">
                   {assistantName}
                 </p>
                 <p className="text-[11px] text-slate-500">
@@ -182,23 +318,12 @@ export function CustomerAssistantSheet({
                   >
                     {msg.content}
                   </div>
-                  {productsByIdx[idx]?.length ? (
-                    <ul className="space-y-1.5 pl-1">
-                      {productsByIdx[idx]!.map((p) => (
-                        <li key={p.id}>
-                          <Link
-                            href={`/e/${publicId}/catalogo?q=${encodeURIComponent(p.name)}`}
-                            className="block rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800"
-                          >
-                            {p.name}
-                            <span className="mt-0.5 block font-normal text-slate-500">
-                              Ver en catálogo · precio y stock a confirmar
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                  {actionsByIdx[idx]?.length
+                    ? renderActions(actionsByIdx[idx]!)
+                    : null}
+                  {productsByIdx[idx]?.length
+                    ? renderProductCards(productsByIdx[idx]!)
+                    : null}
                 </div>
               ))}
               {error ? (
@@ -219,16 +344,27 @@ export function CustomerAssistantSheet({
               ) : null}
             </div>
 
-            <footer className="space-y-2 border-t border-slate-100 px-4 py-3">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700"
-                  onClick={() => void send('consult_pharmacist')}
-                >
-                  Consultar al farmacéutico
-                </button>
+            <footer
+              className="space-y-2 border-t border-slate-100 px-4 py-3"
+              style={{
+                paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+              }}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {pharmacistConsultEnabled ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700"
+                    onClick={() => void send('consult_pharmacist')}
+                  >
+                    Consultar al farmacéutico
+                  </button>
+                ) : (
+                  <span className="rounded-full border border-slate-100 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
+                    Consulta en mostrador
+                  </span>
+                )}
                 {voiceEnabled ? (
                   <VoiceDictationControl
                     disabled={busy}
@@ -262,7 +398,7 @@ export function CustomerAssistantSheet({
                 <button
                   type="button"
                   disabled={busy || !draft.trim()}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-slate-900 text-white disabled:opacity-40"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#1ABBB3] text-white disabled:opacity-40"
                   aria-label="Enviar"
                   onClick={() => void send()}
                 >

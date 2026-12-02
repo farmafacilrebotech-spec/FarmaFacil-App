@@ -24,6 +24,7 @@ import { transcribeKioskAssistantAudioAction } from '@/app/k/asistente/transcrib
 import { VoiceDictationControl } from '@/components/assistant/voice-dictation-control';
 import { CONSULT_PHARMACIST_QUICK_REPLY } from '@/lib/kiosk/assistant/safety';
 import { KioskAssistantProductCards } from '@/components/kiosk/kiosk-assistant-product-cards';
+import { ScannableQr } from '@/components/kiosk/scannable-qr';
 import { useKioskCart } from '@/components/kiosk/kiosk-cart-provider';
 import {
   ASSISTANT_IDLE_MS,
@@ -44,6 +45,7 @@ import {
   ASSISTANT_MAX_USER_CHARS,
   type AssistantChatMessage,
   type AssistantProductCard,
+  type AssistantReplyAction,
 } from '@/lib/kiosk/assistant/types';
 import { getOrCreateClientTurn } from '@/lib/kiosk/client-turn-state';
 import { endKioskClientPurchaseSession } from '@/lib/kiosk/end-client-purchase-session';
@@ -140,6 +142,9 @@ export function KioskAssistantView({
   ]);
   const [productsByMessage, setProductsByMessage] = React.useState<
     Record<number, AssistantProductCard[]>
+  >({});
+  const [actionsByMessage, setActionsByMessage] = React.useState<
+    Record<number, AssistantReplyAction[]>
   >({});
   const [activeConsults, setActiveConsults] = React.useState<
     AssistantActiveConsult[]
@@ -566,6 +571,14 @@ export function KioskAssistantView({
           }));
         });
       }
+      if (result.actions && result.actions.length > 0) {
+        queueMicrotask(() => {
+          setActionsByMessage((map) => ({
+            ...map,
+            [assistantIdx]: result.actions!,
+          }));
+        });
+      }
       return next;
     });
   }
@@ -642,6 +655,47 @@ export function KioskAssistantView({
               >
                 {m.content}
               </div>
+              {m.role === 'assistant' && actionsByMessage[i]?.length ? (
+                <div className="mt-2 flex w-full max-w-[92%] flex-wrap gap-2 sm:max-w-[85%]">
+                  {actionsByMessage[i]!.map((action) => {
+                    if (action.kind === 'maps_qr' && action.qrValue) {
+                      return (
+                        <div
+                          key={action.id}
+                          className="flex w-full flex-col items-center gap-2 rounded-2xl bg-white p-3 ring-1 ring-slate-200/70"
+                        >
+                          <p className="text-center text-sm font-medium text-slate-700">
+                            {action.label}
+                          </p>
+                          <ScannableQr value={action.qrValue} size={160} />
+                        </div>
+                      );
+                    }
+                    if (action.kind === 'consult') {
+                      return digitalConsultEnabled ? (
+                        <button
+                          key={action.id}
+                          type="button"
+                          className="rounded-2xl bg-[#0B0B0B] px-4 py-2 text-sm font-semibold text-white"
+                          onClick={openConsultComposer}
+                        >
+                          {action.label}
+                        </button>
+                      ) : null;
+                    }
+                    if (!action.href) return null;
+                    return (
+                      <Link
+                        key={action.id}
+                        href={action.href}
+                        className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800"
+                      >
+                        {action.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
               {m.role === 'assistant' && productsByMessage[i]?.length ? (
                 <div className="mt-1 w-full max-w-[92%] sm:max-w-[85%]">
                   <KioskAssistantProductCards
@@ -780,6 +834,7 @@ export function KioskAssistantView({
           <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:gap-3">
             {voiceEnabled ? (
               <VoiceDictationControl
+                size="kiosk"
                 disabled={sending}
                 onAudioReady={async (audio) => {
                   const r = await transcribeKioskAssistantAudioAction(audio);
