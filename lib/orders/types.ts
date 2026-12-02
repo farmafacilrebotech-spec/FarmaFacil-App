@@ -87,6 +87,12 @@ export type PharmacyOrderSummary = {
   quoteLegacyTotalOnly: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Perfil cliente vinculado (072). null = invitado / no vinculado. */
+  customerProfileId?: string | null;
+  /** Superficie de captura (122). null = histórico desconocido. */
+  originSurface?: string | null;
+  /** Clase de dispositivo al crear (122). null = histórico desconocido. */
+  originDeviceClass?: string | null;
 };
 
 export type OrderLineAvailabilityStatus =

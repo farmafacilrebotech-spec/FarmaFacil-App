@@ -7,6 +7,20 @@ import {
   type PublicRequestErrorCode,
   type PublicRequestLineInput,
 } from '@/lib/kiosk/public-catalog-request-validation';
+import { issuePublicQrOrderAccessUrl } from '@/lib/orders/order-access-token';
+
+export type PublicOrderOriginSurface =
+  | 'qr_catalog'
+  | 'customer_app'
+  | 'kiosk'
+  | 'counter'
+  | 'other';
+
+export type PublicOrderOriginDeviceClass =
+  | 'mobile'
+  | 'desktop'
+  | 'other'
+  | 'unknown';
 
 export type CreatePublicCatalogRequestOk = {
   ok: true;
@@ -23,6 +37,8 @@ export type CreatePublicCatalogRequestOk = {
   pricingPending: boolean;
   /** Pedido asociado a auth.uid() customer|both (RPC 072). */
   linkedToCustomer: boolean;
+  /** URL /o/{token} para seguimiento (si la mig. 122 está aplicada). */
+  trackingUrl: string | null;
 };
 
 export type CreatePublicCatalogRequestResult =
@@ -44,6 +60,8 @@ export async function createPublicCatalogRequest(input: {
    * false = pedido invitado aunque haya sesión (dispositivos compartidos).
    */
   linkToCustomer?: boolean;
+  originSurface?: PublicOrderOriginSurface;
+  originDeviceClass?: PublicOrderOriginDeviceClass;
 }): Promise<CreatePublicCatalogRequestResult> {
   const validated = validatePublicCatalogRequestInput(input);
   if (!validated.ok) {
@@ -142,6 +160,26 @@ export async function createPublicCatalogRequest(input: {
     payload.pricing_pending === true ||
     paymentStatus === 'pending_confirmation';
 
+  // Metadatos de origen (best-effort; no bloquea el pedido).
+  if (input.originSurface || input.originDeviceClass) {
+    void supabase.rpc('ff_public_qr_set_order_origin_v1', {
+      p_public_id: validated.publicId,
+      p_client_request_id: validated.clientRequestId,
+      p_origin_surface: input.originSurface ?? null,
+      p_origin_device_class: input.originDeviceClass ?? null,
+    });
+  }
+
+  // Token de seguimiento público (best-effort si mig. 122 aplicada).
+  let trackingUrl: string | null = null;
+  const issued = await issuePublicQrOrderAccessUrl({
+    publicId: validated.publicId,
+    clientRequestId: validated.clientRequestId,
+  });
+  if (issued.ok) {
+    trackingUrl = issued.url;
+  }
+
   return {
     ok: true,
     idempotent: payload.idempotent === true,
@@ -158,5 +196,6 @@ export async function createPublicCatalogRequest(input: {
     paymentStatus,
     pricingPending,
     linkedToCustomer: payload.linked_to_customer === true,
+    trackingUrl,
   };
 }

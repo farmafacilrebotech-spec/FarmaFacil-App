@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/commercial/quote-pdf/route.ts": {
+      "includeFiles": "node_modules/@sparticuz/chromium/**",
+      "maxDuration": 120
+    }
+  }
+}

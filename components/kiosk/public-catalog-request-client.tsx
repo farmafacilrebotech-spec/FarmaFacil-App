@@ -1,9 +1,19 @@
 'use client';
 
 import * as React from 'react';
-import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Check,
+  Copy,
+  Minus,
+  Plus,
+  Share2,
+  ShoppingBag,
+  X,
+} from 'lucide-react';
 
 import { submitPublicCatalogRequestAction } from '@/app/e/[publicId]/catalogo/actions';
+import { PharmacyLogo } from '@/components/brand';
 import type { PublicCatalogItem } from '@/lib/kiosk/public-catalog';
 import type { PharmacyCatalogMode } from '@/lib/catalog/catalog-mode';
 import {
@@ -27,6 +37,28 @@ import {
 } from '@/lib/catalog/category-icons';
 import { resolveCatalogCategoryIcon } from '@/lib/catalog/taxonomy';
 import { resolveProductIllustration } from '@/lib/catalog/product-illustration';
+import { ORDER_STATUS_LABELS } from '@/lib/orders/labels';
+import type { OrderStatus } from '@/lib/orders/types';
+
+function detectOriginSurface(): 'qr_catalog' | 'customer_app' | 'other' {
+  if (typeof window === 'undefined') return 'qr_catalog';
+  try {
+    if (window.matchMedia('(display-mode: standalone)').matches) {
+      return 'customer_app';
+    }
+  } catch {
+    /* ignore */
+  }
+  return 'qr_catalog';
+}
+
+function detectDeviceClass(): 'mobile' | 'desktop' | 'other' | 'unknown' {
+  if (typeof window === 'undefined') return 'unknown';
+  const ua = navigator.userAgent || '';
+  if (/Mobi|Android|iPhone|iPad|iPod/i.test(ua)) return 'mobile';
+  if (/Windows|Macintosh|Linux/i.test(ua)) return 'desktop';
+  return 'other';
+}
 
 type Props = {
   publicId: string;
@@ -89,7 +121,14 @@ export function PublicCatalogRequestClient({
     displayNumber: string;
     pharmacyName: string;
     linkedToCustomer: boolean;
+    trackingUrl: string | null;
+    orderStatus: string;
+    pricingPending: boolean;
+    totalAmount: number;
+    currency: string;
+    lines: Array<{ name: string; quantity: number }>;
   } | null>(null);
+  const [copied, setCopied] = React.useState(false);
   const requestIdRef = React.useRef<string | null>(null);
 
   const showContactForm =
@@ -228,6 +267,11 @@ export function PublicCatalogRequestClient({
           : `pub-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     }
 
+    const linesSnapshot = cart.lines.map((l) => ({
+      name: l.name,
+      quantity: l.quantity,
+    }));
+
     const result = await submitPublicCatalogRequestAction({
       publicId,
       clientRequestId: requestIdRef.current,
@@ -240,6 +284,8 @@ export function PublicCatalogRequestClient({
       privacyAccepted: privacy,
       customerNote: noteText.trim() || undefined,
       linkToCustomer,
+      originSurface: detectOriginSurface(),
+      originDeviceClass: detectDeviceClass(),
     });
 
     setBusy(false);
@@ -253,44 +299,186 @@ export function PublicCatalogRequestClient({
       displayNumber: result.displayNumber,
       pharmacyName: result.pharmacyName || pharmacyName,
       linkedToCustomer: result.linkedToCustomer,
+      trackingUrl: result.trackingUrl,
+      orderStatus: result.orderStatus,
+      pricingPending: result.pricingPending,
+      totalAmount: result.totalAmount,
+      currency: result.currency,
+      lines: linesSnapshot,
     });
+    setCopied(false);
     clearCartPersistently();
     resetCheckoutForm();
     setPanelOpen(false);
   }
 
   if (confirmation) {
+    const statusLabel =
+      ORDER_STATUS_LABELS[confirmation.orderStatus as OrderStatus] ??
+      confirmation.orderStatus;
+    const amountLabel = confirmation.pricingPending
+      ? 'Importe pendiente de valoración por la farmacia'
+      : new Intl.NumberFormat('es-ES', {
+          style: 'currency',
+          currency: confirmation.currency || 'EUR',
+        }).format(confirmation.totalAmount);
+
+    async function copyTrackingLink() {
+      if (!confirmation.trackingUrl) return;
+      try {
+        await navigator.clipboard.writeText(confirmation.trackingUrl);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2500);
+      } catch {
+        setError('No se ha podido copiar el enlace. Cópialo manualmente.');
+      }
+    }
+
+    async function shareTrackingLink() {
+      if (!confirmation.trackingUrl) return;
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: `Pedido #${confirmation.displayNumber}`,
+            text: `Seguimiento del pedido #${confirmation.displayNumber} en ${confirmation.pharmacyName}`,
+            url: confirmation.trackingUrl,
+          });
+          return;
+        } catch {
+          /* usuario cancela o no disponible → copiar */
+        }
+      }
+      await copyTrackingLink();
+    }
+
     return (
-      <div className="rounded-3xl border border-emerald-100 bg-white p-8 text-center shadow-sm">
-        <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">
-          Solicitud enviada
-        </p>
-        <h2 className="mt-2 text-2xl font-semibold text-slate-900">
-          Referencia #{confirmation.displayNumber}
-        </h2>
-        <p className="mt-3 text-sm text-slate-600">
-          {confirmation.pharmacyName} ha recibido tu solicitud. Precio y
-          disponibilidad a confirmar por tu farmacia.
-        </p>
-        {confirmation.linkedToCustomer ? (
-          <p className="mt-2 text-sm text-emerald-800">
-            Pedido vinculado a tu cuenta. Puedes consultarlo en{' '}
+      <div className="mx-auto max-w-lg space-y-4 rounded-3xl border border-emerald-100 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <PharmacyLogo
+            name={confirmation.pharmacyName}
+            logoUrl={pharmacyLogoUrl}
+            logoColor="#2EC4C7"
+            size={56}
+            rounded="xl"
+          />
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">
+              Solicitud enviada
+            </p>
+            <h2 className="mt-1 text-2xl font-semibold text-slate-900">
+              Pedido #{confirmation.displayNumber}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {confirmation.pharmacyName}
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-slate-50 px-4 py-3 text-left text-sm text-slate-700">
+          <p>
+            <span className="font-medium text-slate-900">Estado:</span>{' '}
+            {statusLabel}
+          </p>
+          <p className="mt-1">
+            <span className="font-medium text-slate-900">Importe:</span>{' '}
+            {amountLabel}
+          </p>
+        </div>
+
+        {confirmation.lines.length > 0 ? (
+          <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-100 text-left text-sm">
+            {confirmation.lines.map((line, idx) => (
+              <li
+                key={`${line.name}-${idx}`}
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
+              >
+                <span className="min-w-0 truncate text-slate-800">
+                  {line.name}
+                </span>
+                <span className="shrink-0 tabular-nums text-slate-500">
+                  ×{line.quantity}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {confirmation.trackingUrl ? (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              Conserva el enlace de seguimiento para consultar el estado más
+              adelante, incluso si cierras el navegador. No hace falta
+              registrarse.
+            </p>
             <a
+              href={confirmation.trackingUrl}
+              className="flex w-full items-center justify-center rounded-2xl bg-[#2EC4C7] px-6 py-3.5 text-base font-semibold text-white"
+            >
+              Consultar mi pedido
+            </a>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => void copyTrackingLink()}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800"
+              >
+                {copied ? (
+                  <Check className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                {copied ? 'Enlace copiado' : 'Copiar enlace de seguimiento'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void shareTrackingLink()}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800"
+              >
+                <Share2 className="h-4 w-4" />
+                Compartir / guardar
+              </button>
+            </div>
+            <p className="break-all rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+              {confirmation.trackingUrl}
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-amber-800">
+            El pedido se ha registrado, pero el enlace de seguimiento no está
+            disponible ahora. Conserva la referencia #
+            {confirmation.displayNumber} y pregunta en el mostrador si lo
+            necesitas.
+          </p>
+        )}
+
+        {confirmation.linkedToCustomer ? (
+          <p className="text-sm text-emerald-800">
+            Pedido vinculado a tu cuenta.{' '}
+            <Link
               href={`/e/${publicId}/cuenta/pedidos`}
               className="font-medium underline"
             >
-              Mis pedidos
-            </a>
+              Ver Mis pedidos
+            </Link>
             .
           </p>
         ) : (
-          <p className="mt-2 text-xs text-slate-500">
-            No se ha realizado ningún cobro. Conserva esta referencia.
-          </p>
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-600">
+            <p>
+              ¿Quieres guardar este pedido en tu cuenta? Es voluntario.
+            </p>
+            <Link
+              href={`/e/${publicId}/cuenta/entrar?next=${encodeURIComponent(`/e/${publicId}/cuenta/pedidos`)}`}
+              className="mt-2 inline-flex font-semibold text-[#0F7A7E] underline"
+            >
+              Crear cuenta o iniciar sesión
+            </Link>
+          </div>
         )}
+
         <button
           type="button"
-          className="mt-6 inline-flex rounded-2xl bg-[#2EC4C7] px-6 py-3 text-sm font-semibold text-white"
+          className="w-full rounded-2xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700"
           onClick={() => {
             clearCartPersistently();
             resetCheckoutForm();

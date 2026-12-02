@@ -27,7 +27,6 @@ import {
 import {
   acceptCommercialQuoteAction,
   getCommercialEmailSendReadiness,
-  getCommercialQuoteDocumentAction,
   getCommercialQuoteHtmlAction,
   sendCommercialQuoteEmailAction,
   updateCommercialQuoteStatusAction,
@@ -123,27 +122,38 @@ export function QuoteDetailView({
   function downloadPdf() {
     return withLock(async () => {
       try {
-        const result = await getCommercialQuoteDocumentAction(quote.id);
-        if (!result.ok) {
-          toast.error(result.error);
+        // Ruta API con tracing de Chromium (Server Actions no reciben /bin en Vercel).
+        const res = await fetch(
+          `/api/commercial/quote-pdf?quoteId=${encodeURIComponent(quote.id)}`,
+          { method: 'GET', credentials: 'same-origin' }
+        );
+        if (!res.ok) {
+          let message = 'No se ha podido generar el PDF.';
+          try {
+            const body = (await res.json()) as { error?: string };
+            if (body?.error) message = body.error;
+          } catch {
+            /* ignore */
+          }
+          toast.error(message);
           return;
         }
-        const binary = atob(result.pdfBase64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        const blob = new Blob([bytes], { type: result.mimeType });
+        const blob = await res.blob();
+        const disposition = res.headers.get('Content-Disposition') ?? '';
+        const matched = /filename="([^"]+)"/i.exec(disposition);
+        const filename =
+          matched?.[1] ??
+          `presupuesto-${(quote.referenceCode ?? quote.id.slice(0, 8)).replace(/[^\w.-]+/g, '_')}.pdf`;
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = result.filename;
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
         toast.success('PDF corporativo descargado.', {
-          description: result.filename,
+          description: filename,
         });
       } catch (err) {
         const msg =

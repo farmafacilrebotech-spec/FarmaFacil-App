@@ -13,6 +13,8 @@ export type SubmitPublicCatalogRequestInput = {
   customerNote?: string;
   /** Opt-in vínculo cuenta (RPC). false = invitado aunque haya sesión. */
   linkToCustomer?: boolean;
+  originSurface?: 'qr_catalog' | 'customer_app' | 'other';
+  originDeviceClass?: 'mobile' | 'desktop' | 'other' | 'unknown';
 };
 
 /**
@@ -33,5 +35,7 @@ export async function submitPublicCatalogRequestAction(
       customerNote: input.customerNote ?? null,
     },
     linkToCustomer: input.linkToCustomer === true,
+    originSurface: input.originSurface,
+    originDeviceClass: input.originDeviceClass,
   });
 }

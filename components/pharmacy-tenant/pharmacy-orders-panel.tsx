@@ -22,7 +22,6 @@ import { OrderModifySection } from '@/components/pharmacy-tenant/order-modify-se
 import { OrderReturnSection } from '@/components/pharmacy-tenant/order-return-section';
 import { formatOrderLinePriceLabel } from '@/lib/catalog/price-display';
 import {
-  ORDER_SOURCE_LABELS,
   ORDER_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
   formatOrderAmount,
@@ -31,6 +30,7 @@ import {
   nextOrderStatusOptions,
   nextPaymentStatusOptionsForOrder,
 } from '@/lib/orders/labels';
+import { formatOrderOriginLabel } from '@/lib/orders/origin-labels';
 import {
   filterOrderStatusOptionsForPublicQr,
   isLegacyTotalOnlyPublicQr,
@@ -184,6 +184,8 @@ export function PharmacyOrdersPanel({
   );
   const rootRef = React.useRef<HTMLDivElement>(null);
   const savedScrollYRef = React.useRef(0);
+  const ordersRef = React.useRef(orders);
+  ordersRef.current = orders;
 
   const visible =
     filter === 'all' ? orders : orders.filter((o) => o.status === filter);
@@ -194,7 +196,13 @@ export function PharmacyOrdersPanel({
     setLastViewedId(orderId);
     setSelectedId(orderId);
     setLoadingDetail(true);
-    setDetail(null);
+    // Feedback inmediato: cabecera desde el listado mientras llega el detalle.
+    const summary = orders.find((o) => o.id === orderId) ?? null;
+    setDetail(
+      summary
+        ? ({ ...summary, items: [], returns: [] } as PharmacyOrderDetail)
+        : null
+    );
     setError(null);
     setMessage(null);
     requestAnimationFrame(() => {
@@ -248,7 +256,15 @@ export function PharmacyOrdersPanel({
       setQuoteEventsAvailable(false);
       setConfirmRevision(false);
       try {
-        const result = await getPharmacyOrderDetailAction(pharmacyId, orderId);
+        // Detalle + historial de presupuesto en paralelo cuando aplica.
+        const summary = ordersRef.current.find((o) => o.id === orderId);
+        const detailPromise = getPharmacyOrderDetailAction(pharmacyId, orderId);
+        const histPromise =
+          summary?.source === 'public_qr'
+            ? listPharmacyOrderQuoteEventsAction({ pharmacyId, orderId })
+            : Promise.resolve(null);
+
+        const [result, hist] = await Promise.all([detailPromise, histPromise]);
         if (cancelled) return;
         if (!result.ok) {
           setError(result.error);
@@ -257,15 +273,18 @@ export function PharmacyOrdersPanel({
         }
         setDetail(result.order);
         setLineDrafts(draftsFromOrder(result.order));
-        if (result.order.source === 'public_qr') {
-          const hist = await listPharmacyOrderQuoteEventsAction({
+        if (hist && hist.ok) {
+          setQuoteEvents(hist.events);
+          setQuoteEventsAvailable(hist.available);
+        } else if (result.order.source === 'public_qr' && !hist) {
+          const late = await listPharmacyOrderQuoteEventsAction({
             pharmacyId,
             orderId: result.order.id,
           });
           if (cancelled) return;
-          if (hist.ok) {
-            setQuoteEvents(hist.events);
-            setQuoteEventsAvailable(hist.available);
+          if (late.ok) {
+            setQuoteEvents(late.events);
+            setQuoteEventsAvailable(late.available);
           }
         }
       } catch {
@@ -675,7 +694,12 @@ export function PharmacyOrdersPanel({
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {new Date(order.createdAt).toLocaleString('es-ES')} ·{' '}
-                      {ORDER_SOURCE_LABELS[order.source] ?? order.source}
+                      {formatOrderOriginLabel({
+                        source: order.source,
+                        originSurface: order.originSurface,
+                        originDeviceClass: order.originDeviceClass,
+                        customerProfileId: order.customerProfileId,
+                      })}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Badge
@@ -748,10 +772,35 @@ export function PharmacyOrdersPanel({
           ) : null}
         </div>
 
-        {loadingDetail ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            Cargando detalle…
-          </p>
+        {loadingDetail && (!detail || detail.items.length === 0) ? (
+          <div className="space-y-4 py-2" aria-busy="true" aria-live="polite">
+            {detail ? (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {detail.source === 'public_qr' ? 'Solicitud' : 'Pedido'}
+                </p>
+                <h2 className="text-xl font-semibold tabular-nums">
+                  #{detail.displayNumber}
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatOrderOriginLabel({
+                    source: detail.source,
+                    originSurface: detail.originSurface,
+                    originDeviceClass: detail.originDeviceClass,
+                    customerProfileId: detail.customerProfileId,
+                  })}
+                </p>
+              </div>
+            ) : null}
+            <div className="space-y-3">
+              <div className="h-16 animate-pulse rounded-lg bg-muted/60" />
+              <div className="h-24 animate-pulse rounded-lg bg-muted/50" />
+              <div className="h-24 animate-pulse rounded-lg bg-muted/40" />
+            </div>
+            <p className="text-center text-xs text-muted-foreground">
+              Cargando líneas y detalle…
+            </p>
+          </div>
         ) : error && !detail ? (
           <div className="space-y-4 py-6 text-center">
             <p className="text-sm text-destructive" role="alert">
@@ -783,8 +832,13 @@ export function PharmacyOrdersPanel({
                 #{detail.displayNumber}
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                {ORDER_SOURCE_LABELS[detail.source]} ·{' '}
-                {new Date(detail.createdAt).toLocaleString('es-ES')}
+                {formatOrderOriginLabel({
+                  source: detail.source,
+                  originSurface: detail.originSurface,
+                  originDeviceClass: detail.originDeviceClass,
+                  customerProfileId: detail.customerProfileId,
+                })}{' '}
+                · {new Date(detail.createdAt).toLocaleString('es-ES')}
               </p>
             </div>
 

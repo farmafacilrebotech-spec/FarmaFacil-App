@@ -28,6 +28,68 @@ export function hashOrderAccessTokenLocal(token: string): string {
  * Emite token de consulta para un pedido kiosko de esta sesión de dispositivo.
  * El plaintext solo vive en esta respuesta (no se loguea).
  */
+/**
+ * Emite token de consulta para un pedido Catálogo QR recién creado.
+ * Autoriza con public_id + client_request_id (no teléfono ni display_number).
+ */
+export async function issuePublicQrOrderAccessUrl(input: {
+  publicId: string;
+  clientRequestId: string;
+}): Promise<
+  | { ok: true; url: string; expiresAt: string; orderId: string }
+  | { ok: false; error: string }
+> {
+  const publicId = String(input.publicId ?? '').trim().toLowerCase();
+  const clientRequestId = String(input.clientRequestId ?? '').trim();
+  if (!publicId || clientRequestId.length < 8) {
+    return { ok: false, error: 'Solicitud no válida.' };
+  }
+
+  const token = generateOrderAccessTokenPlaintext();
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc(
+    'ff_public_qr_issue_order_access_token_v1',
+    {
+      p_public_id: publicId,
+      p_client_request_id: clientRequestId,
+      p_token_plaintext: token,
+    }
+  );
+
+  if (error) {
+    console.error(
+      '[orders] issue public_qr access token',
+      error.message.replace(token, '[redacted]').slice(0, 160)
+    );
+    if (
+      /ff_public_qr_issue_order_access_token|does not exist|schema cache/i.test(
+        error.message
+      )
+    ) {
+      return {
+        ok: false,
+        error:
+          'El enlace de seguimiento aún no está disponible (migración 122).',
+      };
+    }
+    return { ok: false, error: 'No se ha podido generar el enlace del pedido.' };
+  }
+
+  const payload =
+    data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+  const status = payload && 'status' in payload ? String(payload.status) : '';
+  if (status !== 'ok') {
+    return { ok: false, error: 'No se ha podido generar el enlace del pedido.' };
+  }
+
+  return {
+    ok: true,
+    url: orderAccessPublicUrl(token),
+    expiresAt: String(payload!.expires_at ?? ''),
+    orderId: String(payload!.order_id ?? ''),
+  };
+}
+
 export async function issueKioskOrderAccessUrl(orderId: string): Promise<{
   ok: true;
   url: string;

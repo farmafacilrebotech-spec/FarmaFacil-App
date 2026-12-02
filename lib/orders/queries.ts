@@ -25,6 +25,9 @@ type OrderRow = {
   customer_name?: string | null;
   customer_phone?: string | null;
   customer_note?: string | null;
+  customer_profile_id?: string | null;
+  origin_surface?: string | null;
+  origin_device_class?: string | null;
   amount_confirmed_at?: string | null;
   amount_confirmed_by?: string | null;
   lines_valued_at?: string | null;
@@ -67,8 +70,15 @@ const ORDER_SELECT_WITH_AMOUNT = `
   amount_confirmed_by
 `;
 
-const ORDER_SELECT_FULL = `
+const ORDER_SELECT_ORIGIN = `
   ${ORDER_SELECT_WITH_AMOUNT},
+  customer_profile_id,
+  origin_surface,
+  origin_device_class
+`;
+
+const ORDER_SELECT_FULL = `
+  ${ORDER_SELECT_ORIGIN},
   lines_valued_at,
   lines_valued_by,
   customer_accepted_at,
@@ -122,6 +132,9 @@ function mapOrder(row: OrderRow): PharmacyOrderSummary {
     customerName: row.customer_name ?? null,
     customerPhone: row.customer_phone ?? null,
     customerNote: row.customer_note ?? null,
+    customerProfileId: row.customer_profile_id ?? null,
+    originSurface: row.origin_surface ?? null,
+    originDeviceClass: row.origin_device_class ?? null,
     amountConfirmedAt: row.amount_confirmed_at ?? null,
     amountConfirmedBy: row.amount_confirmed_by ?? null,
     linesValuedAt: row.lines_valued_at ?? null,
@@ -237,6 +250,9 @@ export async function listPharmacyOrders(
     ({ data, error } = await run(ORDER_SELECT_R3));
   }
   if (error && isMissingOptionalColumnError(error.message)) {
+    ({ data, error } = await run(ORDER_SELECT_ORIGIN));
+  }
+  if (error && isMissingOptionalColumnError(error.message)) {
     ({ data, error } = await run(ORDER_SELECT_WITH_AMOUNT));
   }
   if (error && isMissingOptionalColumnError(error.message)) {
@@ -274,57 +290,6 @@ export async function getPharmacyOrderDetail(
   }
 
   const supabase = createClient();
-  let { data: orderRow, error: orderError } = await supabase
-    .from('pharmacy_orders')
-    .select(ORDER_SELECT_FULL)
-    .eq('id', orderId)
-    .eq('pharmacy_id', pharmacyId)
-    .maybeSingle();
-
-  if (orderError && isMissingOptionalColumnError(orderError.message)) {
-    ({ data: orderRow, error: orderError } = await supabase
-      .from('pharmacy_orders')
-      .select(ORDER_SELECT_R3)
-      .eq('id', orderId)
-      .eq('pharmacy_id', pharmacyId)
-      .maybeSingle());
-  }
-  if (orderError && isMissingOptionalColumnError(orderError.message)) {
-    ({ data: orderRow, error: orderError } = await supabase
-      .from('pharmacy_orders')
-      .select(ORDER_SELECT_WITH_AMOUNT)
-      .eq('id', orderId)
-      .eq('pharmacy_id', pharmacyId)
-      .maybeSingle());
-  }
-  if (orderError && isMissingOptionalColumnError(orderError.message)) {
-    ({ data: orderRow, error: orderError } = await supabase
-      .from('pharmacy_orders')
-      .select(ORDER_SELECT_WITH_CONTACT)
-      .eq('id', orderId)
-      .eq('pharmacy_id', pharmacyId)
-      .maybeSingle());
-  }
-  if (orderError && isMissingOptionalColumnError(orderError.message)) {
-    ({ data: orderRow, error: orderError } = await supabase
-      .from('pharmacy_orders')
-      .select(ORDER_SELECT_BASE)
-      .eq('id', orderId)
-      .eq('pharmacy_id', pharmacyId)
-      .maybeSingle());
-  }
-
-  if (orderError) {
-    console.error('[orders] get', orderError.message);
-    return { ok: false, error: 'No se ha podido cargar el pedido.' };
-  }
-  if (!orderRow) {
-    return {
-      ok: false,
-      error: 'Pedido no encontrado.',
-      reason: 'not_found',
-    };
-  }
 
   const ITEM_SELECT_FULL = `
       id,
@@ -339,7 +304,6 @@ export async function getPharmacyOrderDetail(
       priced_at,
       priced_by
     `;
-  // Migración 106 (price_pending / returned_quantity). Fallback → 060 → base.
   const ITEM_SELECT_106 = `
       ${ITEM_SELECT_FULL},
       price_pending,
@@ -355,40 +319,73 @@ export async function getPharmacyOrderDetail(
       line_total
     `;
 
-  let itemRows: ItemRow[] | null = null;
-  let itemsError: { message: string } | null = null;
+  const orderSelects = [
+    ORDER_SELECT_FULL,
+    ORDER_SELECT_ORIGIN,
+    ORDER_SELECT_R3,
+    ORDER_SELECT_WITH_AMOUNT,
+    ORDER_SELECT_WITH_CONTACT,
+    ORDER_SELECT_BASE,
+  ];
+  const itemSelects = [ITEM_SELECT_106, ITEM_SELECT_FULL, ITEM_SELECT_BASE];
 
-  {
-    const v106 = await supabase
-      .from('pharmacy_order_items')
-      .select(ITEM_SELECT_106)
-      .eq('order_id', orderId)
-      .eq('pharmacy_id', pharmacyId)
-      .order('created_at', { ascending: true });
-    itemsError = v106.error;
-    itemRows = (v106.data as ItemRow[] | null) ?? null;
+  // Pedido + líneas en paralelo (misma authz y pharmacy_id).
+  const [orderSettled, itemsSettled, returnsSettled] = await Promise.all([
+    (async () => {
+      let orderRow: OrderRow | null = null;
+      let orderError: { message: string } | null = null;
+      for (const select of orderSelects) {
+        const res = await supabase
+          .from('pharmacy_orders')
+          .select(select)
+          .eq('id', orderId)
+          .eq('pharmacy_id', pharmacyId)
+          .maybeSingle();
+        orderError = res.error;
+        orderRow = (res.data as OrderRow | null) ?? null;
+        if (!orderError) break;
+        if (!isMissingOptionalColumnError(orderError.message)) break;
+      }
+      return { orderRow, orderError };
+    })(),
+    (async () => {
+      let itemRows: ItemRow[] | null = null;
+      let itemsError: { message: string } | null = null;
+      for (const select of itemSelects) {
+        const res = await supabase
+          .from('pharmacy_order_items')
+          .select(select)
+          .eq('order_id', orderId)
+          .eq('pharmacy_id', pharmacyId)
+          .order('created_at', { ascending: true });
+        itemsError = res.error;
+        itemRows = (res.data as ItemRow[] | null) ?? null;
+        if (!itemsError) break;
+        if (!isMissingOptionalColumnError(itemsError.message)) break;
+      }
+      return { itemRows, itemsError };
+    })(),
+    // Devoluciones en paralelo; nombres de producto se resuelven después.
+    listPharmacyOrderReturns({
+      pharmacyId,
+      orderId,
+      items: [],
+    }),
+  ]);
+
+  const { orderRow, orderError } = orderSettled;
+  const { itemRows, itemsError } = itemsSettled;
+
+  if (orderError) {
+    console.error('[orders] get', orderError.message);
+    return { ok: false, error: 'No se ha podido cargar el pedido.' };
   }
-
-  if (itemsError && isMissingOptionalColumnError(itemsError.message)) {
-    const full = await supabase
-      .from('pharmacy_order_items')
-      .select(ITEM_SELECT_FULL)
-      .eq('order_id', orderId)
-      .eq('pharmacy_id', pharmacyId)
-      .order('created_at', { ascending: true });
-    itemsError = full.error;
-    itemRows = (full.data as ItemRow[] | null) ?? null;
-  }
-
-  if (itemsError && isMissingOptionalColumnError(itemsError.message)) {
-    const base = await supabase
-      .from('pharmacy_order_items')
-      .select(ITEM_SELECT_BASE)
-      .eq('order_id', orderId)
-      .eq('pharmacy_id', pharmacyId)
-      .order('created_at', { ascending: true });
-    itemsError = base.error;
-    itemRows = (base.data as ItemRow[] | null) ?? null;
+  if (!orderRow) {
+    return {
+      ok: false,
+      error: 'Pedido no encontrado.',
+      reason: 'not_found',
+    };
   }
 
   if (itemsError) {
@@ -397,11 +394,14 @@ export async function getPharmacyOrderDetail(
   }
 
   const items = (itemRows ?? []).map(mapItem);
-  const returns = await listPharmacyOrderReturns({
-    pharmacyId,
-    orderId,
-    items,
-  });
+  const byItemId = new Map(items.map((i) => [i.id, i.productName]));
+  const returns = returnsSettled.map((ret) => ({
+    ...ret,
+    items: ret.items.map((it) => ({
+      ...it,
+      productName: byItemId.get(it.itemId) ?? it.productName,
+    })),
+  }));
 
   return {
     ok: true,

@@ -72,12 +72,12 @@ export function Sidebar({
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-3 py-2">
-          <div className="space-y-4">
+          <div className="space-y-5">
             {groups.map((group) => (
               <div key={group.id}>
                 <p
                   className={cn(
-                    'mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80',
+                    'mb-1.5 rounded-md bg-[#E4E9ED] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:bg-slate-800/80 dark:text-slate-300',
                     collapsed && 'lg:hidden'
                   )}
                 >

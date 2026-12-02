@@ -1,3 +1,11 @@
+const path = require('path');
+
+/** Binarios brotli de Chromium: deben llegar al lambda de Vercel. */
+const CHROMIUM_TRACE = [
+  './node_modules/@sparticuz/chromium/**/*',
+  './node_modules/@sparticuz/chromium/bin/**/*',
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Permite `NEXT_DIST_DIR=.next-perf-prod` para builds locales sin pisar `.next` del dev.
@@ -21,6 +29,26 @@ const nextConfig = {
       'puppeteer-core',
       '@sparticuz/chromium',
     ],
+    // Clave = ruta App Router. Server Actions no reciben este tracing;
+    // la descarga PDF usa /api/commercial/quote-pdf (ver route.ts).
+    outputFileTracingIncludes: {
+      '/api/commercial/quote-pdf': CHROMIUM_TRACE,
+      '/api/commercial/quote-pdf/route': CHROMIUM_TRACE,
+      '/presupuestos/[quoteId]': CHROMIUM_TRACE,
+      '/*': CHROMIUM_TRACE,
+    },
+    outputFileTracingRoot: path.join(__dirname),
+  },
+  webpack: (config, { isServer }) => {
+    if (isServer) {
+      // Evita que webpack reubique el paquete y pierda /bin.
+      config.externals = config.externals || [];
+      if (Array.isArray(config.externals)) {
+        config.externals.push('@sparticuz/chromium');
+        config.externals.push('puppeteer-core');
+      }
+    }
+    return config;
   },
 };
 

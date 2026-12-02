@@ -66,18 +66,42 @@ async function resolveExecutablePath(): Promise<{
   headless: boolean | 'shell';
 }> {
   if (isServerlessRuntime()) {
+    const { existsSync } = await import('node:fs');
+    const path = await import('node:path');
     const chromiumMod = await import('@sparticuz/chromium');
     const chromium = chromiumMod.default as typeof chromiumMod.default & {
       setGraphicsMode?: (enabled: boolean) => void;
       headless?: boolean | 'shell';
+      executablePath: (input?: string) => Promise<string>;
     };
     // Evita dependencias de GPU; reduce fallos en Fluid Compute.
     chromium.setGraphicsMode?.(false);
-    const executablePath = await chromium.executablePath();
+
+    // Si el tracer de Next no empaquetó /bin junto al módulo reubicado,
+    // pasar la ruta explícita bajo process.cwd()/node_modules.
+    const candidates = [
+      path.join(process.cwd(), 'node_modules', '@sparticuz', 'chromium', 'bin'),
+      path.join(
+        process.cwd(),
+        '.next',
+        'node_modules',
+        '@sparticuz',
+        'chromium',
+        'bin'
+      ),
+    ];
+    let executablePath: string;
+    const binDir = candidates.find((dir) => existsSync(dir));
+    if (binDir) {
+      executablePath = await chromium.executablePath(binDir);
+    } else {
+      executablePath = await chromium.executablePath();
+    }
+
     return {
       executablePath,
       args: chromium.args,
-      headless: chromium.headless ?? true,
+      headless: chromium.headless ?? 'shell',
     };
   }
 
