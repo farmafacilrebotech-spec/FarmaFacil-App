@@ -1,10 +1,10 @@
 # Inventario de pruebas manuales pendientes — estabilización Fase 1
 
 **Fecha:** 02/12/2026 · **Entorno:** https://farmafacil-staging.vercel.app  
-**Tip código de referencia:** actualizar tras deploy addendum (ver `INFORME_ESTABILIZACION_ADDENDUM_QA_2026-12-02.md`)  
-**Deploy anterior Fase 1:** `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3`  
+**Tip código:** `784198b` · **Deploy:** `dpl_93uu7q51GrnaziCHBFm5voHk24nj`  
 **DB staging:** migraciones estabilización `123` + `124` aplicadas  
-**APK:** `FarmaFacil-TEST-0.2.18-staging.apk` (sin nueva APK)
+**APK:** `FarmaFacil-TEST-0.2.18-staging.apk` (sin nueva APK)  
+**Informe:** `INFORME_ESTABILIZACION_ADDENDUM_QA_2026-12-02.md`
 
 Contraseñas: **no** en este documento · usar kit E2E / `.env.e2e.local`.
 

@@ -12,11 +12,12 @@
 |-------|--------|
 | Worktree | `.worktrees/integration-staging-merge` |
 | Rama | `feature/assistant-multichannel-dictation` |
-| HEAD estabilización Fase 1 | `528b996` — docs + clarificación contadores notifs |
+| HEAD addendum QA | `784198b` — pedidos SELECT, token QR, consultas digest, FarmaBot |
+| HEAD Fase 1 docs | `ce91560` / `528b996` |
 | Base previa verificada | `86aaea2` (confirmación seguimiento QR) |
 | Fecha | 2026-12-02 |
 
-> **Congelado estable:** pendiente de aceptación manual de la checklist. Tras OK, no avanzar integración CIMA/Cartera sin nueva autorización.
+> **Congelado estable:** pendiente de aceptación manual de la checklist addendum. Tras OK, no avanzar integración CIMA/Cartera sin nueva autorización.
 
 ---
 
@@ -24,13 +25,13 @@
 
 | Campo | Valor |
 |-------|--------|
-| Deployment READY (alias) | `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3` |
+| Deployment READY (alias) | `dpl_93uu7q51GrnaziCHBFm5voHk24nj` |
 | URL alias | https://farmafacil-staging.vercel.app |
-| URL deployment | https://farmafacil-staging-egoctbtdp-pilars-projects-4b376277.vercel.app |
-| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/AMLcCVvwDrSHA9W43PgWG9JaBgo3 |
-| Creado | 2026-12-02 (Fase 1 estabilización) |
+| URL deployment | https://farmafacil-staging-p2rc7hpjv-pilars-projects-4b376277.vercel.app |
+| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/93uu7q51GrnaziCHBFm5voHk24nj |
+| Creado | 2026-12-02 (addendum QA estabilización) |
 | Target | production **del proyecto staging** (no app de producción FarmaFácil) |
-| Rollback candidato previo | `dpl_BfNmXNegYkfAVNpCbRKL7g9WFPNP` (`86aaea2`) |
+| Rollback candidato previo | `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3` (Fase 1) |
 
 **Recuperación rápida (solo STAGING, con autorización):** promover/redeploy el deployment candidato o `vercel rollback` sobre el proyecto `farmafacil-staging` — **nunca** sobre producción.
 

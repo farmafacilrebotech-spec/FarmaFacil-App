@@ -56,7 +56,8 @@
 
 | Pieza | Estado |
 |---|---|
-| Rama / HEAD pre-commit de esta oleada | `ce91560` → nuevo commit de estabilización (ver git) |
+| Commit | `784198b` |
+| Deploy STAGING | `dpl_93uu7q51GrnaziCHBFm5voHk24nj` → https://farmafacil-staging.vercel.app |
 | DB staging | Migs `123`–`124` aplicadas en `dazfdcjscnpfvhcyjddt` |
 | APK TEST 0.2.18 | Sin cambio (no se generó otra APK) |
 | Producción / main / CIMA | Sin tocar |
