@@ -3,8 +3,12 @@ import test from 'node:test';
 
 import {
   attributeApplicability,
+  autoSelectable,
+  eurosToBudgetCents,
   formatEuroAmount,
+  provenanceOf,
   reviewAllowed,
+  reviewCells,
   samePendingProposal,
 } from './presentation.ts';
 
@@ -32,6 +36,37 @@ test('no se acepta un atributo vacío, desconocido, no aplicable o incompatible'
     protected: true,
     discrepancy: null,
   }), true);
+});
+
+test('la caché no sustituye al método original y un euro son cien céntimos', () => {
+  assert.deepEqual(provenanceOf('prior', 'Recuperado de la caché. La marca NUBEL aparece escrita en el nombre.'), {
+    obtainedBy: 'Reglas',
+    fromCache: true,
+  });
+  assert.deepEqual(provenanceOf('prior', 'Recuperado de la caché.'), {
+    obtainedBy: 'Origen histórico no registrado',
+    fromCache: true,
+  });
+  assert.equal(provenanceOf('prior', 'Recuperado de la caché. Marca presente en el texto: DUSOL.').obtainedBy, 'Reglas');
+  assert.equal(provenanceOf('prior', 'Recuperado de la caché. 50 ML').obtainedBy, 'Origen histórico no registrado');
+  assert.equal(attributeApplicability({
+    attribute: 'genericType',
+    value: null,
+    family: null,
+    evidence: 'Ningún tipo FF-GEN coincide con el texto.',
+  }), 'desconocido');
+  assert.equal(autoSelectable({
+    value: 'NUBEL',
+    applicability: 'propuesto',
+    method: 'rule',
+    protected: true,
+    discrepancy: null,
+    status: 'pending',
+  }), false);
+  assert.deepEqual(reviewCells({ method: 'rule', value: 'NUBEL', discrepancy: null }).kind, 'reglas');
+  assert.deepEqual(reviewCells({ method: 'model', value: null, discrepancy: null }).kind, 'ninguna');
+  assert.equal(eurosToBudgetCents(1), 100);
+  assert.equal(eurosToBudgetCents(0), null);
 });
 
 test('la repetición idéntica no abre otra tarea y el nombre no fusiona productos', () => {

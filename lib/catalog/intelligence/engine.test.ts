@@ -159,6 +159,7 @@ test('la revisión humana no escribe en el maestro', () => {
   assert.equal(review.includes('publication_status'), false);
   assert.equal(review.includes('ff_catalog_commercial_flow'), false);
   assert.equal(review.includes('proposed_value is not null'), true);
+  assert.equal(review.includes('proposed_value ='), false);
   assert.equal(review.includes("method = 'model' and is_protected"), true);
   const insert = source.slice(source.indexOf('insert into public.ff_catalog_intelligence_proposals'), source.indexOf('on conflict (job_id, row_index, attribute)'));
   assert.equal(insert.includes("existing.validation_status = 'pending'"), true);

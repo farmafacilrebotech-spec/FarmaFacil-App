@@ -18,7 +18,6 @@ import {
   listIntelligenceJobs,
   listIntelligenceProposals,
   listIntelligenceSources,
-  listProductProposals,
   listReviewOptions,
   listReviewProducts,
 } from '@/lib/catalog/intelligence/store';
@@ -78,14 +77,6 @@ export async function IntelligenceSection({
             direction: query.dir === 'desc' ? 'desc' : 'asc',
             page: Number(query.pagina || '1'),
           })}
-          detail={query.detalle && query.trabajoDetalle
-            ? await listProductProposals({
-              profileId,
-              fingerprint: query.detalle,
-              jobId: query.trabajoDetalle,
-              rowIndex: Number(query.fila || '0'),
-            })
-            : []}
           options={await listReviewOptions(profileId)}
           sources={await listIntelligenceSources(profileId)}
           jobs={jobs}

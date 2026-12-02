@@ -8,11 +8,13 @@ import {
   cancelIntelligenceJob,
   createSyntheticJob,
   executeImportIntelligence,
+  listProductProposals,
   previewImportIntelligence,
   reviewProposals,
   runIntelligenceJob,
   setIntelligenceAuto,
 } from '@/lib/catalog/intelligence/store';
+import { eurosToBudgetCents } from '@/lib/catalog/intelligence/presentation';
 
 type Failure = { ok: false; error: string };
 
@@ -66,7 +68,8 @@ export async function runImportIntelligenceAction(importId: string, budgetCents:
 export async function runSyntheticIntelligenceAction(formData: FormData) {
   const who = await actor();
   if (!who.ok) redirect('/catalogo?seccion=enriquecimiento&aviso=sesion');
-  const budget = Number(formData.get('presupuesto'));
+  const budget = eurosToBudgetCents(Number(formData.get('presupuestoEuros')));
+  if (budget == null) redirect('/catalogo?seccion=enriquecimiento&apartado=trabajos&aviso=presupuesto');
   try {
     const jobId = await createSyntheticJob(who.profileId, who.name, budget);
     await runIntelligenceJob(who.profileId, jobId);
@@ -89,17 +92,35 @@ function enrichmentReturn(formData: FormData, notice?: string): string {
   return `/catalogo?${params.toString()}`;
 }
 
-export async function reviewIntelligenceAction(formData: FormData) {
+export async function loadReviewDetailAction(input: {
+  fingerprint: string;
+  jobId: string;
+  rowIndex: number;
+}) {
   const who = await actor();
-  if (!who.ok) redirect('/catalogo?seccion=enriquecimiento&aviso=sesion');
+  if (!who.ok) return { ok: false as const, error: who.error, rows: [] };
+  const rows = await listProductProposals({ profileId: who.profileId, ...input });
+  return { ok: true as const, rows };
+}
+
+export async function reviewIntelligenceAction(formData: FormData): Promise<string | void> {
+  const inline = formData.get('presentacion') === 'ficha';
+  const who = await actor();
+  if (!who.ok) {
+    if (inline) return 'sesion';
+    redirect('/catalogo?seccion=enriquecimiento&aviso=sesion');
+  }
   if (!formData.getAll('confirmar').map(String).includes('si')) {
+    if (inline) return 'confirmacion';
     redirect(enrichmentReturn(formData, 'confirmacion'));
   }
   const decision = formData.get('decision') === 'rejected' ? 'rejected' : 'accepted';
   const ids = formData.getAll('ids').map(String);
   await reviewProposals({ profileId: who.profileId, ids, decision });
   revalidatePath('/catalogo');
-  redirect(enrichmentReturn(formData, decision === 'accepted' ? 'aceptadas' : 'rechazadas'));
+  const notice = decision === 'accepted' ? 'aceptadas' : 'rechazadas';
+  if (inline) return notice;
+  redirect(enrichmentReturn(formData, notice));
 }
 
 export async function cancelIntelligenceAction(formData: FormData) {

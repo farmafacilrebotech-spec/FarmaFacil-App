@@ -26,11 +26,77 @@ export function methodLabel(method: string, evidence: string | null = null): str
   if (method === 'master') return 'Dato del maestro';
   if (method === 'original') return 'Dato de origen';
   if (method === 'identifier') return 'Identificador';
-  if (method === 'rule') return 'Regla';
+  if (method === 'rule') return 'Reglas';
   if (method === 'prior') return 'Caché';
   if (method === 'simulated') return 'Simulación';
   if (method === 'abstain') return 'Abstención';
   return 'No informado';
+}
+
+const CACHE_PREFIX = 'Recuperado de la caché.';
+const RULE_EVIDENCE = [
+  'aparece escrita',
+  'Marca presente en el texto',
+  'Fabricante declarado en el texto',
+  'Espacios unificados',
+  'protector solar',
+  'higiene infantil',
+  'higiene bucodental',
+  'producto sanitario',
+  'complemento',
+  'nutrición',
+  'limpieza facial',
+  'hidratación facial',
+  'higiene corporal',
+  'cuidado capilar',
+];
+
+export type ProposalProvenance = { obtainedBy: string; fromCache: boolean };
+
+/** Reconoce la evidencia ya guardada. No asigna una procedencia que el texto no permita. */
+export function provenanceOf(method: string, evidence: string | null): ProposalProvenance {
+  const text = evidence ?? '';
+  const fromCache = method === 'prior' || text.startsWith(CACHE_PREFIX);
+  const remainder = text.startsWith(CACHE_PREFIX) ? text.slice(CACHE_PREFIX.length).trim() : text;
+  if (!fromCache) return { obtainedBy: methodLabel(method, evidence), fromCache: false };
+  if (!remainder) return { obtainedBy: 'Origen histórico no registrado', fromCache: true };
+  if (remainder.includes('aparece escrita')) return { obtainedBy: 'Reglas', fromCache: true };
+  if (RULE_EVIDENCE.some((clue) => remainder.includes(clue))) return { obtainedBy: 'Reglas', fromCache: true };
+  if (remainder.toLowerCase().includes('diccionario')) return { obtainedBy: 'Diccionario autorizado', fromCache: true };
+  if (/^no hay |^ningún |no se proponen|hay más de una/i.test(remainder)) return { obtainedBy: 'Abstención', fromCache: true };
+  return { obtainedBy: 'Origen histórico no registrado', fromCache: true };
+}
+
+export function internalReference(fingerprint: string): string {
+  return `INT-${fingerprint.slice(0, 8).toUpperCase()}`;
+}
+
+export function eurosToBudgetCents(euros: number): number | null {
+  if (!Number.isFinite(euros) || euros <= 0) return null;
+  return Math.round(euros * 100);
+}
+
+export function reviewCells(input: {
+  method: string;
+  value: string | null;
+  discrepancy: string | null;
+}): { existing: string; proposed: string; kind: 'reglas' | 'ia' | 'ninguna' } {
+  if (input.method === 'model') {
+    return {
+      existing: 'Sin dato previo',
+      proposed: input.value ?? 'Sin propuesta de IA',
+      kind: input.value ? 'ia' : 'ninguna',
+    };
+  }
+  if (input.discrepancy) {
+    return {
+      existing: input.value ?? 'Sin dato',
+      proposed: input.discrepancy,
+      kind: 'ia',
+    };
+  }
+  if (!input.value) return { existing: 'Sin dato', proposed: 'Sin propuesta', kind: 'ninguna' };
+  return { existing: input.value, proposed: input.value, kind: 'reglas' };
 }
 
 export function statusLabel(status: string): string {
@@ -80,15 +146,16 @@ export function attributeApplicability(input: {
   attribute: string;
   value: string | null;
   family: string | null;
+  evidence?: string | null;
 }): AttributeApplicability {
   if (input.value) return 'propuesto';
   if (input.attribute === 'inconsistency') return 'no_aplicable';
-  if (input.attribute === 'pack' || input.attribute === 'abbreviation' || input.attribute === 'genericType') {
+  if (input.attribute === 'subfamily' && input.family && !FAMILIES_WITH_SUBFAMILIES.has(input.family)) {
     return 'no_aplicable';
   }
-  if (input.attribute === 'subfamily' && !FAMILIES_WITH_SUBFAMILIES.has(input.family ?? '')) {
-    return 'no_aplicable';
-  }
+  const evidence = input.evidence ?? '';
+  if (input.attribute === 'pack' && /no corresponde|no hay pack/i.test(evidence)) return 'no_aplicable';
+  if (input.attribute === 'abbreviation' && /no corresponde|no hay abreviatura/i.test(evidence)) return 'no_aplicable';
   return 'desconocido';
 }
 
@@ -102,6 +169,17 @@ export function reviewAllowed(input: {
   if (!input.value || input.applicability !== 'propuesto') return false;
   if (input.method === 'model' && input.protected && input.discrepancy) return false;
   return true;
+}
+
+export function autoSelectable(input: {
+  value: string | null;
+  applicability: AttributeApplicability;
+  method: string;
+  protected: boolean;
+  discrepancy: string | null;
+  status: string;
+}): boolean {
+  return input.status === 'pending' && !input.protected && reviewAllowed(input);
 }
 
 export function samePendingProposal(input: {

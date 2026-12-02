@@ -52,6 +52,7 @@ export type StoredProposal = {
   confidence: number | null;
   model: string | null;
   promptVersion: string;
+  taxonomyVersion?: string;
   validationStatus: string;
   createdAt: string;
   protected: boolean;
@@ -829,6 +830,7 @@ export async function listProductProposals(input: {
       `select id::text, job_id::text as "jobId", row_index as "rowIndex", attribute,
               original_name as "originalName", proposed_value as "proposedValue", evidence,
               method, source, confidence::float as confidence, model, prompt_version as "promptVersion",
+              taxonomy_version as "taxonomyVersion",
               validation_status as "validationStatus", created_at::text as "createdAt",
               is_protected as "protected", discrepancy, abstention_reason as "abstentionReason",
               scope, source_name as "sourceName", fingerprint

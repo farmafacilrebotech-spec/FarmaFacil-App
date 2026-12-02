@@ -5,6 +5,7 @@ import {
   reviewIntelligenceAction,
   runSyntheticIntelligenceAction,
 } from '@/app/(app)/catalogo/inteligencia-acciones';
+import { ReviewSheet } from '@/components/catalogo/master/review-sheet';
 import type { DictionaryEntry } from '@/lib/catalog/intelligence/schema';
 import type {
   EnrichmentSummary,
@@ -80,7 +81,9 @@ export function Notice({ code }: { code?: string }) {
         ? 'Se han rechazado los atributos seleccionados que admitían revisión.'
         : code === 'sintetica'
           ? 'El trabajo sintético ha terminado. No ha publicado productos ni ha llamado a un proveedor externo.'
-          : code;
+          : code === 'presupuesto'
+            ? 'Indica un presupuesto en euros mayor que cero.'
+            : code;
   return <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">{text}</p>;
 }
 
@@ -148,9 +151,13 @@ export function JobsView({ jobs, selected }: { jobs: IntelligenceJob[]; selected
       <form action={runSyntheticIntelligenceAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border p-3">
         <label className="text-sm">
           Presupuesto máximo del trabajo simulado
-          <input name="presupuesto" type="number" min={1} defaultValue={100} className="mt-1 block w-36 rounded-md border border-border px-2 py-1" />
+          <span className="mt-1 flex items-center gap-2">
+            <input name="presupuestoEuros" type="number" min="0.01" step="0.01" defaultValue="1.00" className="w-28 rounded-md border border-border px-2 py-1" />
+            <span>euros</span>
+          </span>
+          <span className="mt-1 block text-xs text-muted-foreground">El motor guarda este tope en céntimos. 1,00 € corresponde a los 100 céntimos que ya se enviaban. El presupuesto efectivo no cambia.</span>
         </label>
-        <button type="submit" className="rounded-md border border-border px-3 py-2 text-sm">Ejecutar conjunto sintético</button>
+        <button type="submit" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Ejecutar conjunto sintético</button>
       </form>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[920px] text-left text-sm">
@@ -207,7 +214,6 @@ export function JobsView({ jobs, selected }: { jobs: IntelligenceJob[]; selected
 
 export function ReviewView(input: {
   products: { total: number; rows: ReviewProduct[] };
-  detail: StoredProposal[];
   options: { brands: string[]; families: string[]; subfamilies: string[] };
   sources: string[];
   jobs: IntelligenceJob[];
@@ -216,7 +222,6 @@ export function ReviewView(input: {
 }) {
   const page = Math.max(1, Number(input.query.pagina ?? '1') || 1);
   const pages = Math.max(1, Math.ceil(input.products.total / 20));
-  const familyOf = input.detail.find((row) => row.attribute === 'family')?.proposedValue ?? null;
   const filters = [
     ['pendientes', 'Pendientes de revisión'],
     ['aceptados', 'Aceptados'],
@@ -244,120 +249,16 @@ export function ReviewView(input: {
         <Select name="filtro" label="Situación" value={input.query.filtro} options={filters.map(([value]) => value)} labels={filters.map(([, label]) => label)} />
         <Select name="orden" label="Orden" value={input.query.orden || 'nombre'} options={['nombre', 'pendientes', 'conflictos', 'fuente', 'estado']} labels={['Nombre', 'Pendientes', 'Conflictos', 'Fuente', 'Estado']} />
         <Select name="dir" label="Dirección" value={input.query.dir || 'asc'} options={['asc', 'desc']} labels={['Ascendente', 'Descendente']} />
-        <button className="rounded-md border border-border px-3 py-2 text-sm" type="submit">Aplicar</button>
+        <button className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" type="submit">Aplicar</button>
+        <Link className="rounded-md border border-border px-3 py-2 text-center text-sm" href={href('revision', { vista: input.query.vista || undefined })}>Limpiar filtros</Link>
       </form>
       {input.query.vista === 'atributos' ? (
         <AttributeTable rows={input.attributeRows.rows} total={input.attributeRows.total} query={input.query} />
       ) : (
-        <>
-          <p className="text-sm text-muted-foreground">{formatSpanishCount(input.products.total)} productos vigentes. La fila agrupa por identidad, ámbito y fuente, no solo por el nombre.</p>
-          <div className="space-y-2">
-            {input.products.rows.map((product) => (
-              <article key={`${product.fingerprint}-${product.scope}`} className="rounded-md border border-border p-3 text-sm">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-medium">{product.originalName ?? 'Sin nombre'}</h3>
-                    <p className="text-muted-foreground">Identificador: {product.identifier ?? 'Sin identificador acreditado'}</p>
-                  </div>
-                  <Link className="underline" href={href('revision', { ...input.query, detalle: product.fingerprint, trabajoDetalle: product.jobId, fila: String(product.rowIndex) })}>Consultar detalle</Link>
-                </div>
-                <dl className="mt-2 grid gap-1 sm:grid-cols-2 xl:grid-cols-4">
-                  <Info label="Marca propuesta" value={product.brand ?? 'Sin propuesta'} />
-                  <Info label="Familia" value={product.family ?? 'Sin propuesta'} />
-                  <Info label="Subfamilia" value={product.subfamily ?? 'Sin propuesta'} />
-                  <Info label="Pendientes" value={formatSpanishCount(product.pendingCount)} />
-                  <Info label="Conflictos" value={formatSpanishCount(product.conflictCount)} />
-                  <Info label="Estado" value={statusLabel(product.status)} />
-                  <Info label="Fuente" value={`${originLabel(product.sourceName)} · ${product.sourceName ?? 'Sin fuente'}`} />
-                  <Info label="Ámbito" value={scopeLabel(product.scope)} />
-                </dl>
-              </article>
-            ))}
-          </div>
-          <div className="flex gap-3 text-sm">
-            {page > 1 ? <Link className="underline" href={href('revision', { ...input.query, detalle: undefined, pagina: String(page - 1) })}>Anterior</Link> : null}
-            <span>Página {formatSpanishCount(page)} de {formatSpanishCount(pages)}</span>
-            {page < pages ? <Link className="underline" href={href('revision', { ...input.query, detalle: undefined, pagina: String(page + 1) })}>Siguiente</Link> : null}
-          </div>
-          {input.detail.length > 0 ? <ProductDetail rows={input.detail} family={familyOf} fingerprint={input.query.detalle ?? ''} /> : null}
-        </>
+        <ReviewSheet products={input.products.rows} total={input.products.total} page={page} pages={pages} query={input.query} />
       )}
     </div>
   );
-}
-
-function ProductDetail({ rows, family, fingerprint }: { rows: StoredProposal[]; family: string | null; fingerprint: string }) {
-  const reviewable = rows.filter((row) => reviewAllowed({
-    value: row.proposedValue,
-    applicability: attributeApplicability({ attribute: row.attribute, value: row.proposedValue, family }),
-    method: row.method,
-    protected: row.protected,
-    discrepancy: row.discrepancy,
-  }));
-  return (
-    <aside className="space-y-3 rounded-md border border-border p-4 lg:sticky lg:top-4">
-      <h2 className="font-semibold">Detalle del producto</h2>
-      {rows.map((row) => {
-        const applicability = attributeApplicability({ attribute: row.attribute, value: row.proposedValue, family });
-        const allowed = reviewAllowed({
-          value: row.proposedValue,
-          applicability,
-          method: row.method,
-          protected: row.protected,
-          discrepancy: row.discrepancy,
-        });
-        return (
-          <article key={row.id} className="border-t border-border pt-3 text-sm">
-            <h3 className="font-medium">{attributeLabel(row.attribute)}</h3>
-            <p>Dato original: {row.originalName ?? 'Sin dato original'}</p>
-            <p>Dato existente: {row.method === 'model' ? 'Sin dato previo' : (row.proposedValue ?? 'Sin dato')}</p>
-            <p>Dato protegido: {protectionText(row)}</p>
-            <p>Propuesta: {row.method === 'model' ? (row.proposedValue ?? 'Sin propuesta') : (row.discrepancy ?? 'Sin propuesta de IA')}</p>
-            <p>Método original: {methodLabel(row.method, row.evidence)}</p>
-            <p>{row.method === 'prior' ? 'Recuperado mediante caché.' : 'No procede de la caché.'}</p>
-            <p>Evidencia: {row.evidence ?? 'Sin evidencia'}</p>
-            <p>Validación: {statusLabel(row.validationStatus)}</p>
-            <p>Motivo: {row.abstentionReason ?? row.discrepancy ?? 'Sin motivo de abstención ni conflicto'}</p>
-            <p className="text-muted-foreground">{applicability === 'desconocido' ? 'Atributo desconocido' : applicability === 'no_aplicable' ? 'Atributo no aplicable' : 'Con propuesta'}</p>
-            {allowed && row.validationStatus === 'pending' ? (
-              <form action={reviewIntelligenceAction} className="mt-2 flex gap-2">
-                <input type="hidden" name="apartado" value="revision" />
-                <input type="hidden" name="detalle" value={fingerprint} />
-                <input type="hidden" name="confirmar" value="si" />
-                <input type="hidden" name="ids" value={row.id} />
-                <DecisionButton decision="accepted" />
-                <DecisionButton decision="rejected" />
-              </form>
-            ) : null}
-          </article>
-        );
-      })}
-      {reviewable.length > 0 ? (
-        <form action={reviewIntelligenceAction} className="space-y-2 border-t border-border pt-3 text-sm">
-          <input type="hidden" name="apartado" value="revision" />
-          <input type="hidden" name="detalle" value={fingerprint} />
-          {reviewable.map((row) => (
-            <label key={row.id} className="flex gap-2">
-              <input type="checkbox" name="ids" value={row.id} />
-              {attributeLabel(row.attribute)}
-            </label>
-          ))}
-          <label className="flex gap-2">
-            <input type="checkbox" name="confirmar" value="si" />
-            Confirmo la revisión explícita. La confianza declarada no aprueba nada.
-          </label>
-          <div className="flex gap-2">
-            <button name="decision" value="accepted" className="rounded-md border border-border px-3 py-1" type="submit">Aceptar selección</button>
-            <button name="decision" value="rejected" className="rounded-md border border-border px-3 py-1" type="submit">Rechazar selección</button>
-          </div>
-        </form>
-      ) : null}
-    </aside>
-  );
-}
-
-function DecisionButton({ decision }: { decision: 'accepted' | 'rejected' }) {
-  return <button name="decision" value={decision} className="rounded-md border border-border px-2 py-1" type="submit">{decision === 'accepted' ? 'Aceptar' : 'Rechazar'}</button>;
 }
 
 function AttributeTable({ rows, total, query }: { rows: StoredProposal[]; total: number; query: Record<string, string> }) {
@@ -517,10 +418,6 @@ function protectionText(row: StoredProposal): string {
     return 'Resuelto por reglas. El trabajo histórico no guardó la marca de protección.';
   }
   return 'Sin dato protegido';
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return <div><dt className="text-muted-foreground">{label}</dt><dd>{value}</dd></div>;
 }
 
 function Select({ name, label, value, options, labels }: { name: string; label: string; value?: string; options: string[]; labels?: string[] }) {
