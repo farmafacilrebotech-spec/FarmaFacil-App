@@ -3,6 +3,14 @@
 **Ámbito:** solo staging. Sin producción, CIMA, contratos, tarifas, cobros ni rediseño del ticket aceptado.  
 **APK:** no necesaria (cambios web/PWA). Consolidar nativos solo si hubiera cambios Android posteriores.
 
+| Campo | Valor |
+|---|---|
+| Commits | `1e3a775` … `2264453` (tip) |
+| Deploy | `dpl_HGgKKV5pi9cUEt8BGfHuAHTg5wjL` |
+| URL | https://farmafacil-staging.vercel.app |
+| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/HGgKKV5pi9cUEt8BGfHuAHTg5wjL |
+| Fase7 contactos | `600000000` / `fase7.contacto@farmafacil.test` aplicados en staging |
+
 ## Causas raíz verificadas
 
 | Tema | Causa |
