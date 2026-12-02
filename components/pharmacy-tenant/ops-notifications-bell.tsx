@@ -88,7 +88,7 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
 
       const nextIds = new Set(next.items.map((i) => i.id));
       if (primedRef.current && soundOn) {
-        for (const id of nextIds) {
+        for (const id of Array.from(nextIds)) {
           if (!knownIdsRef.current.has(id) && !readIds.has(id)) {
             try {
               const Ctx =
