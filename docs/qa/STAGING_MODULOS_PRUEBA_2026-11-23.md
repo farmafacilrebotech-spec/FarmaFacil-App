@@ -120,3 +120,22 @@ Para poder probar el panel tenant sobre el catálogo propio, se añadieron membe
 
 URL panel: `/f/f55f94af-2d0f-424b-81d3-a4f687abd495/catalogo`  
 Público: https://farmafacil-staging.vercel.app/e/8132f4yiijl5igfr/catalogo
+
+---
+
+## 7. Asistente virtual · Bloque 3 (actualizado 2026-12-02)
+
+Kit completo: `docs/qa/share/KIT_ACEPTACION_BLOQUE3_ASISTENTE_2026-12-02.md`.
+
+| Ítem | Valor |
+|------|--------|
+| Farmacia QA asistente | **TEST Fase7** (`98ea2742-…` / `2mo6cq0yjss6ratr`) |
+| Modalidad | Contratado activo · límite **40** · consultas farmacéutico **ON** (entitlement) |
+| Canales | Kiosko + `/e` (flags staging) |
+| Usuarios tenant | mismos del kit §2 (owner/admin/pharmacist/staff) en Fase7 |
+| Cliente | `cliente.test3070@farmafacil.test` (+ anónimo en `/e`) |
+| SuperAdmin | `emails.sa.075-emails-stage@farmafacil.test` |
+| APK | `~/Desktop/FarmaFacil-APK-TEST/FarmaFacil-TEST-0.2.17-staging.apk` |
+| OpenAI | **Sin clave** hasta autorización de presupuesto (máx. 2 €) |
+
+No se han creado usuarios nuevos para este bloque.

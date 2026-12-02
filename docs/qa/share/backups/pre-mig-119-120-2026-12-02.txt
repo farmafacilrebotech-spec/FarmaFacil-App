@@ -1,0 +1,15 @@
+[assert-staging] OK: target=staging env=.env.staging.local
+[assert-staging] OK: supabase project ref=dazfdcjscnpfvhcyjddt (≠ producción)
+     k      |   v   
+------------+-------
+ pre_119_fn | false
+ pre_120_fn | false
+(2 rows)
+
+[assert-staging] OK: target=staging env=.env.staging.local
+[assert-staging] OK: supabase project ref=dazfdcjscnpfvhcyjddt (≠ producción)
+             pharmacy_id              | status |                           config                            |             limits              | pharmacist_consult_enabled | assistant_name 
+--------------------------------------+--------+-------------------------------------------------------------+---------------------------------+----------------------------+----------------
+ 98ea2742-5b57-4271-8448-b132cae70598 | active | {"mode": "contracted", "pharmacist_consult_enabled": false} | {"monthly_request_limit": 1000} | f                          | FarmOps
+(1 row)
+
