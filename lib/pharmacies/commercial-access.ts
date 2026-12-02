@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import { createClient } from '@/lib/supabase/server';
 import {
   COMMERCIAL_PILOT_DURATION_DAYS,
@@ -125,7 +127,7 @@ const TRIAL_SELECT =
  * Lectura vía RLS: member active o plataforma.
  * El piloto open prevalece sobre una suscripción legacy cancelada.
  */
-export async function loadPharmacyCommercialGate(
+export const loadPharmacyCommercialGate = cache(async function loadPharmacyCommercialGate(
   pharmacyId: string
 ): Promise<
   | { ok: true; gate: PharmacyCommercialGate }
@@ -133,11 +135,34 @@ export async function loadPharmacyCommercialGate(
 > {
   const supabase = createClient();
 
-  const { data: pharmacy, error: pharmacyError } = await supabase
-    .from('pharmacies')
-    .select('id, name, status, suspension_reason')
-    .eq('id', pharmacyId)
-    .maybeSingle();
+  // Farmacia + suscripción activa + piloto en paralelo (antes 2–3 RTT en serie).
+  const [pharmacyRes, subsRes, trial] = await Promise.all([
+    supabase
+      .from('pharmacies')
+      .select('id, name, status, suspension_reason')
+      .eq('id', pharmacyId)
+      .maybeSingle(),
+    supabase
+      .from('subscriptions')
+      .select(
+        `
+      status,
+      trial_end,
+      current_period_end,
+      cancel_at_period_end,
+      grace_period_ends_at,
+      commercial_reason
+    `
+      )
+      .eq('pharmacy_id', pharmacyId)
+      .in('status', ['trialing', 'active', 'past_due', 'paused'])
+      .order('updated_at', { ascending: false })
+      .limit(1),
+    loadCommercialTrialForGate(pharmacyId),
+  ]);
+
+  let pharmacy = pharmacyRes.data;
+  let pharmacyError = pharmacyRes.error;
 
   if (pharmacyError) {
     // Columna suspension_reason puede no existir si 027 aún no está aplicada:
@@ -158,7 +183,6 @@ export async function loadPharmacyCommercialGate(
           message: fallback.error?.message,
         };
       }
-      const trial = await loadCommercialTrialForGate(pharmacyId);
       return buildGateFromRows(
         fallback.data as { id: string; name: string; status: string },
         null,
@@ -178,24 +202,8 @@ export async function loadPharmacyCommercialGate(
     return { ok: false, reason: 'not_found' };
   }
 
-  const { data: subs, error: subError } = await supabase
-    .from('subscriptions')
-    .select(
-      `
-      status,
-      trial_end,
-      current_period_end,
-      cancel_at_period_end,
-      grace_period_ends_at,
-      commercial_reason
-    `
-    )
-    .eq('pharmacy_id', pharmacyId)
-    .in('status', ['trialing', 'active', 'past_due', 'paused'])
-    .order('updated_at', { ascending: false })
-    .limit(1);
-
-  let sub: SubRow | null = (subs?.[0] as SubRow | undefined) ?? null;
+  let sub: SubRow | null = (subsRes.data?.[0] as SubRow | undefined) ?? null;
+  const subError = subsRes.error;
 
   if (subError) {
     // Compatibilidad pre-027: sin grace/commercial_reason
@@ -233,8 +241,6 @@ export async function loadPharmacyCommercialGate(
     }
   }
 
-  const trial = await loadCommercialTrialForGate(pharmacyId);
-
   // Solo usar cancelled/expired para mensaje si NO hay piloto abierto.
   const openPilot =
     trial &&
@@ -268,7 +274,7 @@ export async function loadPharmacyCommercialGate(
     suspensionReason,
     trial
   );
-}
+});
 
 /**
  * Lee pharmacy_commercial_trials.

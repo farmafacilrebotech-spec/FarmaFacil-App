@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import { createClient } from '@/lib/supabase/server';
 import {
   requireActivePharmacyMembership,
@@ -81,7 +83,7 @@ function unwrapOne<T>(value: T | T[] | null | undefined): T | null {
  * Lista farmacias con membership active del perfil (cualquier rol).
  * Incluye roleKey/roleName para el selector. Aislamiento RLS por profile_id.
  */
-export async function listAuthorizedPharmaciesForProfile(
+export const listAuthorizedPharmaciesForProfile = cache(async function listAuthorizedPharmaciesForProfile(
   profileId: string
 ): Promise<ShellPharmacyOption[]> {
   const supabase = createClient();
@@ -140,7 +142,7 @@ export async function listAuthorizedPharmaciesForProfile(
 
   options.sort((a, b) => a.name.localeCompare(b.name, 'es'));
   return options;
-}
+});
 
 /**
  * Persiste preferencia last_pharmacy_id (trigger exige membership active).
@@ -222,8 +224,10 @@ export async function loadPharmacyTenantContext(
       listAuthorizedPharmaciesForProfile(access.profile.id),
     ]);
 
-  // Preferencia validada: solo tras comprobar membership active en servidor.
-  void persistLastPharmacyPreference(access.profile.id, pharmacyId);
+  // Preferencia: no escribir en cada navegación si ya coincide (ahorra 1 RTT UPDATE).
+  if (access.profile.lastPharmacyId !== pharmacyId) {
+    void persistLastPharmacyPreference(access.profile.id, pharmacyId);
+  }
 
   return {
     ok: true,

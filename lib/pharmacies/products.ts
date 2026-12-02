@@ -26,10 +26,11 @@ export async function listPharmacyProducts(
   }
 
   const supabase = createClient();
+  // Listado: sin `description` (payload); el detalle usa getPharmacyProduct.
   let query = supabase
     .from('pharmacy_products')
     .select(
-      'id, pharmacy_id, sku, ean, name, description, brand, category, subcategory, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, master_catalog_id, created_at, updated_at'
+      'id, pharmacy_id, sku, ean, name, brand, category, subcategory, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, master_catalog_id, created_at, updated_at'
     )
     .eq('pharmacy_id', pharmacyId)
     .order('name', { ascending: true });
@@ -49,6 +50,13 @@ export async function listPharmacyProducts(
       `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,brand.ilike.%${escaped}%`
     );
   }
+
+  const limit = Math.min(
+    Math.max(Number(filters.limit ?? 150) || 150, 1),
+    2000
+  );
+  const offset = Math.max(Number(filters.offset ?? 0) || 0, 0);
+  query = query.range(offset, offset + limit - 1);
 
   let { data, error } = await query;
 
@@ -80,6 +88,7 @@ export async function listPharmacyProducts(
         `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,brand.ilike.%${escaped}%`
       );
     }
+    fallback = fallback.range(offset, offset + limit - 1);
     const retried = await fallback;
     data = retried.data as typeof data;
     error = retried.error;
@@ -97,8 +106,8 @@ export async function listPharmacyProducts(
     return { ok: false, error: 'No se ha podido cargar el catálogo.' };
   }
 
-  const products = (data as PharmacyProductRow[] | null ?? []).map(
-    mapPharmacyProduct
+  const products = (data as PharmacyProductRow[] | null ?? []).map((row) =>
+    mapPharmacyProduct({ ...row, description: row.description ?? null })
   );
   const categories = Array.from(
     new Set(

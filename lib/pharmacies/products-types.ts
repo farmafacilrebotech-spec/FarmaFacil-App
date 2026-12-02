@@ -144,4 +144,8 @@ export type ProductListFilters = {
   q?: string;
   category?: string;
   status?: 'all' | 'active' | 'inactive';
+  /** Límite servidor (default 500). Evita payloads enormes en farmacias grandes. */
+  limit?: number;
+  /** Offset 0-based para paginación servidor. */
+  offset?: number;
 };

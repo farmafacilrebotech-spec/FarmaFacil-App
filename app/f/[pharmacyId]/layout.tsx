@@ -27,6 +27,8 @@ export default async function PharmacyTenantLayout({
   children: React.ReactNode;
   params: { pharmacyId: string };
 }) {
+  // Membership primero (autorización). Commercial + tenant en paralelo:
+  // requireActivePharmacyMembership está cache() → tenant no repite RTT de auth.
   const membership = await requireActivePharmacyMembership(params.pharmacyId);
 
   if (!membership.ok) {
@@ -37,7 +39,11 @@ export default async function PharmacyTenantLayout({
     redirect(await redirectPathAfterLostPharmacyAccess(params.pharmacyId));
   }
 
-  const commercial = await loadPharmacyCommercialGate(params.pharmacyId);
+  const [commercial, result] = await Promise.all([
+    loadPharmacyCommercialGate(params.pharmacyId),
+    loadPharmacyTenantContext(params.pharmacyId),
+  ]);
+
   if (!commercial.ok) {
     redirect('/access-denied');
   }
@@ -60,7 +66,6 @@ export default async function PharmacyTenantLayout({
     );
   }
 
-  const result = await loadPharmacyTenantContext(params.pharmacyId);
   if (!result.ok) {
     if (result.reason === 'unauthenticated') {
       redirect('/login');

@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["dub1"],
   "functions": {
     "app/api/commercial/quote-pdf/route.ts": {
       "includeFiles": "node_modules/@sparticuz/chromium/**",

@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import { createClient } from '@/lib/supabase/server';
 import {
   getCurrentProfile,
@@ -100,7 +102,7 @@ function mapMembership(row: MembershipRow): PharmacyMembershipSummary | null {
  * No usa last_pharmacy_id ni pharmacy_id del cliente como autorización.
  * invited / suspended / revoked quedan fuera por el filtro status=active.
  */
-export async function listActiveMemberships(
+export const listActiveMemberships = cache(async function listActiveMemberships(
   profileId: string
 ): Promise<{ memberships: PharmacyMembershipSummary[]; error?: string }> {
   const supabase = createClient();
@@ -130,11 +132,12 @@ export async function listActiveMemberships(
     .filter((m): m is PharmacyMembershipSummary => m != null);
 
   return { memberships };
-}
+});
 
 /**
  * Resolución de acceso de aplicación (plataforma vs tenant).
  * Independiente de resolvePlatformAccess: no altera el gate SuperAdmin existente.
+ * cache() deduplica layout + páginas + server actions en el mismo request RSC.
  *
  * Orden:
  * 1) sin sesión
@@ -144,7 +147,7 @@ export async function listActiveMemberships(
  * 5) solo invited → invited (needsFirstAccess según legal vigente)
  * 6) ninguna → forbidden
  */
-export async function resolveAppAccess(): Promise<AppAccessResult> {
+export const resolveAppAccess = cache(async (): Promise<AppAccessResult> => {
   const { profile, authenticated, error } = await getCurrentProfile();
 
   if (!authenticated) {
@@ -163,7 +166,12 @@ export async function resolveAppAccess(): Promise<AppAccessResult> {
   // un cliente con invitación pendiente debe poder aceptar; tras accept
   // (customer→both en RPC) las memberships active abren el panel.
 
-  const platformRole = await hasPlatformSuperAdminRole(profile.id);
+  // Parallel: rol SA + memberships + invitaciones (antes secuencial ≈ 3 RTT).
+  const [platformRole, membershipsResult, invitesResult] = await Promise.all([
+    hasPlatformSuperAdminRole(profile.id),
+    listActiveMemberships(profile.id),
+    listPendingPharmacyInvitations(profile.id),
+  ]);
 
   if (platformRole.error) {
     return {
@@ -177,9 +185,7 @@ export async function resolveAppAccess(): Promise<AppAccessResult> {
     return { status: 'platform', profile };
   }
 
-  const { memberships, error: membershipError } = await listActiveMemberships(
-    profile.id
-  );
+  const { memberships, error: membershipError } = membershipsResult;
 
   if (membershipError) {
     return {
@@ -189,14 +195,13 @@ export async function resolveAppAccess(): Promise<AppAccessResult> {
     };
   }
 
-  const { invitations: pendingInvitations } =
-    await listPendingPharmacyInvitations(profile.id);
+  const pendingInvitations = invitesResult.invitations;
 
   if (memberships.length === 1) {
     return {
       status: 'pharmacy',
       profile,
-      membership: memberships[0],
+      membership: memberships[0]!,
       pendingInvitations,
     };
   }
@@ -227,16 +232,16 @@ export async function resolveAppAccess(): Promise<AppAccessResult> {
     return { status: 'customer', profile };
   }
 
-  const support = await hasPlatformSupportRole(profile.id);
-  const inventoryRead = await hasPlatformPermission(
-    'platform.kiosk_inventory.read'
-  );
+  const [support, inventoryRead] = await Promise.all([
+    hasPlatformSupportRole(profile.id),
+    hasPlatformPermission('platform.kiosk_inventory.read'),
+  ]);
   if (support.ok || inventoryRead.ok) {
     return { status: 'platform_support', profile };
   }
 
   return { status: 'forbidden', profile };
-}
+});
 
 /**
  * Destino interno tras autenticación (login, continue, post first-access).
@@ -285,7 +290,9 @@ export function destinationForAppAccess(access: AppAccessResult): string {
  * Usado por el layout tenant. Sin confiar en el pharmacyId más allá de filtrar
  * contra memberships ya autorizadas por RLS + auth.uid().
  */
-export async function requireActivePharmacyMembership(pharmacyId: string): Promise<
+export const requireActivePharmacyMembership = cache(async function requireActivePharmacyMembership(
+  pharmacyId: string
+): Promise<
   | {
       ok: true;
       profile: CurrentProfile;
@@ -354,7 +361,7 @@ export async function requireActivePharmacyMembership(pharmacyId: string): Promi
 
   // invited / forbidden → no acceso tenant operativo
   return { ok: false, reason: 'forbidden' };
-}
+});
 
 /**
  * Redirección cuando la URL apunta a una farmacia sin membership active.

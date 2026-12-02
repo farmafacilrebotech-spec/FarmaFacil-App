@@ -89,6 +89,7 @@ export default async function PharmacyDetailPage({
     homeQr,
     ordersView,
     customersResult,
+    ordersListed,
   ] = await Promise.all([
     getPharmacyById(pharmacyId),
     listActivePlans(),
@@ -97,7 +98,7 @@ export default async function PharmacyDetailPage({
     listLaunchSeatEvents(30, pharmacyId),
     listPharmacyMembers(pharmacyId),
     listPharmacyRoles(),
-    listPharmacyProducts(pharmacyId, { status: 'all' }),
+    listPharmacyProducts(pharmacyId, { status: 'all', limit: 150 }),
     getPharmacyCatalogMode(pharmacyId),
     pharmacyHasMasterCatalogProjection(pharmacyId),
     listPharmacyKioskDevices(pharmacyId),
@@ -108,6 +109,7 @@ export default async function PharmacyDetailPage({
     loadOrEnsurePharmacyHomeEntrypoint(pharmacyId),
     requireOrdersView(pharmacyId),
     listSaCustomersForPharmacy(pharmacyId, 100),
+    listPharmacyOrders(pharmacyId, { limit: 80 }),
   ]);
 
   if (!pharmacy) {
@@ -119,13 +121,10 @@ export default async function PharmacyDetailPage({
 
   if (!ordersView.ok) {
     ordersError = ordersView.error;
+  } else if (!ordersListed.ok) {
+    ordersError = ordersListed.error;
   } else {
-    const listed = await listPharmacyOrders(pharmacyId, { limit: 80 });
-    if (!listed.ok) {
-      ordersError = listed.error;
-    } else {
-      orders = listed.orders;
-    }
+    orders = ordersListed.orders;
   }
 
   const pharmacyCustomers: SaCustomerRow[] = customersResult.ok

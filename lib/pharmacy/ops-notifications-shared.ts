@@ -17,4 +17,5 @@ export type OpsNotificationSnapshot = {
   items: OpsNotificationItem[];
 };
 
-export const OPS_NOTIFICATION_POLL_MS = 15_000;
+/** Polling campana/badge: 30s reduce carga sin perder frescura operativa. */
+export const OPS_NOTIFICATION_POLL_MS = 30_000;

@@ -243,7 +243,12 @@ export const resolvePlatformAccess = cache(
       };
     }
 
-    const role = await hasPlatformSuperAdminRole(profile.id);
+    // Parallel RBAC checks (antes 2–3 RTT secuenciales tras el perfil).
+    const [role, support, inventoryRead] = await Promise.all([
+      hasPlatformSuperAdminRole(profile.id),
+      hasPlatformSupportRole(profile.id),
+      hasPlatformPermission('platform.kiosk_inventory.read'),
+    ]);
 
     if (role.error) {
       return {
@@ -257,8 +262,6 @@ export const resolvePlatformAccess = cache(
       return { status: 'authorized', profile, platformScope: 'superadmin' };
     }
 
-    // Soporte: entra al shell solo si tiene inventario (o rol SUPPORT).
-    const support = await hasPlatformSupportRole(profile.id);
     if (support.error) {
       return {
         status: 'error',
@@ -267,9 +270,6 @@ export const resolvePlatformAccess = cache(
       };
     }
 
-    const inventoryRead = await hasPlatformPermission(
-      'platform.kiosk_inventory.read'
-    );
     if (support.ok || inventoryRead.ok) {
       return { status: 'authorized', profile, platformScope: 'support' };
     }

@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import { createClient } from '@/lib/supabase/server';
 import { TERMS_VERSION, PRIVACY_VERSION } from '@/lib/legal/versions';
 import {
@@ -15,7 +17,7 @@ export type { PendingPharmacyInvitation };
  * ocultan datos a invited. profileId se conserva por firma de callers;
  * la autorización real es auth.uid() en la RPC (no se confía en el argumento).
  */
-export async function listPendingPharmacyInvitations(
+export const listPendingPharmacyInvitations = cache(async function listPendingPharmacyInvitations(
   _profileId: string
 ): Promise<{ invitations: PendingPharmacyInvitation[]; error?: string }> {
   const supabase = createClient();
@@ -35,7 +37,7 @@ export async function listPendingPharmacyInvitations(
       rows as Parameters<typeof mapPendingInvitationRpcRows>[0]
     ),
   };
-}
+});
 
 /**
  * True si el perfil ya aceptó las versiones legales vigentes.
