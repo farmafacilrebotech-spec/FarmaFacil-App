@@ -35,11 +35,11 @@ import { loadAssistantRuntimeStatus } from '@/lib/kiosk/assistant/runtime';
 import { requireValidKioskDeviceSession } from '@/lib/kiosk/device-session';
 import { loadKioskHomeContext } from '@/lib/kiosk/home-context';
 import {
-  ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
   formatAutoFaqsForPrompt,
   matchDeterministicAutoFaq,
   matchDeterministicCustomFaq,
 } from '@/lib/assistant/auto-faqs';
+import { buildAssistantNoMatchFallback } from '@/lib/assistant/suggested-prompts';
 import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
 import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 import { resolvePharmacistConsultEnabled } from '@/lib/kiosk/assistant/pharmacist-consult';
@@ -191,10 +191,28 @@ export async function sendKioskAssistantMessageAction(input: {
     limitExceeded: false,
   });
   if (!preReserve.ok || !config.ok) {
+    const consultOn = resolvePharmacistConsultEnabled({
+      mode: runtimePeek.ok ? runtimePeek.context.mode : 'demo',
+      entitlementFlag:
+        runtimePeek.ok && runtimePeek.context.pharmacistConsultEnabled === true,
+    });
+    const fallback = buildAssistantNoMatchFallback({
+      channel: 'kiosk',
+      pharmacistConsultEnabled: consultOn,
+    });
     return {
-      ok: false,
-      code: 'config_missing',
-      message: ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
+      ok: true,
+      reply: fallback.reply,
+      escalated: false,
+      products: [],
+      actions: [
+        {
+          id: 'catalog',
+          label: 'Ver catálogo en este kiosko',
+          kind: 'catalog',
+          href: '/k/catalogo',
+        },
+      ],
     };
   }
 

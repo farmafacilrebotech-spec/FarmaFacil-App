@@ -18,8 +18,13 @@ import {
   transcribeCustomerAssistantAudioAction,
 } from '@/app/e/[publicId]/asistente/actions';
 import { createCustomerPharmacistConsultAction } from '@/app/e/[publicId]/asistente/consult-actions';
+import { SuggestedPromptsGrid } from '@/components/assistant/suggested-prompts-grid';
 import { VoiceDictationControl } from '@/components/assistant/voice-dictation-control';
 import { ScannableQr } from '@/components/kiosk/scannable-qr';
+import {
+  listSuggestedAssistantPrompts,
+  type SuggestedPrompt,
+} from '@/lib/assistant/suggested-prompts';
 import {
   ASSISTANT_MAX_HISTORY_MESSAGES,
   ASSISTANT_MAX_USER_CHARS,
@@ -59,6 +64,8 @@ export function CustomerAssistantSheet({
   const [assistantName, setAssistantName] = React.useState('Asistente');
   const [pharmacistConsultEnabled, setPharmacistConsultEnabled] =
     React.useState(false);
+  const [customerAuthenticated, setCustomerAuthenticated] =
+    React.useState(false);
   const [messages, setMessages] = React.useState<AssistantChatMessage[]>([]);
   const [productsByIdx, setProductsByIdx] = React.useState<
     Record<number, AssistantProductCard[]>
@@ -74,9 +81,11 @@ export function CustomerAssistantSheet({
   const [consultDraft, setConsultDraft] = React.useState('');
   const [consultBusy, setConsultBusy] = React.useState(false);
   const [consultRef, setConsultRef] = React.useState<string | null>(null);
+  const [showSuggestions, setShowSuggestions] = React.useState(true);
 
-  async function refreshStatus() {
-    const status = await getCustomerAssistantStatusAction(publicId);
+  function applyStatus(
+    status: Awaited<ReturnType<typeof getCustomerAssistantStatusAction>>
+  ) {
     setReady(true);
     if (!status.ok) {
       setAvailable(false);
@@ -93,6 +102,11 @@ export function CustomerAssistantSheet({
       status.context.mode === 'contracted' &&
         status.context.pharmacistConsultEnabled === true
     );
+    setCustomerAuthenticated(status.customerAuthenticated === true);
+  }
+
+  async function refreshStatus() {
+    applyStatus(await getCustomerAssistantStatusAction(publicId));
   }
 
   React.useEffect(() => {
@@ -100,27 +114,21 @@ export function CustomerAssistantSheet({
     void (async () => {
       const status = await getCustomerAssistantStatusAction(publicId);
       if (cancelled) return;
-      setReady(true);
-      if (!status.ok) {
-        setAvailable(false);
-        setGateMessage(status.message);
-        return;
-      }
-      setAvailable(true);
-      setAssistantName(status.context.settings.assistantName || 'Asistente');
-      setWelcome(
-        status.context.settings.welcomeMessage ||
-          'Puedo orientarte sobre el catálogo de esta farmacia. No sustituyo al farmacéutico.'
-      );
-      setPharmacistConsultEnabled(
-        status.context.mode === 'contracted' &&
-          status.context.pharmacistConsultEnabled === true
-      );
+      applyStatus(status);
     })();
     return () => {
       cancelled = true;
     };
   }, [publicId]);
+
+  const suggestedPrompts = React.useMemo(
+    () =>
+      listSuggestedAssistantPrompts({
+        channel: 'customer_portal',
+        pharmacistConsultEnabled,
+      }),
+    [pharmacistConsultEnabled]
+  );
 
   if (!ready) return null;
 
@@ -139,13 +147,14 @@ export function CustomerAssistantSheet({
     );
   }
 
-  async function sendChat() {
+  async function sendChatText(textRaw: string) {
     if (busy) return;
-    const text = draft.trim();
+    const text = textRaw.trim();
     if (!text) return;
     setBusy(true);
     setError(null);
     setNeedsAccount(false);
+    setShowSuggestions(false);
     const history = messages.slice(-ASSISTANT_MAX_HISTORY_MESSAGES);
     setMessages((m) => [...m, { role: 'user', content: text }]);
     setDraft('');
@@ -157,6 +166,17 @@ export function CustomerAssistantSheet({
     setBusy(false);
     if (!res.ok) {
       setError(res.message);
+      if (res.requiresAccount) setNeedsAccount(true);
+      setMessages((m) => [
+        ...m,
+        {
+          role: 'assistant',
+          content:
+            res.message ||
+            'No he podido completar esa consulta. Prueba una pregunta sugerida o el mostrador.',
+        },
+      ]);
+      setShowSuggestions(true);
       return;
     }
     setMessages((m) => {
@@ -170,6 +190,19 @@ export function CustomerAssistantSheet({
       }
       return next;
     });
+    setShowSuggestions(true);
+  }
+
+  async function sendChat() {
+    await sendChatText(draft);
+  }
+
+  function onSuggested(prompt: SuggestedPrompt) {
+    if (prompt.requiresConsult) {
+      openConsult();
+      return;
+    }
+    void sendChatText(prompt.message);
   }
 
   async function submitConsult() {
@@ -204,8 +237,17 @@ export function CustomerAssistantSheet({
 
   function openConsult() {
     setConsultRef(null);
-    setConsultOpen(true);
     setError(null);
+    if (!customerAuthenticated) {
+      setNeedsAccount(true);
+      setConsultOpen(false);
+      setError(
+        'Inicia sesión en Mi cuenta para enviar una consulta al farmacéutico. El formulario solo se muestra con sesión activa.'
+      );
+      return;
+    }
+    setNeedsAccount(false);
+    setConsultOpen(true);
   }
 
   function renderActions(actions: AssistantReplyAction[]) {
@@ -330,9 +372,32 @@ export function CustomerAssistantSheet({
 
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
               {messages.length === 0 ? (
-                <p className="rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                  {welcome}
-                </p>
+                <div className="space-y-2">
+                  <p className="rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    {welcome}
+                  </p>
+                  <SuggestedPromptsGrid
+                    variant="mobile"
+                    prompts={suggestedPrompts}
+                    disabled={busy || consultBusy}
+                    onSelect={onSuggested}
+                  />
+                </div>
+              ) : null}
+              {showSuggestions && messages.length > 0 ? (
+                <details className="rounded-xl border border-slate-100 bg-slate-50/80 px-2 py-1.5">
+                  <summary className="cursor-pointer text-[11px] font-medium text-slate-600">
+                    Preguntas sugeridas
+                  </summary>
+                  <div className="mt-2 pb-1">
+                    <SuggestedPromptsGrid
+                      variant="mobile"
+                      prompts={suggestedPrompts}
+                      disabled={busy || consultBusy}
+                      onSelect={onSuggested}
+                    />
+                  </div>
+                </details>
               ) : null}
               {consultRef ? (
                 <p className="rounded-2xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">

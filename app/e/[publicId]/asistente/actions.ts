@@ -4,6 +4,7 @@ import { loadCustomerAssistantRuntimeStatus } from '@/lib/kiosk/assistant/custom
 import { sendCustomerAssistantMessage } from '@/lib/kiosk/assistant/customer-turn';
 import { isCustomerAssistantWebEnabled } from '@/lib/assistant/channels';
 import { transcribeAssistantAudio } from '@/lib/kiosk/assistant/transcribe';
+import { getCustomerProfile } from '@/lib/customer/queries';
 
 export async function getCustomerAssistantStatusAction(publicId: string) {
   if (!isCustomerAssistantWebEnabled()) {
@@ -14,7 +15,15 @@ export async function getCustomerAssistantStatusAction(publicId: string) {
         'El asistente digital no está disponible. Acércate al mostrador.',
     };
   }
-  return loadCustomerAssistantRuntimeStatus(publicId);
+  const [runtime, customer] = await Promise.all([
+    loadCustomerAssistantRuntimeStatus(publicId),
+    getCustomerProfile(),
+  ]);
+  if (!runtime.ok) return runtime;
+  return {
+    ...runtime,
+    customerAuthenticated: customer.ok === true,
+  };
 }
 
 export async function sendCustomerAssistantMessageAction(input: {

@@ -83,7 +83,8 @@ BEGIN
   SELECT * INTO v_ep
   FROM public.public_entrypoints
   WHERE public_id = v_public_id
-    AND revoked_at IS NULL;
+    AND is_active IS TRUE
+    AND (expires_at IS NULL OR expires_at > pg_catalog.now());
 
   IF NOT FOUND THEN
     RETURN jsonb_build_object('status', 'not_found');
@@ -187,7 +188,8 @@ BEGIN
   SELECT * INTO v_ep
   FROM public.public_entrypoints
   WHERE public_id = lower(nullif(btrim(COALESCE(p_public_id, '')), ''))
-    AND revoked_at IS NULL;
+    AND is_active IS TRUE
+    AND (expires_at IS NULL OR expires_at > pg_catalog.now());
   IF NOT FOUND THEN
     RETURN jsonb_build_object('status', 'not_found');
   END IF;

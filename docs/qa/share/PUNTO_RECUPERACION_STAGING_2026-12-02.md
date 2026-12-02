@@ -46,7 +46,8 @@ Funciones/columnas comprobadas en staging DB el 02/12:
 - `ff_public_qr_set_order_origin_v1`
 - Columnas `pharmacy_orders.origin_surface`, `origin_device_class`, `customer_profile_id`
 
-Archivos tip (extracto): `105`–`108`, `119`–`122` (hueco `109`–`118` reservado / conflictivo con CIMA).
+Archivos tip (extracto): `105`–`108`, `119`–`124` (hueco `109`–`118` reservado / conflictivo con CIMA).  
+Estabilización addendum: `123` (GRANT pedidos + entrypoint `is_active`) y `124` (`extensions.digest` en consultas portal) **aplicadas en DB staging**.
 
 ---
 

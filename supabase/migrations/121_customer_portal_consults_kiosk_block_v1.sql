@@ -116,7 +116,10 @@ BEGIN
   END IF;
 
   v_token_hash := encode(
-    digest(v_uid::text || ':' || v_res.out_pharmacy_id::text || ':portal', 'sha256'),
+    extensions.digest(
+      (v_uid::text || ':' || v_res.out_pharmacy_id::text || ':portal')::bytea,
+      'sha256'
+    ),
     'hex'
   );
 

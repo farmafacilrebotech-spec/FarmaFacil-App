@@ -4,11 +4,11 @@ import {
   isCustomerAssistantWebEnabled,
 } from '@/lib/assistant/channels';
 import {
-  ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
   formatAutoFaqsForPrompt,
   matchDeterministicAutoFaq,
   matchDeterministicCustomFaq,
 } from '@/lib/assistant/auto-faqs';
+import { buildAssistantNoMatchFallback } from '@/lib/assistant/suggested-prompts';
 import { resolvePharmacistConsultEnabled } from '@/lib/kiosk/assistant/pharmacist-consult';
 import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
 import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
@@ -203,10 +203,27 @@ export async function sendCustomerAssistantMessage(input: {
     limitExceeded: false,
   });
   if (!preReserve.ok || !config.ok) {
+    // Sin IA: nunca dejar el mensaje del usuario sin respuesta útil.
+    const consultOn = resolvePharmacistConsultEnabled({
+      mode:
+        runtimePeek.ok && runtimePeek.context.mode === 'contracted'
+          ? 'contracted'
+          : 'demo',
+      entitlementFlag:
+        runtimePeek.ok && runtimePeek.context.pharmacistConsultEnabled === true,
+    });
+    const fallback = buildAssistantNoMatchFallback({
+      channel: 'customer_portal',
+      pharmacistConsultEnabled: consultOn,
+    });
     return {
-      ok: false,
-      code: 'config_missing',
-      message: ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE,
+      ok: true,
+      reply: fallback.reply,
+      escalated: false,
+      products: [],
+      actions: consultOn
+        ? [{ id: 'consult', label: 'Consultar al farmacéutico', kind: 'consult' }]
+        : [{ id: 'catalog', label: 'Ir al catálogo', kind: 'catalog', href: `/e/${publicId}/catalogo` }],
     };
   }
 

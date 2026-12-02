@@ -8,12 +8,12 @@ const MAX_MS = 45_000;
 
 function pickMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return '';
-  const candidates = [
-    'audio/webm;codecs=opus',
-    'audio/webm',
-    'audio/mp4',
-    'audio/aac',
-  ];
+  // Safari / iOS WebView: preferir mp4/aac antes que webm.
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const safariLike = /iPhone|iPad|Macintosh/.test(ua) && /Safari/.test(ua);
+  const candidates = safariLike
+    ? ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm']
+    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
   for (const c of candidates) {
     if (MediaRecorder.isTypeSupported?.(c)) return c;
   }
@@ -165,7 +165,12 @@ export function VoiceDictationControl({
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+        },
+      });
       mediaRef.current = stream;
       chunksRef.current = [];
       const recorder = new MediaRecorder(

@@ -180,6 +180,29 @@ describe('auto faqs', () => {
     assert.equal(pending?.id, 'pending_orders');
   });
 
+  it('reconoce variantes naturales de horario y servicios', () => {
+    assert.equal(
+      matchDeterministicAutoFaq('¿A qué hora cerráis?', ctx)?.id,
+      'hours'
+    );
+    assert.equal(
+      matchDeterministicAutoFaq('¿Abrís los sábados?', ctx)?.id,
+      'hours'
+    );
+    assert.equal(
+      matchDeterministicAutoFaq('¿Qué servicios ofrecéis?', ctx)?.id,
+      'services'
+    );
+    assert.equal(
+      matchDeterministicAutoFaq('¿Cómo funciona FarmaFácil?', ctx)?.id,
+      'how_farmafacil'
+    );
+    assert.equal(
+      matchDeterministicAutoFaq('¿Tenéis promociones?', ctx)?.id,
+      'promotions'
+    );
+  });
+
   it('en portal ofrece enlaces y no QR de entrypoint', () => {
     const home = answerAutoFaq('order_from_home', ctx, {
       channel: 'customer_portal',

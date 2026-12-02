@@ -27,7 +27,9 @@ export type AutoFaqId =
   | 'check_order'
   | 'consult_pharmacist'
   | 'save_pharmacy'
-  | 'mobile_app';
+  | 'mobile_app'
+  | 'promotions'
+  | 'how_farmafacil';
 
 export type AutoFaqDefinition = {
   id: AutoFaqId;
@@ -81,7 +83,26 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
   {
     id: 'hours',
     question: '¿Cuál es vuestro horario?',
-    matchTerms: ['horario', 'abrís', 'abris', 'abreis', 'cerrado', 'abierto'],
+    matchTerms: [
+      'horario',
+      'abrís',
+      'abris',
+      'abreis',
+      'abreis',
+      'cerrado',
+      'abierto',
+      'a que hora',
+      'a qué hora',
+      'cerrais',
+      'cerráis',
+      'cerramos',
+      'abrimos',
+      'sabados',
+      'sábados',
+      'domingo',
+      'festivo',
+      'festivos',
+    ],
   },
   {
     id: 'location',
@@ -89,10 +110,15 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
     matchTerms: [
       'donde esta',
       'dónde está',
+      'donde estais',
+      'dónde estáis',
       'ubicacion',
       'ubicación',
       'direccion',
       'dirección',
+      'como llegar',
+      'dónde estamos',
+      'donde estamos',
     ],
   },
   {
@@ -114,7 +140,18 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
   {
     id: 'services',
     question: '¿Qué servicios ofrecéis?',
-    matchTerms: ['servicios', 'que ofrecéis', 'qué ofrecéis', 'ofrecen'],
+    matchTerms: [
+      'servicios',
+      'que ofrecéis',
+      'qué ofrecéis',
+      'que ofreceis',
+      'qué ofreceis',
+      'ofrecen',
+      'que servicios',
+      'qué servicios',
+      'servicios ofrecéis',
+      'servicios ofreceis',
+    ],
   },
   {
     id: 'website',
@@ -164,6 +201,39 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
       'cómo me descargo',
       'instalar la app',
       'app de la farmacia',
+      'teneis una aplicacion',
+      'tenéis una aplicación',
+      'hay app',
+    ],
+  },
+  {
+    id: 'how_farmafacil',
+    question: '¿Cómo funciona FarmaFácil?',
+    priority: 11,
+    matchTerms: [
+      'como funciona farmafacil',
+      'cómo funciona farmafacil',
+      'que es farmafacil',
+      'qué es farmafacil',
+      'farmafacil',
+      'preguntas frecuentes',
+      'que puedes hacer',
+      'qué puedes hacer',
+      'en que me ayudas',
+      'en qué me ayudas',
+    ],
+  },
+  {
+    id: 'promotions',
+    question: '¿Tenéis promociones?',
+    priority: 10,
+    matchTerms: [
+      'promociones',
+      'promocion',
+      'promoción',
+      'ofertas',
+      'descuentos',
+      'rebajas',
     ],
   },
   {
@@ -212,6 +282,10 @@ export const AUTO_FAQ_DEFINITIONS: AutoFaqDefinition[] = [
       'estado del pedido',
       'seguimiento',
       'ver mi pedido',
+      'mi pedido',
+      'donde esta mi pedido',
+      'dónde está mi pedido',
+      'consultar pedido',
     ],
   },
   {
@@ -528,6 +602,23 @@ export function answerAutoFaq(
           : `FarmaFácil funciona como web/app en tu móvil (PWA). Puedes usarla desde el navegador y, si tu sistema lo permite, añadirla a la pantalla de inicio. ${MOBILE_ACCESS_ADVANTAGES}`;
       pushEntrypointCaptureActions(actions, opts, channel);
       break;
+    case 'how_farmafacil':
+      answer =
+        channel === 'kiosk'
+          ? `FarmaFácil te ayuda en el kiosko y en el móvil: catálogo, encargos, horario y ubicación de ${ctx.displayName}. No sustituyo al farmacéutico. Prueba las preguntas sugeridas o escanea el QR para continuar en tu teléfono.`
+          : `FarmaFácil te permite consultar el catálogo de ${ctx.displayName}, solicitar productos, seguir pedidos y resolver dudas habituales. No sustituyo al farmacéutico. Usa las preguntas sugeridas o el catálogo.`;
+      pushEntrypointCaptureActions(actions, opts, channel);
+      break;
+    case 'promotions':
+      answer =
+        'No invento ofertas ni precios. Consulta el catálogo o pregunta en el mostrador por las promociones vigentes de esta farmacia.';
+      actions.push({
+        id: 'catalog',
+        label: channel === 'kiosk' ? 'Ver catálogo en el kiosko' : 'Ir al catálogo',
+        kind: 'catalog',
+        href: catalogHref(opts),
+      });
+      break;
     case 'pending_orders':
       answer =
         channel === 'kiosk'
@@ -719,4 +810,4 @@ export function formatAutoFaqsForPrompt(
 
 /** Mensaje cliente cuando la IA no está disponible (sin detalles técnicos). */
 export const ASSISTANT_IA_UNAVAILABLE_CLIENT_MESSAGE =
-  'Ahora mismo no puedo completar esa consulta. Puedes usar las preguntas frecuentes, el catálogo o acercarte al mostrador.';
+  'Ahora mismo no puedo completar esa consulta con IA. Prueba una pregunta sugerida, el catálogo o acércate al mostrador.';

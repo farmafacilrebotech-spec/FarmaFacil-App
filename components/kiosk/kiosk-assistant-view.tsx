@@ -21,11 +21,16 @@ import {
 } from '@/app/k/asistente/consult-actions';
 import { sendKioskAssistantMessageAction } from '@/app/k/asistente/actions';
 import { transcribeKioskAssistantAudioAction } from '@/app/k/asistente/transcribe-action';
+import { SuggestedPromptsGrid } from '@/components/assistant/suggested-prompts-grid';
 import { VoiceDictationControl } from '@/components/assistant/voice-dictation-control';
 import { CONSULT_PHARMACIST_QUICK_REPLY } from '@/lib/kiosk/assistant/safety';
 import { KioskAssistantProductCards } from '@/components/kiosk/kiosk-assistant-product-cards';
 import { ScannableQr } from '@/components/kiosk/scannable-qr';
 import { useKioskCart } from '@/components/kiosk/kiosk-cart-provider';
+import {
+  listSuggestedAssistantPrompts,
+  type SuggestedPrompt,
+} from '@/lib/assistant/suggested-prompts';
 import {
   ASSISTANT_IDLE_MS,
   bindConversationToSession,
@@ -50,41 +55,6 @@ import {
 import { getOrCreateClientTurn } from '@/lib/kiosk/client-turn-state';
 import { endKioskClientPurchaseSession } from '@/lib/kiosk/end-client-purchase-session';
 import { cn } from '@/lib/utils';
-
-type QuickId =
-  | 'search_product'
-  | 'personal_care'
-  | 'faq'
-  | 'consult_pharmacist';
-
-const QUICK_REPLIES: Array<{
-  id: QuickId;
-  label: string;
-  userText?: string;
-  intent?: 'consult_pharmacist';
-}> = [
-  {
-    id: 'search_product',
-    label: 'Buscar un producto',
-    userText: 'Busco una crema hidratante para piel seca.',
-  },
-  {
-    id: 'personal_care',
-    label: 'Cuidado personal',
-    userText: '¿Qué productos tenéis para higiene bucal?',
-  },
-  {
-    id: 'faq',
-    label: 'Preguntas frecuentes',
-    userText:
-      '¿Qué tipo de dudas habituales puedes ayudarme a resolver en el kiosko?',
-  },
-  {
-    id: 'consult_pharmacist',
-    label: 'Consultar al farmacéutico',
-    intent: 'consult_pharmacist',
-  },
-];
 
 function productsMapToRecord(
   map: Record<number, AssistantProductCard[]>
@@ -167,6 +137,23 @@ export function KioskAssistantView({
    * El cliente se deriva al mostrador; el canal digital vive solo en /e.
    */
   const digitalConsultEnabled = false;
+  const suggestedPrompts = React.useMemo(() => {
+    const base = listSuggestedAssistantPrompts({
+      channel: 'kiosk',
+      pharmacistConsultEnabled: false,
+    });
+    // Sustituye «Consultar al farmacéutico» por mostrador cuando no hay canal digital.
+    return [
+      ...base,
+      {
+        id: 'counter',
+        label: 'Acércate al mostrador',
+        message: '',
+        icon: 'stethoscope' as const,
+        requiresConsult: true,
+      },
+    ];
+  }, []);
   void pharmacistConsultEnabled;
 
   function currentTurnToken(): string {
@@ -563,6 +550,15 @@ export function KioskAssistantView({
         setError(result.message);
         return;
       }
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content:
+            result.message ||
+            'No he podido completar esa consulta. Prueba una pregunta sugerida o acércate al mostrador.',
+        },
+      ]);
       setError(result.message);
       return;
     }
@@ -730,33 +726,37 @@ export function KioskAssistantView({
           ) : null}
         </ul>
 
-        {showQuick && messages.length <= 1 ? (
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {QUICK_REPLIES.map((q) => (
-              <button
-                key={q.id}
-                type="button"
-                disabled={sending || consultSending}
-                onClick={() => {
-                  if (q.intent === 'consult_pharmacist') {
-                    if (digitalConsultEnabled) {
-                      openConsultComposer();
-                    } else {
-                      void sendMessage('', 'consult_pharmacist');
-                    }
-                    return;
-                  }
-                  void sendMessage(q.userText ?? '', q.intent);
-                }}
-                className="min-h-[4.5rem] rounded-2xl border border-[#1ABBB3]/35 bg-white px-5 py-5 text-left text-lg font-semibold text-slate-800 shadow-sm active:scale-[0.99] disabled:opacity-60 sm:min-h-[5.25rem] sm:text-xl"
-              >
-                {q.intent === 'consult_pharmacist' && !digitalConsultEnabled
-                  ? 'Acércate al mostrador'
-                  : q.label}
-              </button>
-            ))}
+        {showQuick ? (
+          <div className="mt-5 space-y-3">
+            {messages.length > 1 ? (
+              <p className="text-sm font-medium text-slate-600">
+                Preguntas sugeridas
+              </p>
+            ) : null}
+            <SuggestedPromptsGrid
+              variant="kiosk"
+              prompts={suggestedPrompts}
+              disabled={sending || consultSending}
+              onSelect={(prompt: SuggestedPrompt) => {
+                if (prompt.requiresConsult || prompt.id === 'counter') {
+                  openConsultComposer();
+                  return;
+                }
+                void sendMessage(prompt.message);
+              }}
+            />
           </div>
-        ) : null}
+        ) : (
+          <div className="mt-4">
+            <button
+              type="button"
+              className="text-base font-semibold text-[#0D9488] underline"
+              onClick={() => setShowQuick(true)}
+            >
+              Ver preguntas sugeridas
+            </button>
+          </div>
+        )}
 
         {composeOpen ? (
           <div className="mt-5 rounded-3xl border border-[#1ABBB3]/35 bg-white p-4 shadow-sm sm:p-5">

@@ -1,9 +1,10 @@
 # Inventario de pruebas manuales pendientes — estabilización Fase 1
 
 **Fecha:** 02/12/2026 · **Entorno:** https://farmafacil-staging.vercel.app  
-**Tip código de referencia:** `528b996` (base `86aaea2` + clarificación notifs + docs)  
-**Deploy READY verificado:** `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3`  
-**APK:** `FarmaFacil-TEST-0.2.18-staging.apk` (SHA-256 en `PUNTO_RECUPERACION_STAGING_2026-12-02.md`)
+**Tip código de referencia:** actualizar tras deploy addendum (ver `INFORME_ESTABILIZACION_ADDENDUM_QA_2026-12-02.md`)  
+**Deploy anterior Fase 1:** `dpl_AMLcCVvwDrSHA9W43PgWG9JaBgo3`  
+**DB staging:** migraciones estabilización `123` + `124` aplicadas  
+**APK:** `FarmaFacil-TEST-0.2.18-staging.apk` (sin nueva APK)
 
 Contraseñas: **no** en este documento · usar kit E2E / `.env.e2e.local`.
 
@@ -116,6 +117,21 @@ Contraseñas: **no** en este documento · usar kit E2E / `.env.e2e.local`.
 | C1 | Descargar PDF presupuesto vía ficha (Chromium servidor) | ☐ |
 | C2 | Vista previa / imprimir siguen OK | ☐ |
 | C3 | Contratos → vista previa independiente `/contratos/vista` | ☐ |
+
+### 3.7 Addendum QA físico 02/12 (prioridad)
+
+| # | Prueba | Resultado |
+|---|--------|-----------|
+| Q1 | Propietario Fase7: listado Pedidos carga (no error genérico) | ☐ |
+| Q2 | Detalle `#0202` o nuevo; origen móvil/QR; apertura &lt; ~2 s | ☐ |
+| Q3 | Campana → clic navega al pedido | ☐ |
+| Q4 | Invitado Safari: pedido nuevo → «Seguir mi pedido» + copiar `/o/…` | ☐ |
+| Q5 | Consulta móvil sin sesión: aviso de login, **sin** formulario | ☐ |
+| Q6 | Consulta con `cliente.test3070@…`: envío OK → panel farmacia | ☐ |
+| Q7 | FarmaBot: sugeridas; horario/sábados/servicios; nunca silencio | ☐ |
+| Q8 | Dictado: off sin flag/clave, o flujo mic→editar→enviar si autorizado | ☐ |
+
+Detalle causas/fixes: `INFORME_ESTABILIZACION_ADDENDUM_QA_2026-12-02.md`.
 
 ---
 
