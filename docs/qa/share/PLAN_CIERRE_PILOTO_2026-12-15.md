@@ -34,11 +34,13 @@
 | Campo | Valor |
 |-------|-------|
 | Proyecto Vercel principal | `farmafacil-app` (`prj_ezYhkMp2xjm2S5NJs1NO5z5mfMLB`) |
-| Último deploy prod READY | `dpl_CEYfKhTqibaKiQBXsq7ZT3kTduj1` · SHA `53e0512a` · *Emails Fase B* (PR #25) |
-| Tip `main` local (puede divergir) | `d07cc1b` |
+| Alias | https://app.farmafacil.solutions · `farmafacil-app.vercel.app` |
+| Último deploy prod READY | `dpl_CEYfKhTqibaKiQBXsq7ZT3kTduj1` · SHA `53e0512a` · *Emails Fase B* (PR #25) · región **`iad1`** |
+| `origin/main` | coincide con prod (`53e0512`); tip local `main` puede ir detrás |
 | Despliegues piloto | **No autorizados** aquí · ventana 13–14/12 solo con OK por bloque |
 
-Prod incluye emails Fase B, logos listado, docs PR26. **No** paridad con STAGING (123/124, dub1, paginación, poll unificado, PDF reuse, deep-link pedidos, labels cliente).
+Prod incluye emails Fase B, logos listado, docs PR26. **No** paridad con STAGING (123/124, dub1, paginación, poll unificado, PDF reuse, deep-link pedidos, labels cliente).  
+`HISTORIAL_VERSIONES.md` puede marcar Emails #25 como no publicado: **desactualizado** frente a Vercel prod.
 
 ### 1.3 CIMA local (aislado)
 
