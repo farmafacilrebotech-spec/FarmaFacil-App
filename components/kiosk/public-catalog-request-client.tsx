@@ -37,8 +37,7 @@ import {
 } from '@/lib/catalog/category-icons';
 import { resolveCatalogCategoryIcon } from '@/lib/catalog/taxonomy';
 import { resolveProductIllustration } from '@/lib/catalog/product-illustration';
-import { ORDER_STATUS_LABELS } from '@/lib/orders/labels';
-import type { OrderStatus } from '@/lib/orders/types';
+import { customerOrderStatusLabel } from '@/lib/customer/order-display';
 
 function detectOriginSurface(): 'qr_catalog' | 'customer_app' | 'other' {
   if (typeof window === 'undefined') return 'qr_catalog';
@@ -313,9 +312,7 @@ export function PublicCatalogRequestClient({
   }
 
   if (confirmation) {
-    const statusLabel =
-      ORDER_STATUS_LABELS[confirmation.orderStatus as OrderStatus] ??
-      confirmation.orderStatus;
+    const statusLabel = customerOrderStatusLabel(confirmation.orderStatus);
     const amountLabel = confirmation.pricingPending
       ? 'Importe pendiente de valoración por la farmacia'
       : new Intl.NumberFormat('es-ES', {
@@ -492,8 +489,8 @@ export function PublicCatalogRequestClient({
   }
 
   return (
-    <div className="relative min-w-0 pb-28">
-      <div className="mb-4">
+    <div className="relative min-w-0 max-w-full overflow-x-hidden pb-28">
+      <div className="mb-4 min-w-0">
         <label htmlFor="public-catalog-search" className="sr-only">
           Buscar producto o categoría
         </label>
@@ -508,7 +505,7 @@ export function PublicCatalogRequestClient({
       </div>
 
       {categories.length > 0 ? (
-        <div className="mb-5 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mb-5 flex min-w-0 gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {categories.map((cat) => {
             const icon =
               resolveCatalogCategoryIcon(cat) ?? resolveMasterCategoryIcon(cat);

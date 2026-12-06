@@ -67,7 +67,9 @@ export function SuggestedPromptsGrid({
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#1ABBB3]/35 bg-white px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-800 shadow-sm disabled:opacity-50"
               >
                 <Icon className="h-3 w-3 shrink-0 text-[#1ABBB3]" aria-hidden />
-                <span className="truncate">{p.label}</span>
+                <span className="whitespace-normal break-words text-left">
+                  {p.label}
+                </span>
               </button>
             </li>
           );

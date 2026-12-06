@@ -155,11 +155,14 @@ export function PharmacyOrdersPanel({
   pharmacyName,
   initialOrders,
   canManage,
+  initialOrderId = null,
 }: {
   pharmacyId: string;
   pharmacyName: string;
   initialOrders: PharmacyOrderSummary[];
   canManage: boolean;
+  /** Deep-link desde notificaciones (`?order=`). */
+  initialOrderId?: string | null;
 }) {
   const [orders, setOrders] = React.useState(initialOrders);
   const [filter, setFilter] = React.useState<OrderStatus | 'all'>('all');
@@ -186,6 +189,7 @@ export function PharmacyOrdersPanel({
   const savedScrollYRef = React.useRef(0);
   const ordersRef = React.useRef(orders);
   ordersRef.current = orders;
+  const deepLinkHandledRef = React.useRef(false);
 
   const visible =
     filter === 'all' ? orders : orders.filter((o) => o.status === filter);
@@ -197,7 +201,7 @@ export function PharmacyOrdersPanel({
     setSelectedId(orderId);
     setLoadingDetail(true);
     // Feedback inmediato: cabecera desde el listado mientras llega el detalle.
-    const summary = orders.find((o) => o.id === orderId) ?? null;
+    const summary = ordersRef.current.find((o) => o.id === orderId) ?? null;
     setDetail(
       summary
         ? ({ ...summary, items: [], returns: [] } as PharmacyOrderDetail)
@@ -209,6 +213,26 @@ export function PharmacyOrdersPanel({
       rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
+
+  React.useEffect(() => {
+    if (deepLinkHandledRef.current) return;
+    const id = initialOrderId?.trim();
+    if (!id) return;
+    deepLinkHandledRef.current = true;
+    openOrder(id);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('order')) {
+        url.searchParams.delete('order');
+        const next = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState({}, '', next);
+      }
+    } catch {
+      /* ignore */
+    }
+    // Solo al montar / cuando llega el deep-link inicial.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open once
+  }, [initialOrderId]);
 
   function backToList() {
     setSelectedId(null);

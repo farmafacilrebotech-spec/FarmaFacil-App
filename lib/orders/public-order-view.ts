@@ -1,4 +1,5 @@
 import { isOrderLinePricePending } from '../catalog/price-display.ts';
+import { CUSTOMER_REQUEST_PENDING_LABEL } from '../customer/order-display.ts';
 
 /** Resumen público de devoluciones (sin motivos ni auditoría). */
 export type PublicOrderReturnsSummary = {
@@ -48,6 +49,8 @@ export function isTerminalOrderStatus(status: string): boolean {
 
 export function orderStatusLabel(status: string): string {
   switch (status) {
+    case 'request_pending':
+      return CUSTOMER_REQUEST_PENDING_LABEL;
     case 'pending_payment':
       return 'Pago pendiente en mostrador';
     case 'preparing':
@@ -59,7 +62,7 @@ export function orderStatusLabel(status: string): string {
     case 'cancelled':
       return 'Cancelado';
     default:
-      return status;
+      return 'Estado desconocido';
   }
 }
 

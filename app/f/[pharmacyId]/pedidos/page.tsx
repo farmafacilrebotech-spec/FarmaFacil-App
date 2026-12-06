@@ -8,10 +8,16 @@ export const dynamic = 'force-dynamic';
 
 export default async function PharmacyPedidosPage({
   params,
+  searchParams,
 }: {
   params: { pharmacyId: string };
+  searchParams?: { order?: string };
 }) {
   const pharmacyId = params.pharmacyId;
+  const initialOrderId =
+    typeof searchParams?.order === 'string' && searchParams.order.trim()
+      ? searchParams.order.trim()
+      : null;
   const view = await requireOrdersView(pharmacyId);
 
   if (!view.ok) {
@@ -56,6 +62,7 @@ export default async function PharmacyPedidosPage({
           pharmacyName={pharmacyName}
           initialOrders={listed.orders}
           canManage={manage.ok}
+          initialOrderId={initialOrderId}
         />
       )}
     </div>

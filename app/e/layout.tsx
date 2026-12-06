@@ -44,5 +44,7 @@ export default function PublicEntrypointLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return (
+    <div className="min-h-screen min-w-0 overflow-x-hidden">{children}</div>
+  );
 }

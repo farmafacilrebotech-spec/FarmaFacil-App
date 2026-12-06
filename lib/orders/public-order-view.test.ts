@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { CUSTOMER_REQUEST_PENDING_LABEL } from '../customer/order-display.ts';
 import {
   computePublicOrderMoneySummary,
   computePublicOrderTotals,
@@ -8,6 +9,7 @@ import {
   getOrderProgressSteps,
   isOrderPaid,
   isOrderRefunded,
+  orderStatusLabel,
   shouldPollOrder,
   type PublicOrderSnapshot,
 } from './public-order-view.ts';
@@ -134,6 +136,13 @@ describe('helpers de presentación', () => {
     assert.equal(isOrderPaid('unpaid'), false);
     assert.equal(isOrderRefunded('refunded'), true);
     assert.equal(isOrderRefunded('paid'), false);
+  });
+
+  it('orderStatusLabel: request_pending y desconocido sin snake_case', () => {
+    assert.equal(orderStatusLabel('request_pending'), CUSTOMER_REQUEST_PENDING_LABEL);
+    assert.equal(orderStatusLabel('request_pending'), 'Pendiente de confirmar');
+    assert.equal(orderStatusLabel('not_a_real_status'), 'Estado desconocido');
+    assert.equal(orderStatusLabel('preparing'), 'En preparación');
   });
 });
 
