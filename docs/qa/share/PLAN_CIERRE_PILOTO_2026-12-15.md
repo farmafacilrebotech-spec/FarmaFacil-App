@@ -19,7 +19,8 @@
 | Proyecto Vercel | `farmafacil-staging` (`prj_lKBTzanBx9CVrzqQTvWhRXg2wYCj`) |
 | Rama worktree | `perf/global-optimization-2026-12-02` |
 | HEAD worktree (06/12) | `1dd9828` — fixes bloque cliente + plan |
-| Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` → https://farmafacil-staging.vercel.app |
+| Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` (histórico) |
+| Deploy READY P0 catálogo/pedidos 06/12 | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` · SHA `7649a09` · mig **126** aplicada → https://farmafacil-staging.vercel.app |
 | Deploy rendimiento 2 (previo) | `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` (`2fe6406`) |
 | Región | `dub1` (`vercel.json`) |
 | Supabase | `dazfdcjscnpfvhcyjddt` (≠ producción) |

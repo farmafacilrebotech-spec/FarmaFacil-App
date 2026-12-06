@@ -80,10 +80,12 @@ node --experimental-strip-types --test \
 | Campo | Valor |
 |---|---|
 | Branch | `perf/global-optimization-2026-12-02` |
-| Commit | _(rellenar tras commit)_ |
+| Commit | `7649a09` (`7649a090c922071f0de3c127144ad7a10250d872`) |
 | Mig 126 | **aplicada** en STAGING (2026-12-06) |
-| Deploy | _(rellenar tras Vercel READY)_ |
-| Alias | https://farmafacil-staging.vercel.app |
+| Deploy | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` READY · región **dub1** |
+| Alias | https://farmafacil-staging.vercel.app → apunta a ese deploy |
+| Preview | https://farmafacil-staging-6htg2hlw8-pilars-projects-4b376277.vercel.app |
+| OG live | `/o/*` → título «FarmaFácil · Seguimiento de pedido» (verificado) |
 
 ---
 
