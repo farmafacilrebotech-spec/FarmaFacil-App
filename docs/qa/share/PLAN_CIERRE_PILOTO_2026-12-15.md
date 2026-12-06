@@ -18,8 +18,9 @@
 | App | https://farmafacil-staging.vercel.app |
 | Proyecto Vercel | `farmafacil-staging` (`prj_lKBTzanBx9CVrzqQTvWhRXg2wYCj`) |
 | Rama worktree | `perf/global-optimization-2026-12-02` |
-| HEAD worktree (06/12) | tip local con fixes bloque cliente (ver §3) · tip previo documentado `3b47990` |
-| Último deploy READY previo a este cierre | `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` (código cierre rendimiento 2 / `2fe6406`) |
+| HEAD worktree (06/12) | `1dd9828` — fixes bloque cliente + plan |
+| Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` → https://farmafacil-staging.vercel.app |
+| Deploy rendimiento 2 (previo) | `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` (`2fe6406`) |
 | Región | `dub1` (`vercel.json`) |
 | Supabase | `dazfdcjscnpfvhcyjddt` (≠ producción) |
 | Protección | Deployment Protection puede devolver 403 sin bypass Vercel |
