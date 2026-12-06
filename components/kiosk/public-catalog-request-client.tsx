@@ -12,13 +12,17 @@ import {
   X,
 } from 'lucide-react';
 
-import { submitPublicCatalogRequestAction } from '@/app/e/[publicId]/catalogo/actions';
+import {
+  searchPublicCatalogAction,
+  submitPublicCatalogRequestAction,
+} from '@/app/e/[publicId]/catalogo/actions';
 import { PharmacyLogo } from '@/components/brand';
 import type { PublicCatalogItem } from '@/lib/kiosk/public-catalog';
 import type { PharmacyCatalogMode } from '@/lib/catalog/catalog-mode';
 import {
   emptyPublicQrCart,
   filterPublicCatalogItems,
+  mergePublicCatalogItems,
   parsePublicQrCart,
   publicQrCartStorageKey,
   publicQrCartUnitCount,
@@ -66,6 +70,10 @@ type Props = {
   catalogMode: PharmacyCatalogMode;
   note: string | null;
   items: PublicCatalogItem[];
+  /** ¿Hay más productos tras la primera página de exploración? */
+  initialHasMore?: boolean;
+  /** Offset crudo para «Más resultados» (exploración). */
+  initialNextOffset?: number;
   initialQuery?: string;
   /**
    * Sesión customer|both: datos disponibles tras «Usar mis datos».
@@ -89,6 +97,8 @@ export function PublicCatalogRequestClient({
   catalogMode,
   note,
   items,
+  initialHasMore = false,
+  initialNextOffset,
   initialQuery = '',
   authenticatedPrefill = null,
 }: Props) {
@@ -98,6 +108,27 @@ export function PublicCatalogRequestClient({
   );
   const [hydrated, setHydrated] = React.useState(false);
   const [query, setQuery] = React.useState(initialQuery);
+  // Exploración (primera página + «Más resultados») y búsqueda en servidor.
+  // El carrito vive aparte: cambiar de lista nunca lo toca ni lo remonta.
+  const [browseItems, setBrowseItems] =
+    React.useState<PublicCatalogItem[]>(items);
+  const [browseHasMore, setBrowseHasMore] = React.useState(initialHasMore);
+  const [browseNextOffset, setBrowseNextOffset] = React.useState(
+    initialNextOffset ?? items.length
+  );
+  const [searchItems, setSearchItems] =
+    React.useState<PublicCatalogItem[]>([]);
+  const [searchHasMore, setSearchHasMore] = React.useState(false);
+  const [searchNextOffset, setSearchNextOffset] = React.useState(0);
+  const [searchedQuery, setSearchedQuery] = React.useState('');
+  const [searching, setSearching] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [searchError, setSearchError] = React.useState<string | null>(null);
+  const searchSeqRef = React.useRef(0);
+  /** Productos vistos (browse + búsqueda) para resolver líneas del carrito. */
+  const knownItemsRef = React.useRef<Map<string, PublicCatalogItem>>(
+    new Map(items.map((i) => [i.id, i]))
+  );
   const [categoryFilter, setCategoryFilter] = React.useState<string | null>(
     null
   );
@@ -192,6 +223,83 @@ export function PublicCatalogRequestClient({
     }
   }, [cart, hydrated, publicId, confirmation]);
 
+  const trimmedQuery = query.trim();
+  const searchActive = trimmedQuery.length >= 2;
+
+  React.useEffect(() => {
+    if (!searchActive) {
+      // Invalida respuestas en vuelo y vuelve a la exploración.
+      searchSeqRef.current += 1;
+      setSearching(false);
+      setSearchError(null);
+      setSearchItems([]);
+      setSearchHasMore(false);
+      setSearchedQuery('');
+      return;
+    }
+    const seq = ++searchSeqRef.current;
+    setSearching(true);
+    setSearchError(null);
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await searchPublicCatalogAction(publicId, {
+          q: trimmedQuery,
+        });
+        if (seq !== searchSeqRef.current) return; // respuesta obsoleta
+        if (!result.ok) {
+          setSearchError(result.message);
+          setSearchItems([]);
+          setSearchHasMore(false);
+        } else {
+          for (const it of result.items) knownItemsRef.current.set(it.id, it);
+          setSearchItems(result.items);
+          setSearchHasMore(result.hasMore);
+          setSearchNextOffset(result.nextOffset);
+          setSearchedQuery(trimmedQuery);
+        }
+      } catch {
+        if (seq !== searchSeqRef.current) return;
+        setSearchError('No se ha podido buscar. Inténtalo de nuevo.');
+      } finally {
+        if (seq === searchSeqRef.current) setSearching(false);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [publicId, searchActive, trimmedQuery]);
+
+  async function loadMore() {
+    if (loadingMore || searching) return;
+    const inSearch = searchActive && searchedQuery === trimmedQuery;
+    setLoadingMore(true);
+    setSearchError(null);
+    const seq = searchSeqRef.current;
+    try {
+      const result = await searchPublicCatalogAction(publicId, {
+        q: inSearch ? trimmedQuery : undefined,
+        offset: inSearch ? searchNextOffset : browseNextOffset,
+      });
+      if (seq !== searchSeqRef.current) return;
+      if (!result.ok) {
+        setSearchError(result.message);
+        return;
+      }
+      for (const it of result.items) knownItemsRef.current.set(it.id, it);
+      if (inSearch) {
+        setSearchItems((prev) => mergePublicCatalogItems(prev, result.items));
+        setSearchHasMore(result.hasMore);
+        setSearchNextOffset(result.nextOffset);
+      } else {
+        setBrowseItems((prev) => mergePublicCatalogItems(prev, result.items));
+        setBrowseHasMore(result.hasMore);
+        setBrowseNextOffset(result.nextOffset);
+      }
+    } catch {
+      setSearchError('No se han podido cargar más resultados.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   function resetCheckoutForm() {
     setName('');
     setPhone('');
@@ -213,19 +321,30 @@ export function PublicCatalogRequestClient({
     }
   }
 
+  // Con búsqueda activa y resultados del servidor se muestran estos; mientras
+  // llegan, filtro local instantáneo sobre lo ya cargado (incluye marca como fallback).
+  const serverSearchReady = searchActive && searchedQuery === trimmedQuery;
+  const listItems = serverSearchReady
+    ? searchItems
+    : searchActive
+      ? filterPublicCatalogItems(browseItems, { query: trimmedQuery })
+      : browseItems;
+
   const categories = React.useMemo(
-    () => listCategoriesFromItems(items),
-    [items]
+    () => listCategoriesFromItems(listItems),
+    [listItems]
   );
 
   const visibleItems = React.useMemo(
     () =>
-      filterPublicCatalogItems(items, {
-        query,
+      filterPublicCatalogItems(listItems, {
+        // El servidor ya filtró por texto; evita doble filtro que oculte marca.
+        query: serverSearchReady ? '' : searchActive ? '' : query,
         category: categoryFilter,
       }),
-    [items, query, categoryFilter]
+    [listItems, query, categoryFilter, serverSearchReady, searchActive]
   );
+  const canLoadMore = serverSearchReady ? searchHasMore : !searchActive && browseHasMore;
 
   const totalUnits = publicQrCartUnitCount(cart);
 
@@ -277,6 +396,7 @@ export function PublicCatalogRequestClient({
       lines: cart.lines.map((l) => ({
         productId: l.productId,
         quantity: l.quantity,
+        name: l.name,
       })),
       customerName: name,
       customerPhone: phone,
@@ -499,9 +619,18 @@ export function PublicCatalogRequestClient({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar producto o categoría"
+          placeholder="Buscar producto, marca o categoría"
           className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-base outline-none ring-[#2EC4C7] focus:ring-2"
         />
+        <div className="mt-1 min-h-[1.25rem] text-xs" aria-live="polite">
+          {searching ? (
+            <span className="text-slate-500">Buscando en el catálogo…</span>
+          ) : searchError ? (
+            <span className="text-red-700" role="alert">
+              {searchError}
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {categories.length > 0 ? (
@@ -551,9 +680,11 @@ export function PublicCatalogRequestClient({
 
       {visibleItems.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-          {items.length === 0
-            ? 'No hay productos visibles en este catálogo.'
-            : 'Ningún producto coincide con la búsqueda.'}
+          {searching
+            ? 'Buscando…'
+            : browseItems.length === 0 && !searchActive
+              ? 'No hay productos visibles en este catálogo.'
+              : 'Ningún producto coincide con la búsqueda.'}
         </p>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
@@ -671,6 +802,19 @@ export function PublicCatalogRequestClient({
         </ul>
       )}
 
+      {canLoadMore ? (
+        <div className="mt-5 flex justify-center">
+          <button
+            type="button"
+            onClick={() => void loadMore()}
+            disabled={loadingMore || searching}
+            className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-[#0F2A2E] disabled:opacity-60"
+          >
+            {loadingMore ? 'Cargando…' : 'Más resultados'}
+          </button>
+        </div>
+      ) : null}
+
       {totalUnits > 0 ? (
         <div
           className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pt-3 backdrop-blur"
@@ -743,7 +887,7 @@ export function PublicCatalogRequestClient({
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
               <ul className="mb-4 space-y-2">
                 {cart.lines.map((line) => {
-                  const catalogItem = items.find((i) => i.id === line.productId);
+                  const catalogItem = knownItemsRef.current.get(line.productId);
                   return (
                     <li
                       key={line.productId}

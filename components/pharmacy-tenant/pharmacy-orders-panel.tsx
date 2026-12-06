@@ -486,9 +486,10 @@ export function PharmacyOrdersPanel({
       return;
     }
 
-    const successMessage = result.awaitingCustomerAcceptance
-      ? `Valoración confirmada: ${formatEuro(result.totalAmount, detail.currency)}. Presupuesto pendiente de aceptación del cliente (sin cobro).`
-      : `Valoración confirmada: ${formatEuro(result.totalAmount, detail.currency)}.`;
+    // Tras valorar, el pedido ordinario puede pasar a preparación sin aceptación
+    // del cliente. El flag RPC awaiting_customer_acceptance es legado (enlace
+    // opcional); no debe bloquear ni sugerir un segundo OK del cliente.
+    const successMessage = `Valoración confirmada: ${formatEuro(result.totalAmount, detail.currency)}. Ya puedes pasar a preparación (sin cobro).`;
 
     // Siempre rehidratar desde servidor para sincronizar updatedAt / líneas / total.
     const refreshed = await getPharmacyOrderDetailAction(pharmacyId, detail.id);
@@ -921,10 +922,10 @@ export function PharmacyOrdersPanel({
                     {new Date(detail.customerRejectedAt).toLocaleString('es-ES')}
                   </p>
                 ) : null}
-                {quoteStatus === 'pending_acceptance' ? (
-                  <p className="text-amber-950">
-                    La valoración no implica cobro. No se puede pasar a
-                    preparación hasta que el cliente acepte.
+                {quoteStatus === 'valued_ready' ? (
+                  <p className="text-emerald-900">
+                    La valoración no implica cobro. Ya puedes pasar el pedido a
+                    preparación; el enlace de presupuesto es opcional.
                   </p>
                 ) : null}
                 {quoteEventsAvailable && quoteEvents.length > 0 ? (

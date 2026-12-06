@@ -29,13 +29,11 @@ export default async function PublicPharmacyCatalogPage({
   params: { publicId: string };
   searchParams?: { q?: string };
 }) {
-  // Carga el catálogo completo: el filtro de búsqueda es client-side
-  // para no remount/vaciar el carrito al buscar.
+  // Primera página de exploración (A→Z, 60). La búsqueda y «Más resultados» van por
+  // server action (RPC 126: nombre/marca/SKU/EAN) sin remount del carrito.
   const [catalog, entry] = await Promise.all([
     listPublicCatalog({
       publicId: params.publicId,
-      // Catálogo genérico estándar: hasta 100 productos (RPC acota).
-      limit: 100,
     }),
     resolvePublicEntrypoint(params.publicId),
   ]);
@@ -148,6 +146,8 @@ export default async function PublicPharmacyCatalogPage({
           catalogMode={catalog.catalogMode}
           note={catalog.note}
           items={catalog.items}
+          initialHasMore={catalog.hasMore}
+          initialNextOffset={catalog.nextOffset}
           authenticatedPrefill={checkoutPrefill}
         />
         {isCustomerAssistantWebEnabled() ? (

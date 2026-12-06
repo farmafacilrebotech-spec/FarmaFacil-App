@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  QUOTE_BUDGET_STATUS_LABELS,
   canIssueQuoteLink,
   deriveQuoteBudgetStatus,
   valuationLockedByStatus,
@@ -22,18 +23,25 @@ describe('deriveQuoteBudgetStatus', () => {
     assert.equal(deriveQuoteBudgetStatus(base), 'pending_valuation');
   });
 
-  it('pending_acceptance tras valorar', () => {
+  it('valued_ready tras valorar sin aceptación (no bloquea preparar)', () => {
     assert.equal(
       deriveQuoteBudgetStatus({
         ...base,
         linesValuedAt: '2026-10-26T12:00:00.000Z',
         quoteExpiresAt: '2099-01-01T00:00:00.000Z',
       }),
-      'pending_acceptance'
+      'valued_ready'
+    );
+    assert.equal(
+      deriveQuoteBudgetStatus({
+        ...base,
+        linesValuedAt: '2026-10-26T12:00:00.000Z',
+      }),
+      'valued_ready'
     );
   });
 
-  it('expired si quote_expires_at pasado', () => {
+  it('valorado con enlace caducado sigue siendo valued_ready (no expired)', () => {
     assert.equal(
       deriveQuoteBudgetStatus({
         ...base,
@@ -41,7 +49,7 @@ describe('deriveQuoteBudgetStatus', () => {
         quoteExpiresAt: '2020-01-01T00:00:00.000Z',
         nowMs: Date.parse('2026-10-26T12:00:00.000Z'),
       }),
-      'expired'
+      'valued_ready'
     );
   });
 
@@ -78,7 +86,7 @@ describe('deriveQuoteBudgetStatus', () => {
 });
 
 describe('canIssueQuoteLink', () => {
-  it('solo pendiente de aceptación vigente', () => {
+  it('enlace opcional: valorado sin aceptar/rechazar', () => {
     assert.equal(
       canIssueQuoteLink({
         source: 'public_qr',
@@ -102,6 +110,33 @@ describe('canIssueQuoteLink', () => {
   });
 });
 
+describe('canIssueQuoteLink (cierre)', () => {
+  const valued = {
+    source: 'public_qr',
+    linesValuedAt: '2026-10-26T12:00:00.000Z',
+    customerAcceptedAt: null,
+    status: 'request_pending',
+  };
+  it('no si sin valorar, rechazado, cancelado o entregado', () => {
+    assert.equal(canIssueQuoteLink({ ...valued, linesValuedAt: null }), false);
+    assert.equal(
+      canIssueQuoteLink({
+        ...valued,
+        customerRejectedAt: '2026-10-26T13:00:00.000Z',
+      }),
+      false
+    );
+    assert.equal(canIssueQuoteLink({ ...valued, status: 'cancelled' }), false);
+    assert.equal(canIssueQuoteLink({ ...valued, status: 'delivered' }), false);
+  });
+  it('sí con enlace caducado (reemisión opcional)', () => {
+    assert.equal(
+      canIssueQuoteLink({ ...valued, quoteExpiresAt: '2020-01-01T00:00:00.000Z' }),
+      true
+    );
+  });
+});
+
 describe('revision / lock helpers', () => {
   it('needs revision tras accept en request_pending', () => {
     assert.equal(
@@ -116,5 +151,14 @@ describe('revision / lock helpers', () => {
   it('locked en preparing/ready', () => {
     assert.equal(valuationLockedByStatus('preparing'), true);
     assert.equal(valuationLockedByStatus('request_pending'), false);
+  });
+});
+
+describe('etiquetas', () => {
+  it('valued_ready no es «pendiente de aceptación»', () => {
+    assert.equal(
+      QUOTE_BUDGET_STATUS_LABELS.valued_ready,
+      'Valorado — listo para preparar'
+    );
   });
 });

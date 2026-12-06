@@ -6,6 +6,7 @@ import {
   emptyPublicQrCart,
   filterPublicCatalogItems,
   filterPublicCatalogItemsByQuery,
+  mergePublicCatalogItems,
   parsePublicQrCart,
   publicQrCartUnitCount,
   serializePublicQrCart,
@@ -92,5 +93,50 @@ describe('public QR cart persistence', () => {
     cart = clearPublicQrCart(cart);
     assert.equal(cart.lines.length, 0);
     assert.equal(cart.publicId, PID);
+  });
+});
+
+describe('búsqueda por marca / EAN (fallback)', () => {
+  const items = [
+    { id: '1', name: 'Hidraderm crema facial', category: 'Dermo', subcategory: null, sku: 'A1', brand: 'Sesderma', ean: '8429979000011' },
+    { id: '2', name: 'Sesderma Salises gel', category: 'Dermo', subcategory: null, sku: 'A2', brand: 'Sesderma', ean: null },
+    { id: '3', name: 'Fusion Water', category: 'Solar', subcategory: null, sku: 'B1', brand: 'ISDIN', ean: null },
+  ];
+
+  it('encuentra por marca aunque el nombre no la incluya', () => {
+    const r = filterPublicCatalogItems(items, { query: 'sesderma' });
+    assert.deepEqual(r.map((i) => i.id), ['2', '1']);
+  });
+
+  it('coincidencia por nombre va antes que solo-marca', () => {
+    const r = filterPublicCatalogItems(items, { query: 'sesderma' });
+    assert.equal(r[0].id, '2');
+  });
+
+  it('encuentra por EAN y respeta categoría', () => {
+    assert.deepEqual(
+      filterPublicCatalogItems(items, { query: '8429979' }).map((i) => i.id),
+      ['1']
+    );
+    assert.deepEqual(
+      filterPublicCatalogItems(items, { query: 'sesderma', category: 'Solar' }),
+      []
+    );
+  });
+
+  it('items sin brand/ean (RPC antiguo) siguen funcionando', () => {
+    const legacy = [{ name: 'Crema', category: null, subcategory: null, sku: null }];
+    assert.equal(filterPublicCatalogItems(legacy, { query: 'crema' }).length, 1);
+    assert.equal(filterPublicCatalogItems(legacy, { query: 'sesderma' }).length, 0);
+  });
+});
+
+describe('mergePublicCatalogItems', () => {
+  it('añade sin duplicar y conserva orden', () => {
+    const merged = mergePublicCatalogItems(
+      [{ id: 'a' }, { id: 'b' }],
+      [{ id: 'b' }, { id: 'c' }]
+    );
+    assert.deepEqual(merged.map((i) => i.id), ['a', 'b', 'c']);
   });
 });

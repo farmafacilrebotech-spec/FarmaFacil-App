@@ -7,6 +7,7 @@ import {
   type PublicRequestErrorCode,
   type PublicRequestLineInput,
 } from '@/lib/kiosk/public-catalog-request-validation';
+import { nameLooksLikeRxMedicine } from '@/lib/catalog/public-catalog-eligibility';
 import { issuePublicQrOrderAccessUrl } from '@/lib/orders/order-access-token';
 
 export type PublicOrderOriginSurface =
@@ -66,6 +67,17 @@ export async function createPublicCatalogRequest(input: {
   const validated = validatePublicCatalogRequestInput(input);
   if (!validated.ok) {
     return validated;
+  }
+
+  // Defensa antes del RPC: el cliente anónimo no puede leer pharmacy_products, así
+  // que solo se dispone del nombre del carrito (pista). El RPC 126 es la autoridad
+  // (classification_status / pending / heurística SQL).
+  if (input.lines.some((line) => nameLooksLikeRxMedicine(line.name))) {
+    return {
+      ok: false,
+      code: 'product_not_requestable',
+      message: publicRequestErrorMessage('product_not_requestable'),
+    };
   }
 
   const payloadItems = validated.lines.map((line) => ({

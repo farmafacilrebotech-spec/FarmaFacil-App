@@ -1,5 +1,20 @@
 import { createClient } from '@/lib/supabase/server';
 import { parseCatalogMode, type PharmacyCatalogMode } from '@/lib/catalog/catalog-mode';
+import { isProductExcludedFromPublicCatalog } from '@/lib/catalog/public-catalog-eligibility';
+
+import {
+  PUBLIC_CATALOG_BROWSE_LIMIT,
+  PUBLIC_CATALOG_MAX_LIMIT,
+  PUBLIC_CATALOG_SEARCH_LIMIT,
+  resolvePublicCatalogLimit,
+} from '@/lib/kiosk/public-catalog-limits';
+
+export {
+  PUBLIC_CATALOG_BROWSE_LIMIT,
+  PUBLIC_CATALOG_MAX_LIMIT,
+  PUBLIC_CATALOG_SEARCH_LIMIT,
+  resolvePublicCatalogLimit,
+};
 
 export type PublicCatalogItem = {
   id: string;
@@ -7,6 +22,10 @@ export type PublicCatalogItem = {
   category: string | null;
   subcategory: string | null;
   sku: string | null;
+  /** Marca (RPC mig. 126); null si el RPC aún no la devuelve. */
+  brand: string | null;
+  /** EAN (RPC mig. 126); null si el RPC aún no lo devuelve. */
+  ean: string | null;
   availabilityStatus: string;
   source: string;
   requestable: boolean;
@@ -19,6 +38,10 @@ export type PublicCatalogResult =
       pharmacyName: string;
       catalogMode: PharmacyCatalogMode;
       items: PublicCatalogItem[];
+      /** true si puede haber más resultados (offset + limit). */
+      hasMore: boolean;
+      /** Offset crudo siguiente (cuenta filas del RPC, no las filtradas en app). */
+      nextOffset: number;
       note: string | null;
     }
   | {
@@ -34,14 +57,27 @@ export type PublicCatalogResult =
 export async function listPublicCatalog(input: {
   publicId: string;
   query?: string;
+  /** Por defecto 50 con búsqueda / 60 sin ella; tope 100. */
   limit?: number;
+  /** Paginación «Más resultados». Solo se envía al RPC si > 0 (compat. pre-126). */
+  offset?: number;
 }): Promise<PublicCatalogResult> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc('ff_public_catalog_list_v1', {
+  const query = input.query?.trim().slice(0, 80) || null;
+  const limit = resolvePublicCatalogLimit({ query, limit: input.limit });
+  const offset =
+    typeof input.offset === 'number' && Number.isFinite(input.offset)
+      ? Math.max(0, Math.floor(input.offset))
+      : 0;
+
+  const rpcArgs: Record<string, unknown> = {
     p_public_id: input.publicId,
-    p_query: input.query?.trim() || null,
-    p_limit: input.limit ?? 60,
-  });
+    p_query: query,
+    p_limit: limit,
+  };
+  if (offset > 0) rpcArgs.p_offset = offset;
+
+  const { data, error } = await supabase.rpc('ff_public_catalog_list_v1', rpcArgs);
 
   if (error) {
     console.error('[public-catalog]', error.message);
@@ -90,21 +126,45 @@ export async function listPublicCatalog(input: {
   }
 
   const rawItems = Array.isArray(payload.items) ? payload.items : [];
-  const items: PublicCatalogItem[] = rawItems.map((raw) => {
+  const items: PublicCatalogItem[] = [];
+  for (const raw of rawItems) {
     const row = raw as Record<string, unknown>;
-    return {
+    const category = row.category != null ? String(row.category) : null;
+    const name = String(row.name ?? '');
+    // Defensa en profundidad: el RPC (126) ya filtra; esto cubre RPC antiguo.
+    if (
+      isProductExcludedFromPublicCatalog({
+        name,
+        category,
+        classificationStatus:
+          row.classification_status != null
+            ? String(row.classification_status)
+            : null,
+      })
+    ) {
+      continue;
+    }
+    items.push({
       id: String(row.id ?? ''),
-      name: String(row.name ?? ''),
-      category: row.category != null ? String(row.category) : null,
+      name,
+      category,
       subcategory: row.subcategory != null ? String(row.subcategory) : null,
       sku: row.sku != null ? String(row.sku) : null,
+      brand: row.brand != null ? String(row.brand) : null,
+      ean: row.ean != null ? String(row.ean) : null,
       availabilityStatus: String(
         row.availability_status ?? 'confirm_with_pharmacy'
       ),
       source: String(row.source ?? ''),
       requestable: row.requestable !== false,
-    };
-  });
+    });
+  }
+
+  // has_more lo devuelve el RPC 126; con RPC antiguo se infiere por página llena.
+  const hasMore =
+    typeof payload.has_more === 'boolean'
+      ? payload.has_more
+      : rawItems.length >= limit;
 
   return {
     ok: true,
@@ -112,6 +172,8 @@ export async function listPublicCatalog(input: {
     pharmacyName: String(payload.pharmacy_name ?? ''),
     catalogMode: parseCatalogMode(payload.catalog_mode),
     items,
+    hasMore,
+    nextOffset: offset + rawItems.length,
     note: payload.note != null ? String(payload.note) : null,
   };
 }

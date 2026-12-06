@@ -3,15 +3,17 @@ import type { Metadata } from 'next';
 import { BrandLogo } from '@/components/brand';
 import { PublicOrderStatusClient } from '@/components/orders/public-order-status-client';
 import { getOrderByAccessToken } from '@/lib/orders/order-access-token';
+import { buildPublicOrderMetadata } from '@/lib/orders/public-order-metadata';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Estado del pedido · FarmaFácil',
-  description: 'Consulta el estado de tu pedido de farmacia.',
-  robots: { index: false, follow: false, nocache: true },
-  referrer: 'no-referrer',
-};
+/**
+ * OG/Twitter propios: no heredar el título/imagen del panel staff (layout raíz).
+ * Sin PII ni datos del pedido; se resuelve sin consultar el token.
+ */
+export function generateMetadata(): Metadata {
+  return buildPublicOrderMetadata();
+}
 
 export default async function PublicOrderStatusPage({
   params,

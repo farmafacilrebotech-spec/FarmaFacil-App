@@ -82,13 +82,18 @@ const STEP_DEFS: Array<{ key: OrderProgressStep['key']; label: string }> = [
 
 /**
  * Pasos simples preparando → listo → entregado.
- * `pending_payment` se trata como paso 0 (preparando aún no iniciado: todos «upcoming»
- * salvo el primero como actual). `cancelled` devuelve null (no aplica progreso).
+ * `request_pending` (pendiente de confirmar por la farmacia): TODOS «upcoming»;
+ * no se marca «Preparando» hasta que la farmacia lo confirme.
+ * `pending_payment` mantiene «Preparando» como paso actual.
+ * `cancelled` devuelve null (no aplica progreso).
  */
 export function getOrderProgressSteps(
   status: string
 ): OrderProgressStep[] | null {
   if (status === 'cancelled') return null;
+  if (status === 'request_pending') {
+    return STEP_DEFS.map((def) => ({ ...def, state: 'upcoming' as const }));
+  }
   let activeIdx: number;
   switch (status) {
     case 'ready':

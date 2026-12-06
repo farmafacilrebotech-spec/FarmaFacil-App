@@ -53,7 +53,7 @@ export function createPublicQrCatalogPort(publicId: string): AssistantCatalogPor
           byId.set(item.id, {
             id: item.id,
             name: item.name,
-            brand: null,
+            brand: item.brand,
             price: null,
             stock: null,
             available: item.requestable,

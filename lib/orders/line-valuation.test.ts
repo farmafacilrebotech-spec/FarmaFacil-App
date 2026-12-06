@@ -117,16 +117,39 @@ describe('publicQrMayEnterPreparing / legacy', () => {
     assert.equal(r.code, 'valuation_required');
   });
 
-  it('QR valorado sin aceptación → bloquea preparing', () => {
+  it('QR valorado sin aceptación → puede pasar a preparing', () => {
     const r = publicQrMayEnterPreparing({
       source: 'public_qr',
       linesValuedAt: '2026-10-26T00:00:00Z',
       customerAcceptedAt: null,
       quoteLegacyTotalOnly: false,
     });
+    assert.equal(r.ok, true);
+  });
+
+  it('QR valorado y rechazado → sigue bloqueado', () => {
+    const r = publicQrMayEnterPreparing({
+      source: 'public_qr',
+      linesValuedAt: '2026-10-26T00:00:00Z',
+      customerAcceptedAt: null,
+      customerRejectedAt: '2026-10-26T01:00:00Z',
+      quoteLegacyTotalOnly: false,
+    });
     assert.equal(r.ok, false);
     if (r.ok) return;
-    assert.equal(r.code, 'quote_awaiting_customer_acceptance');
+    assert.equal(r.code, 'quote_rejected');
+  });
+
+  it('UI: valorado sin aceptación en request_pending ofrece preparing', () => {
+    const opts = filterOrderStatusOptionsForPublicQr({
+      source: 'public_qr',
+      status: 'request_pending',
+      linesValuedAt: '2026-10-26T00:00:00Z',
+      customerAcceptedAt: null,
+      quoteLegacyTotalOnly: false,
+      options: ['preparing', 'ready', 'cancelled'],
+    });
+    assert.deepEqual(opts, ['preparing', 'ready', 'cancelled']);
   });
 
   it('legacy sellado permite preparing; total 058 nuevo no', () => {
@@ -162,23 +185,36 @@ describe('publicQrMayEnterPreparing / legacy', () => {
     assert.deepEqual(opts, ['cancelled']);
   });
 
-  it('valorado sin aceptación: no ofrecer preparing ni ready', () => {
+  it('valorado y rechazado: no ofrecer preparing ni ready', () => {
     const opts = filterOrderStatusOptionsForPublicQr({
       source: 'public_qr',
       status: 'request_pending',
       linesValuedAt: '2026-10-26T00:00:00Z',
       customerAcceptedAt: null,
+      customerRejectedAt: '2026-10-26T01:00:00Z',
       quoteLegacyTotalOnly: false,
       options: ['preparing', 'cancelled'],
     });
     assert.deepEqual(opts, ['cancelled']);
   });
 
-  it('preparing sin aceptación: no ofrecer ready (defensa)', () => {
+  it('preparing valorado sin aceptación: ofrece ready', () => {
     const opts = filterOrderStatusOptionsForPublicQr({
       source: 'public_qr',
       status: 'preparing',
       linesValuedAt: '2026-10-26T00:00:00Z',
+      customerAcceptedAt: null,
+      quoteLegacyTotalOnly: false,
+      options: ['ready', 'cancelled'],
+    });
+    assert.deepEqual(opts, ['ready', 'cancelled']);
+  });
+
+  it('preparing sin valorar (dato anómalo): no ofrecer ready (defensa)', () => {
+    const opts = filterOrderStatusOptionsForPublicQr({
+      source: 'public_qr',
+      status: 'preparing',
+      linesValuedAt: null,
       customerAcceptedAt: null,
       quoteLegacyTotalOnly: false,
       options: ['ready', 'cancelled'],

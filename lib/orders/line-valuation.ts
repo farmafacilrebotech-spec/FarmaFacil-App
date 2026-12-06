@@ -224,6 +224,12 @@ export function isLegacyTotalOnlyPublicQr(input: {
 
 /**
  * Gate espejo SQL: ¿puede public_qr pasar a preparing?
+ *
+ * Regla de producto (mig. 126): tras valorar líneas (`linesValuedAt`) el pedido
+ * ordinario puede pasar a preparing SIN `customerAcceptedAt`. La aceptación del
+ * cliente es un flujo opcional (enlace de presupuesto); un rechazo explícito sigue
+ * bloqueando. El código `quote_awaiting_customer_acceptance` se conserva en el
+ * tipo solo por compatibilidad con `update-status-map` / RPC históricos.
  */
 export function publicQrMayEnterPreparing(input: {
   source: string;
@@ -247,9 +253,7 @@ export function publicQrMayEnterPreparing(input: {
   }
 
   if (input.linesValuedAt) {
-    if (!input.customerAcceptedAt) {
-      return { ok: false, code: 'quote_awaiting_customer_acceptance' };
-    }
+    // Valorado → listo para preparar (aceptación del cliente opcional).
     return { ok: true };
   }
 
@@ -281,11 +285,11 @@ export function filterOrderStatusOptionsForPublicQr(input: {
   });
   if (gate.ok) return [...input.options];
 
-  // Nuevas solicitudes QR: sin aceptación (ni legacy) no ofrecer preparing ni ready.
+  // Nuevas solicitudes QR sin valorar (ni legacy) / rechazadas: no ofrecer preparing ni ready.
   if (input.status === 'request_pending') {
     return input.options.filter((o) => o !== 'preparing' && o !== 'ready');
   }
-  // Defensa: si ya está en preparing sin aceptación, no ofrecer ready.
+  // Defensa: si ya está en preparing sin pasar el gate, no ofrecer ready.
   if (input.status === 'preparing') {
     return input.options.filter((o) => o !== 'ready');
   }

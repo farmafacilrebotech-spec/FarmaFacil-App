@@ -16,6 +16,11 @@ const PUBLIC_ID_RE = /^[a-z0-9][a-z0-9\-]{2,63}$/;
 export type PublicRequestLineInput = {
   productId: string;
   quantity: number;
+  /**
+   * Nombre mostrado en el carrito (pista no fiable, solo para endurecer): si
+   * parece medicamento Rx se rechaza antes del RPC. La autoridad es el RPC (126).
+   */
+  name?: string | null;
 };
 
 export type PublicRequestErrorCode =
@@ -35,6 +40,7 @@ export type PublicRequestErrorCode =
   | 'product_inactive'
   | 'product_not_visible'
   | 'product_unavailable'
+  | 'product_not_requestable'
   | 'invalid_customer_name'
   | 'invalid_customer_phone'
   | 'invalid_note'
@@ -281,6 +287,8 @@ export function publicRequestErrorMessage(code: PublicRequestErrorCode): string 
     case 'product_not_visible':
     case 'product_unavailable':
       return 'Algunos productos ya no están disponibles. Actualiza la selección.';
+    case 'product_not_requestable':
+      return 'Algún producto no se puede solicitar por este catálogo. Consúltalo directamente en tu farmacia.';
     case 'product_wrong_pharmacy':
       return 'Hay productos que no pertenecen a esta farmacia.';
     case 'invalid_customer_name':
@@ -340,6 +348,9 @@ export function mapPublicRequestRpcStatus(
       return 'product_not_visible';
     case 'product_unavailable':
       return 'product_unavailable';
+    case 'product_not_requestable':
+    case 'product_excluded':
+      return 'product_not_requestable';
     case 'invalid_customer_name':
       return 'invalid_customer_name';
     case 'invalid_customer_phone':

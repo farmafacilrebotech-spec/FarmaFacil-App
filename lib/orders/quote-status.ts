@@ -6,6 +6,7 @@
 export const QUOTE_BUDGET_STATUSES = [
   'pending_valuation',
   'pending_acceptance',
+  'valued_ready',
   'accepted',
   'rejected',
   'expired',
@@ -18,6 +19,7 @@ export type QuoteBudgetStatus = (typeof QUOTE_BUDGET_STATUSES)[number];
 export const QUOTE_BUDGET_STATUS_LABELS: Record<QuoteBudgetStatus, string> = {
   pending_valuation: 'Pendiente de valoración',
   pending_acceptance: 'Pendiente de aceptación',
+  valued_ready: 'Valorado — listo para preparar',
   accepted: 'Aceptado',
   rejected: 'Rechazado',
   expired: 'Caducado',
@@ -42,16 +44,14 @@ export function deriveQuoteBudgetStatus(input: {
 
   if (!input.linesValuedAt) return 'pending_valuation';
 
-  const now = input.nowMs ?? Date.now();
-  if (input.quoteExpiresAt) {
-    const exp = Date.parse(input.quoteExpiresAt);
-    if (Number.isFinite(exp) && exp <= now) return 'expired';
-  }
-
-  return 'pending_acceptance';
+  // Regla de producto (mig. 126): valorado sin aceptación NO bloquea preparar.
+  // La aceptación por enlace es opcional; la caducidad del enlace no bloquea.
+  // `pending_acceptance` / `expired` quedan en el tipo por compatibilidad con
+  // datos y etiquetas históricas, pero ya no se derivan aquí.
+  return 'valued_ready';
 }
 
-/** ¿Puede el staff emitir/copiar enlace? */
+/** ¿Puede el staff emitir/copiar enlace (opcional, no bloquea preparar)? */
 export function canIssueQuoteLink(input: {
   source: string;
   quoteLegacyTotalOnly?: boolean | null;
@@ -68,7 +68,7 @@ export function canIssueQuoteLink(input: {
   if (input.customerAcceptedAt || input.customerRejectedAt) return false;
   if (input.status === 'cancelled' || input.status === 'delivered') return false;
   const derived = deriveQuoteBudgetStatus(input);
-  return derived === 'pending_acceptance';
+  return derived === 'valued_ready' || derived === 'pending_acceptance';
 }
 
 /** ¿Requiere flag de revisión explícita para valorar? */

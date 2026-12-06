@@ -131,6 +131,23 @@ describe('helpers de presentación', () => {
     assert.equal(getOrderProgressSteps('cancelled'), null);
   });
 
+  it('request_pending: ningún paso «Preparando» actual (todos upcoming)', () => {
+    const steps = getOrderProgressSteps('request_pending');
+    assert.deepEqual(
+      steps?.map((s) => s.state),
+      ['upcoming', 'upcoming', 'upcoming']
+    );
+  });
+
+  it('pending_payment / preparing: Preparando es el paso actual', () => {
+    for (const status of ['pending_payment', 'preparing']) {
+      assert.deepEqual(
+        getOrderProgressSteps(status)?.map((s) => s.state),
+        ['current', 'upcoming', 'upcoming']
+      );
+    }
+  });
+
   it('pagado / reembolsado', () => {
     assert.equal(isOrderPaid('paid'), true);
     assert.equal(isOrderPaid('unpaid'), false);

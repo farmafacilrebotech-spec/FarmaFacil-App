@@ -114,45 +114,75 @@ export function parsePublicQrCart(
   }
 }
 
+type PublicCatalogFilterable = {
+  name: string;
+  category: string | null;
+  subcategory: string | null;
+  sku: string | null;
+  /** Opcional (RPC mig. 126). */
+  brand?: string | null;
+  ean?: string | null;
+};
+
 /** Filtro local de catálogo: no toca el carrito. */
-export function filterPublicCatalogItemsByQuery<
-  T extends {
-    name: string;
-    category: string | null;
-    subcategory: string | null;
-    sku: string | null;
-  },
->(items: readonly T[], query: string): T[] {
+export function filterPublicCatalogItemsByQuery<T extends PublicCatalogFilterable>(
+  items: readonly T[],
+  query: string
+): T[] {
   return filterPublicCatalogItems(items, { query });
 }
 
 /**
  * Búsqueda + categoría exacta (chips). No remount del carrito.
+ *
+ * Orden de coincidencia: primero nombre/categoría/subcategoría/SKU/EAN y,
+ * después, los que solo coinciden por marca (fallback). Así una búsqueda por
+ * marca («sesderma») encuentra productos aunque el nombre no la incluya, sin
+ * desplazar coincidencias directas.
  */
-export function filterPublicCatalogItems<
-  T extends {
-    name: string;
-    category: string | null;
-    subcategory: string | null;
-    sku: string | null;
-  },
->(
+export function filterPublicCatalogItems<T extends PublicCatalogFilterable>(
   items: readonly T[],
   input: { query?: string; category?: string | null }
 ): T[] {
   const q = (input.query ?? '').trim().toLowerCase();
   const category = (input.category ?? '').trim();
-  return items.filter((item) => {
-    if (category && (item.category ?? '').trim() !== category) return false;
-    if (!q) return true;
+  const inCategory = items.filter(
+    (item) => !category || (item.category ?? '').trim() === category
+  );
+  if (!q) return inCategory;
+
+  const primary: T[] = [];
+  const brandOnly: T[] = [];
+  for (const item of inCategory) {
     const haystack = [
       item.name,
       item.category ?? '',
       item.subcategory ?? '',
       item.sku ?? '',
+      item.ean ?? '',
     ]
       .join(' ')
       .toLowerCase();
-    return haystack.includes(q);
-  });
+    if (haystack.includes(q)) {
+      primary.push(item);
+    } else if ((item.brand ?? '').toLowerCase().includes(q)) {
+      brandOnly.push(item);
+    }
+  }
+  return [...primary, ...brandOnly];
+}
+
+/** Une listas de catálogo por id (primera aparición gana). Para «Más resultados». */
+export function mergePublicCatalogItems<T extends { id: string }>(
+  current: readonly T[],
+  incoming: readonly T[]
+): T[] {
+  const seen = new Set(current.map((i) => i.id));
+  const out = [...current];
+  for (const item of incoming) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
 }
