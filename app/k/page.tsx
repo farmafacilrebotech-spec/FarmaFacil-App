@@ -13,7 +13,8 @@ export const dynamic = 'force-dynamic';
  * Sin login de cliente. Sin panel de gestión.
  */
 export default async function KioskHomePage() {
-  const session = await requireValidKioskDeviceSession();
+  // Bienvenida: único sitio que toca last_seen (evita escrituras en cada nav).
+  const session = await requireValidKioskDeviceSession(true);
 
   if (!session.ok) {
     const isCommercial = session.reason === 'commercially_blocked';

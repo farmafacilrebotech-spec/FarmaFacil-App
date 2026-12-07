@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import { createClient } from '@/lib/supabase/server';
 import { sha256Hex } from '@/lib/kiosk/crypto';
 import {
@@ -22,34 +24,34 @@ export { kioskSessionFailureRedirectPath } from '@/lib/kiosk/device-session-map'
 /**
  * Valida la cookie de dispositivo en cada operación protegida del runtime kiosko.
  *
- * Importante (Next.js RSC): **no** elimina ni modifica cookies aquí.
- * Mutar cookies en Server Components provoca el error digest (p. ej. 4150501925).
- * La cookie se sustituye al emparejar (`setKioskSessionCookie` en Server Action)
- * o se limpia solo desde Server Actions / Route Handlers (`clearKioskSessionCookie`).
+ * Deduplicada por request (React.cache) según `touchLastSeen`.
+ * Por defecto NO toca last_seen (lecturas de catálogo/carrito/asistente).
+ * Pasar `true` solo en bienvenida / heartbeat.
  *
- * - revoked / inválida → reason; UI controlada en `/k` o redirect a `/k/pair`
- * - commercially_blocked → mantiene cookie (el derecho comercial puede volver)
+ * Importante (Next.js RSC): **no** elimina ni modifica cookies aquí.
  */
-export async function requireValidKioskDeviceSession(): Promise<KioskDeviceSessionResult> {
-  const raw = readKioskSessionCookie();
-  const parsed = parseKioskSessionCookie(raw);
-  if (!parsed) {
-    return mapValidateDeviceSessionRpc({ cookieMissing: true });
-  }
-
-  const supabase = createClient();
-  const { data, error } = await supabase.rpc(
-    'ff_kiosk_validate_device_session_v1',
-    {
-      p_credential_hash: sha256Hex(parsed.credential),
-      p_touch_last_seen: true,
+export const requireValidKioskDeviceSession = cache(
+  async (touchLastSeen = false): Promise<KioskDeviceSessionResult> => {
+    const raw = readKioskSessionCookie();
+    const parsed = parseKioskSessionCookie(raw);
+    if (!parsed) {
+      return mapValidateDeviceSessionRpc({ cookieMissing: true });
     }
-  );
 
-  if (error) {
-    console.error('[kiosk] validate session', error.message);
-    return mapValidateDeviceSessionRpc({ rpcError: true });
+    const supabase = createClient();
+    const { data, error } = await supabase.rpc(
+      'ff_kiosk_validate_device_session_v1',
+      {
+        p_credential_hash: sha256Hex(parsed.credential),
+        p_touch_last_seen: touchLastSeen === true,
+      }
+    );
+
+    if (error) {
+      console.error('[kiosk] validate session', error.message);
+      return mapValidateDeviceSessionRpc({ rpcError: true });
+    }
+
+    return mapValidateDeviceSessionRpc({ data });
   }
-
-  return mapValidateDeviceSessionRpc({ data });
-}
+);

@@ -18,10 +18,18 @@ function readSupabasePublicEnv(): { url: string; anonKey: string } | null {
   return { url, anonKey };
 }
 
-export async function updateSession(request: NextRequest) {
+export async function updateSession(
+  request: NextRequest,
+  opts?: { skipAuth?: boolean }
+) {
   let supabaseResponse = NextResponse.next({
     request,
   });
+
+  // Kiosko / tokens opacos: no pagan RTT a Auth (cookie de dispositivo o token URL).
+  if (opts?.skipAuth) {
+    return { supabaseResponse, user: null };
+  }
 
   const env = readSupabasePublicEnv();
   if (!env) {

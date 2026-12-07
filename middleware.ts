@@ -44,10 +44,18 @@ function isPublicOrderAccessRoute(pathname: string): boolean {
 }
 
 export async function middleware(request: NextRequest) {
-  const { supabaseResponse, user } = await updateSession(request);
   const { pathname } = request.nextUrl;
 
   const isAuthRoute = AUTH_ROUTES.has(pathname);
+  // Rutas de dispositivo/token: sin getUser() (ahorro Auth RTT en kiosko/WebView).
+  // /e y /cuenta sí refrescan JWT (cliente registrado puede navegar allí).
+  const skipAuth =
+    isPublicKioskRoute(pathname) ||
+    isPublicQuoteRoute(pathname) ||
+    isPublicOrderAccessRoute(pathname);
+
+  const { supabaseResponse, user } = await updateSession(request, { skipAuth });
+
   const isPublicRoute =
     isAuthRoute ||
     isPublicLegalRoute(pathname) ||
