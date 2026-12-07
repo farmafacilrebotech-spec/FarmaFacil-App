@@ -50,17 +50,21 @@ export async function searchAssistantCatalog(input: {
     };
   }
 
-  // CONTRATADO: una o más búsquedas controladas, fusionadas por id.
+  // CONTRATADO: hasta 2 búsquedas en paralelo, fusionadas por id.
   const byId = new Map<string, KioskCatalogProduct>();
   const searchQueries = queries.length > 0 ? queries : [''];
+  const results = await Promise.all(
+    searchQueries.slice(0, 2).map((q) =>
+      searchKioskCatalog({
+        query: q || undefined,
+        limit: Math.max(limit, 12),
+      })
+    )
+  );
 
-  for (const q of searchQueries.slice(0, 2)) {
-    const result = await searchKioskCatalog({
-      query: q || undefined,
-      limit: Math.max(limit, 12),
-    });
+  for (const result of results) {
     if (!result.ok) {
-      // Sesión/comercial: devolver lo ya acumulado; el caller gestiona errores graves.
+      // Sesión/comercial: devolver vacío; el caller gestiona errores graves.
       if (
         result.code === 'session_missing' ||
         result.code === 'session_invalid' ||

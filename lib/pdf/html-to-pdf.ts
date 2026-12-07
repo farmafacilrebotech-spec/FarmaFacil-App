@@ -133,6 +133,9 @@ declare global {
   // Reuso entre invocaciones del mismo isolate (Vercel Fluid / warm).
   // eslint-disable-next-line no-var
   var __ffPdfBrowserSlot: BrowserSlot | null | undefined;
+  // Mutex de lanzamiento: evita doble Chromium en cold concurrente.
+  // eslint-disable-next-line no-var
+  var __ffPdfBrowserLaunch: Promise<Browser> | null | undefined;
 }
 
 async function launchBrowser(): Promise<Browser> {
@@ -170,8 +173,22 @@ async function getSharedBrowser(): Promise<{
     }
     globalThis.__ffPdfBrowserSlot = null;
   }
-  const browser = await launchBrowser();
-  globalThis.__ffPdfBrowserSlot = { browser, launchedAt: Date.now() };
+
+  if (!globalThis.__ffPdfBrowserLaunch) {
+    globalThis.__ffPdfBrowserLaunch = launchBrowser()
+      .then((browser) => {
+        globalThis.__ffPdfBrowserSlot = {
+          browser,
+          launchedAt: Date.now(),
+        };
+        return browser;
+      })
+      .finally(() => {
+        globalThis.__ffPdfBrowserLaunch = null;
+      });
+  }
+
+  const browser = await globalThis.__ffPdfBrowserLaunch;
   return { browser, reuse: false };
 }
 

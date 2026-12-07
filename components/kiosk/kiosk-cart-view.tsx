@@ -11,10 +11,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
-import {
-  createKioskOrderAction,
-  getKioskOrderAction,
-} from '@/app/k/orders/actions';
+import { createKioskOrderAction } from '@/app/k/orders/actions';
 import { useKioskCart } from '@/components/kiosk/kiosk-cart-provider';
 import {
   KioskOrderTicket,
@@ -171,36 +168,22 @@ export function KioskCartView({ pharmacyName }: { pharmacyName: string }) {
       return;
     }
 
-    const detail = await getKioskOrderAction(created.orderId);
+    // Ticket desde create + carrito local (evita RPC getOrder extra en WebView).
     setSubmitting(false);
-
-    if (!detail.ok) {
-      // Pedido creado: mostrar al menos número/total del create
-      setTicket({
-        displayNumber: created.displayNumber,
-        pharmacyName,
-        totalAmount: created.totalAmount,
-        currency: created.currency,
-        paymentStatus: created.paymentStatus,
-        accessUrl: created.accessUrl ?? null,
-        items: cart.lines.map((l) => ({
-          productName: l.name,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          lineTotal: Math.round(l.unitPrice * l.quantity * 100) / 100,
-        })),
-      });
-    } else {
-      setTicket({
-        displayNumber: detail.order.displayNumber,
-        pharmacyName,
-        totalAmount: detail.order.totalAmount,
-        currency: detail.order.currency,
-        paymentStatus: detail.order.paymentStatus,
-        accessUrl: created.accessUrl ?? null,
-        items: detail.order.items,
-      });
-    }
+    setTicket({
+      displayNumber: created.displayNumber,
+      pharmacyName,
+      totalAmount: created.totalAmount,
+      currency: created.currency,
+      paymentStatus: created.paymentStatus,
+      accessUrl: created.accessUrl ?? null,
+      items: cart.lines.map((l) => ({
+        productName: l.name,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        lineTotal: Math.round(l.unitPrice * l.quantity * 100) / 100,
+      })),
+    });
 
     // Nuevo turno de cliente: invalida turno en servidor + limpia storage.
     await endKioskClientPurchaseSession();

@@ -21,6 +21,19 @@ export function AssistantConsultPendingBadge({
   React.useEffect(() => {
     let cancelled = false;
     async function load() {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      // En /consultas el panel ya hace el conteo; evita doble poll.
+      if (
+        typeof window !== 'undefined' &&
+        /\/asistente\/consultas(?:\/|$)/.test(window.location.pathname)
+      ) {
+        return;
+      }
       const result =
         await getPharmacyAssistantPendingConsultCountAction(pharmacyId);
       if (cancelled || !result.ok) return;

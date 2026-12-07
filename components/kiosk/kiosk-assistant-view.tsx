@@ -259,64 +259,32 @@ export function KioskAssistantView({
     if (pending.length === 0) return;
 
     let cancelled = false;
-    async function tick() {
-      for (const item of pending) {
-        if (cancelled) return;
-        if (deliveredIdsRef.current.has(item.id)) continue;
-        const result = await pollKioskPharmacistConsultAction({
-          consultId: item.id,
-          turnToken: currentTurnToken(),
-        });
-        if (cancelled) return;
-        if (!result.ok) {
-          if (
-            result.code === 'session_missing' ||
-            result.code === 'session_invalid'
-          ) {
-            await endKioskClientPurchaseSession();
-            clearCart();
-            router.replace('/k/pair');
-            return;
-          }
-          if (
-            result.code === 'turn_revoked' ||
-            result.code === 'forbidden' ||
-            result.code === 'not_found'
-          ) {
-            setActiveConsults((prev) =>
-              prev.filter((c) => c.id !== item.id)
-            );
-          }
-          continue;
-        }
-
-        if (result.consult.status === 'expired') {
-          if (!deliveredIdsRef.current.has(item.id)) {
-            deliveredIdsRef.current.add(item.id);
-            setActiveConsults((prev) =>
-              prev.map((c) =>
-                c.id === item.id ? { ...c, replyDelivered: true } : c
-              )
-            );
-            setMessages((prev) => [
-              ...prev,
-              {
-                role: 'assistant',
-                content: result.consult.late
-                  ? `La consulta ${result.consult.displayCode} ha caducado. Si el farmacéutico respondió más tarde, acércate al mostrador con ese código.`
-                  : `La consulta ${result.consult.displayCode} ha caducado sin respuesta en pantalla. Acércate al mostrador si aún necesitas ayuda.`,
-              },
-            ]);
-          }
-          continue;
-        }
-
+    async function applyPollResult(
+      item: (typeof pending)[number],
+      result: Awaited<ReturnType<typeof pollKioskPharmacistConsultAction>>
+    ): Promise<'auth_fail' | 'ok'> {
+      if (!result.ok) {
         if (
-          (result.consult.status === 'answered' ||
-            result.consult.status === 'resolved') &&
-          result.consult.reply &&
-          !deliveredIdsRef.current.has(item.id)
+          result.code === 'session_missing' ||
+          result.code === 'session_invalid'
         ) {
+          await endKioskClientPurchaseSession();
+          clearCart();
+          router.replace('/k/pair');
+          return 'auth_fail';
+        }
+        if (
+          result.code === 'turn_revoked' ||
+          result.code === 'forbidden' ||
+          result.code === 'not_found'
+        ) {
+          setActiveConsults((prev) => prev.filter((c) => c.id !== item.id));
+        }
+        return 'ok';
+      }
+
+      if (result.consult.status === 'expired') {
+        if (!deliveredIdsRef.current.has(item.id)) {
           deliveredIdsRef.current.add(item.id);
           setActiveConsults((prev) =>
             prev.map((c) =>
@@ -327,11 +295,67 @@ export function KioskAssistantView({
             ...prev,
             {
               role: 'assistant',
-              content: `Respuesta del farmacéutico (${result.consult.displayCode}):\n${result.consult.reply}`,
+              content: result.consult.late
+                ? `La consulta ${result.consult.displayCode} ha caducado. Si el farmacéutico respondió más tarde, acércate al mostrador con ese código.`
+                : `La consulta ${result.consult.displayCode} ha caducado sin respuesta en pantalla. Acércate al mostrador si aún necesitas ayuda.`,
             },
           ]);
-          touchActivity();
         }
+        return 'ok';
+      }
+
+      if (
+        (result.consult.status === 'answered' ||
+          result.consult.status === 'resolved') &&
+        result.consult.reply &&
+        !deliveredIdsRef.current.has(item.id)
+      ) {
+        deliveredIdsRef.current.add(item.id);
+        setActiveConsults((prev) =>
+          prev.map((c) =>
+            c.id === item.id ? { ...c, replyDelivered: true } : c
+          )
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: `Respuesta del farmacéutico (${result.consult.displayCode}):\n${result.consult.reply}`,
+          },
+        ]);
+        touchActivity();
+      }
+      return 'ok';
+    }
+
+    async function tick() {
+      if (cancelled) return;
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      const turnToken = currentTurnToken();
+      const targets = pending.filter(
+        (item) => !deliveredIdsRef.current.has(item.id)
+      );
+      if (targets.length === 0) return;
+
+      const settled = await Promise.all(
+        targets.map(async (item) => ({
+          item,
+          result: await pollKioskPharmacistConsultAction({
+            consultId: item.id,
+            turnToken,
+          }),
+        }))
+      );
+      if (cancelled) return;
+
+      for (const { item, result } of settled) {
+        const outcome = await applyPollResult(item, result);
+        if (outcome === 'auth_fail') return;
       }
     }
 

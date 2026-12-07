@@ -68,6 +68,36 @@ export async function GET(request: Request) {
   const referenceCode =
     (row.reference_code as string | null) ?? quoteId.slice(0, 8);
 
+  // Camino caliente: servir artefacto ya generado (sin relanzar Chromium).
+  const existingMeta = parseQuoteInternalMeta(
+    row.internal_notes as string | null
+  );
+  const cachedPath = existingMeta.pdfDocument?.storagePath ?? null;
+  const cachedName =
+    existingMeta.pdfDocument?.filename ?? `presupuesto-${referenceCode}.pdf`;
+  if (cachedPath) {
+    const { data: cachedBlob, error: downloadError } = await supabase.storage
+      .from('email-attachments')
+      .download(cachedPath);
+    if (!downloadError && cachedBlob) {
+      const cachedBytes = new Uint8Array(await cachedBlob.arrayBuffer());
+      const cachedSha =
+        existingMeta.pdfDocument?.sha256 ??
+        createHash('sha256').update(cachedBytes).digest('hex');
+      return new NextResponse(Buffer.from(cachedBytes), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="${cachedName}"`,
+          'Cache-Control': 'private, max-age=60',
+          'X-Quote-Reference': referenceCode,
+          'X-Pdf-Sha256': cachedSha,
+          'X-Pdf-Cache': 'hit',
+        },
+      });
+    }
+  }
+
   let pdf: Awaited<ReturnType<typeof buildCommercialQuotePdf>>;
   try {
     pdf = await buildCommercialQuotePdf({
@@ -95,7 +125,7 @@ export async function GET(request: Request) {
       upsert: true,
     });
 
-  let meta = parseQuoteInternalMeta(row.internal_notes as string | null);
+  let meta = existingMeta;
   meta = {
     ...meta,
     pdfDocument: {
@@ -130,6 +160,7 @@ export async function GET(request: Request) {
       'Cache-Control': 'no-store',
       'X-Quote-Reference': referenceCode,
       'X-Pdf-Sha256': sha256,
+      'X-Pdf-Cache': 'miss',
     },
   });
 }
