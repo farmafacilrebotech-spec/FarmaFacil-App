@@ -24,7 +24,7 @@ No se tocó SuperAdmin/tarifas comerciales.
 `public-quote-display`, `public-quote-map`, `quote-status`, mig-126 → pass
 
 ## Deploy
-_(rellenar)_ → https://farmafacil-staging.vercel.app
+`dpl_3od7r9KiE4e4AZezZH9bCNijUEEy` · commit `bc9dfd3` · migs **128+129** aplicadas → https://farmafacil-staging.vercel.app
 
 ## Checklist manual
 - [ ] `/q` #0208: Valoración del pedido, sin Aceptar/Rechazar
