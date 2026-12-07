@@ -58,16 +58,23 @@ function productIllustration(product: KioskCatalogProduct) {
 export function KioskCatalogView({
   pharmacyName,
   initialItems,
+  initialHasMore = false,
+  initialNextOffset = 0,
 }: {
   pharmacyName: string;
   initialItems: KioskCatalogProduct[];
+  initialHasMore?: boolean;
+  initialNextOffset?: number;
 }) {
   const router = useRouter();
   const { cart, addProduct, setQuantity, itemCount } = useKioskCart();
   const [query, setQuery] = React.useState('');
   const debounced = useDebounced(query, SEARCH_DEBOUNCE_MS);
   const [items, setItems] = React.useState(initialItems);
+  const [hasMore, setHasMore] = React.useState(initialHasMore);
+  const [nextOffset, setNextOffset] = React.useState(initialNextOffset);
   const [loading, setLoading] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // El SSR ya cargó query ''; evita un segundo RPC idéntico al montar.
   const skipSeededEmptySearch = React.useRef(true);
@@ -80,6 +87,20 @@ export function KioskCatalogView({
     return map;
   }, [cart.lines]);
 
+  function handleSessionFailure(
+    code: 'session_missing' | 'session_invalid' | 'session_revoked' | 'commercially_blocked'
+  ) {
+    if (
+      code === 'session_missing' ||
+      code === 'session_invalid' ||
+      code === 'session_revoked'
+    ) {
+      router.replace('/k/pair');
+      return;
+    }
+    router.replace('/k');
+  }
+
   React.useEffect(() => {
     if (skipSeededEmptySearch.current && debounced === '') {
       skipSeededEmptySearch.current = false;
@@ -91,9 +112,12 @@ export function KioskCatalogView({
     async function run() {
       setLoading(true);
       setError(null);
+      setHasMore(false);
+      setNextOffset(0);
       const result = await searchKioskCatalogAction({
         query: debounced,
         limit: 40,
+        offset: 0,
       });
       if (cancelled) return;
       setLoading(false);
@@ -101,13 +125,10 @@ export function KioskCatalogView({
         if (
           result.code === 'session_missing' ||
           result.code === 'session_invalid' ||
-          result.code === 'session_revoked'
+          result.code === 'session_revoked' ||
+          result.code === 'commercially_blocked'
         ) {
-          router.replace('/k/pair');
-          return;
-        }
-        if (result.code === 'commercially_blocked') {
-          router.replace('/k');
+          handleSessionFailure(result.code);
           return;
         }
         setError(result.message);
@@ -115,12 +136,53 @@ export function KioskCatalogView({
         return;
       }
       setItems(result.items);
+      setHasMore(result.hasMore);
+      setNextOffset(result.nextOffset);
     }
     void run();
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- router estable; handleSessionFailure local
   }, [debounced, router]);
+
+  async function loadMore() {
+    if (loadingMore || loading || !hasMore) return;
+    setLoadingMore(true);
+    setError(null);
+    const result = await searchKioskCatalogAction({
+      query: debounced,
+      limit: 40,
+      offset: nextOffset,
+    });
+    setLoadingMore(false);
+    if (!result.ok) {
+      if (
+        result.code === 'session_missing' ||
+        result.code === 'session_invalid' ||
+        result.code === 'session_revoked' ||
+        result.code === 'commercially_blocked'
+      ) {
+        handleSessionFailure(result.code);
+        return;
+      }
+      setError(result.message);
+      return;
+    }
+    setItems((prev) => {
+      const seen = new Set(prev.map((p) => p.id));
+      const merged = [...prev];
+      for (const item of result.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+      return merged;
+    });
+    setHasMore(result.hasMore);
+    setNextOffset(result.nextOffset);
+  }
 
   function qtyOf(productId: string): number {
     return qtyByProductId.get(productId) ?? 0;
@@ -332,6 +394,19 @@ export function KioskCatalogView({
             );
           })}
         </ul>
+
+        {hasMore && items.length > 0 ? (
+          <div className="mt-6 flex justify-center pb-8">
+            <button
+              type="button"
+              disabled={loadingMore || loading}
+              onClick={() => void loadMore()}
+              className="h-14 min-w-[12rem] rounded-2xl bg-white px-6 text-base font-semibold text-[#1a9a9d] shadow ring-1 ring-[#1ABBB3]/30 active:scale-[0.99] disabled:opacity-50 lg:h-16 lg:text-lg"
+            >
+              {loadingMore ? 'Cargando…' : 'Más resultados'}
+            </button>
+          </div>
+        ) : null}
       </main>
     </div>
   );

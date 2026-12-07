@@ -23,12 +23,16 @@ export default async function KioskCatalogPage() {
     searchKioskCatalog({ query: '', limit: 40 }),
   ]);
   const initialItems = initial.ok ? initial.items : [];
+  const initialHasMore = initial.ok ? initial.hasMore : false;
+  const initialNextOffset = initial.ok ? initial.nextOffset : 0;
 
   return (
     <KioskCartProvider pharmacyId={session.session.pharmacyId}>
       <KioskCatalogView
         pharmacyName={home.pharmacyName || session.session.displayName}
         initialItems={initialItems}
+        initialHasMore={initialHasMore}
+        initialNextOffset={initialNextOffset}
       />
     </KioskCartProvider>
   );

@@ -32,6 +32,10 @@ export type KioskCatalogSearchResult =
       pharmacyId: string;
       query: string | null;
       items: KioskCatalogProduct[];
+      /** true si puede haber más resultados (offset + limit). Mig 130. */
+      hasMore: boolean;
+      /** Offset siguiente (filas crudas del RPC). */
+      nextOffset: number;
     }
   | {
       ok: false;
@@ -47,10 +51,12 @@ export type KioskCatalogSearchResult =
 /**
  * Búsqueda de productos activos de la farmacia de la sesión kiosko.
  * Aislamiento: solo vía credential_hash → pharmacy_id de la sesión.
+ * Busca sobre TODO el catálogo elegible; pagina con offset (no tope 150).
  */
 export async function searchKioskCatalog(input: {
   query?: string;
   limit?: number;
+  offset?: number;
 }): Promise<KioskCatalogSearchResult> {
   const raw = readKioskSessionCookie();
   const parsed = parseKioskSessionCookie(raw);
@@ -62,12 +68,25 @@ export async function searchKioskCatalog(input: {
     };
   }
 
+  const limit = Math.max(1, Math.min(input.limit ?? 40, 80));
+  const offset =
+    typeof input.offset === 'number' && Number.isFinite(input.offset)
+      ? Math.max(0, Math.floor(input.offset))
+      : 0;
+
   const supabase = createClient();
-  const { data, error } = await supabase.rpc('ff_kiosk_search_products_v1', {
+  const rpcArgs: Record<string, unknown> = {
     p_credential_hash: sha256Hex(parsed.credential),
     p_query: input.query?.trim() || null,
-    p_limit: input.limit ?? 40,
-  });
+    p_limit: limit,
+  };
+  // Compat: RPC pre-130 sin p_offset; solo enviar si > 0.
+  if (offset > 0) rpcArgs.p_offset = offset;
+
+  const { data, error } = await supabase.rpc(
+    'ff_kiosk_search_products_v1',
+    rpcArgs
+  );
 
   if (error) {
     console.error('[kiosk] catalog search', error.message);
@@ -181,6 +200,11 @@ export async function searchKioskCatalog(input: {
     });
   }
 
+  const hasMore =
+    typeof payload!.has_more === 'boolean'
+      ? payload!.has_more
+      : itemsRaw.length >= limit;
+
   return {
     ok: true,
     pharmacyId,
@@ -189,6 +213,8 @@ export async function searchKioskCatalog(input: {
         ? null
         : String(payload!.query),
     items,
+    hasMore,
+    nextOffset: offset + itemsRaw.length,
   };
 }
 
