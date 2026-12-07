@@ -6,7 +6,15 @@ import {
   decidePublicQuoteAction,
   establishPublicQuoteSessionAction,
 } from '@/app/q/[token]/actions';
+import {
+  isExpressQuoteAwaitingDecision,
+  publicQuoteBrandLabel,
+  publicQuoteDecisionLabel,
+  publicQuoteStateLabel,
+  shouldShowQuoteExpiry,
+} from '@/lib/orders/public-quote-display';
 import type { PublicQuoteView } from '@/lib/orders/public-quote-map';
+import { orderStatusLabel } from '@/lib/orders/public-order-view';
 
 function formatEuro(amount: number, currency: string): string {
   try {
@@ -29,14 +37,20 @@ function formatDate(iso: string | null): string {
   });
 }
 
-const STATE_COPY: Record<string, string> = {
-  awaiting_decision: 'Pendiente de tu respuesta',
-  accepted: 'Presupuesto aceptado',
-  rejected: 'Presupuesto rechazado',
-  expired: 'Presupuesto caducado',
-  stale_version: 'Presupuesto actualizado',
-  cancelled: 'Solicitud cancelada',
-};
+function paymentLabel(status: string | null): string | null {
+  if (!status) return null;
+  switch (status) {
+    case 'paid':
+      return 'Pagado';
+    case 'unpaid':
+    case 'pending_confirmation':
+      return 'Pago pendiente en mostrador';
+    case 'refunded':
+      return 'Reembolsado';
+    default:
+      return null;
+  }
+}
 
 function tokenFromPathname(): string {
   if (typeof window === 'undefined') return '';
@@ -104,6 +118,23 @@ export function PublicQuoteClient({
     }));
   }
 
+  const expressAwaiting = isExpressQuoteAwaitingDecision(
+    quote.quoteState,
+    quote.canDecide
+  );
+  const brand = publicQuoteBrandLabel(quote.quoteState, quote.canDecide);
+  const stateLabel = publicQuoteStateLabel(quote.quoteState);
+  const decisionLabel = publicQuoteDecisionLabel(
+    quote.quoteState,
+    quote.canDecide,
+    quote.decidedAt
+  );
+  const showExpiry = shouldShowQuoteExpiry(quote.quoteState, quote.canDecide);
+  const opsLabel = quote.orderStatus
+    ? orderStatusLabel(quote.orderStatus)
+    : null;
+  const payLabel = paymentLabel(quote.paymentStatus);
+
   const availableLines = quote.lines.filter((l) => l.availability === 'available');
   const unavailableLines = quote.lines.filter(
     (l) => l.availability === 'unavailable'
@@ -113,22 +144,21 @@ export function PublicQuoteClient({
     <div className="mx-auto w-full max-w-lg space-y-5">
       <header>
         <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
-          FarmaFácil · Presupuesto
+          {brand}
         </p>
         <h1 className="mt-1 text-2xl font-semibold text-[#0F2A2E]">
           {quote.pharmacyName}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Solicitud #{quote.displayNumber} · Versión {quote.quoteVersion}
+          Pedido #{quote.displayNumber}
+          {quote.quoteVersion > 0 ? ` · Versión ${quote.quoteVersion}` : ''}
         </p>
-        <p className="mt-2 text-sm font-medium text-[#0F2A2E]">
-          {STATE_COPY[quote.quoteState] ?? quote.quoteState}
-        </p>
+        <p className="mt-2 text-sm font-medium text-[#0F2A2E]">{stateLabel}</p>
       </header>
 
       {quote.quoteState === 'stale_version' ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          La farmacia ha actualizado el presupuesto. Solicita un enlace nuevo.
+          La farmacia ha actualizado la valoración. Solicita un enlace nuevo.
         </p>
       ) : null}
 
@@ -136,6 +166,15 @@ export function PublicQuoteClient({
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           Este presupuesto caducó el {formatDate(quote.expiresAt)}. Contacta con
           la farmacia si aún lo necesitas.
+        </p>
+      ) : null}
+
+      {quote.quoteState === 'order_closed' ||
+      quote.quoteState === 'order_in_progress' ? (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800">
+          Esta es la valoración del pedido. Ya no es necesario aceptar ni
+          rechazar. Consulta el estado actualizado con el enlace de seguimiento
+          que te facilitó la farmacia.
         </p>
       ) : null}
 
@@ -169,13 +208,15 @@ export function PublicQuoteClient({
               </p>
               <p className="mt-0.5 text-xs text-rose-700">No disponible</p>
               <p className="mt-1 text-xs text-slate-500">
-                No se incluye en el importe del presupuesto.
+                No se incluye en el importe.
               </p>
             </li>
           ))}
         </ul>
         <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
-          <span className="text-sm font-medium text-slate-700">Total</span>
+          <span className="text-sm font-medium text-slate-700">
+            {expressAwaiting ? 'Total del presupuesto' : 'Importe'}
+          </span>
           <span className="text-lg font-semibold tabular-nums text-[#0F2A2E]">
             {formatEuro(quote.totalAmount, quote.currency)}
           </span>
@@ -183,18 +224,39 @@ export function PublicQuoteClient({
       </section>
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
-        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-          <dt className="text-xs text-slate-500">Caducidad</dt>
-          <dd className="mt-0.5 font-medium text-slate-800">
-            {formatDate(quote.expiresAt)}
-          </dd>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-          <dt className="text-xs text-slate-500">Decisión</dt>
-          <dd className="mt-0.5 font-medium text-slate-800">
-            {quote.decidedAt ? formatDate(quote.decidedAt) : '—'}
-          </dd>
-        </div>
+        {showExpiry ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <dt className="text-xs text-slate-500">Caducidad</dt>
+            <dd className="mt-0.5 font-medium text-slate-800">
+              {formatDate(quote.expiresAt)}
+            </dd>
+          </div>
+        ) : null}
+        {decisionLabel ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <dt className="text-xs text-slate-500">Estado de respuesta</dt>
+            <dd className="mt-0.5 font-medium text-slate-800">
+              {decisionLabel}
+              {quote.decidedAt ? (
+                <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                  {formatDate(quote.decidedAt)}
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        ) : null}
+        {opsLabel ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <dt className="text-xs text-slate-500">Estado del pedido</dt>
+            <dd className="mt-0.5 font-medium text-slate-800">{opsLabel}</dd>
+          </div>
+        ) : null}
+        {payLabel ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <dt className="text-xs text-slate-500">Pago</dt>
+            <dd className="mt-0.5 font-medium text-slate-800">{payLabel}</dd>
+          </div>
+        ) : null}
       </dl>
 
       {doneMessage ? (

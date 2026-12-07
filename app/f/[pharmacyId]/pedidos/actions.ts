@@ -6,6 +6,7 @@ import { confirmPharmacyOrderAmount } from '@/lib/orders/confirm-amount';
 import { confirmKioskLinePrices } from '@/lib/orders/confirm-kiosk-line-prices';
 import { confirmPublicQrLineValuation } from '@/lib/orders/confirm-line-valuation';
 import { issuePublicQrQuoteLink } from '@/lib/orders/issue-quote-link';
+import { issuePharmacyOrderTrackingLink } from '@/lib/orders/issue-tracking-link';
 import type { ValuationLineInput } from '@/lib/orders/line-valuation';
 import {
   modifyPharmacyOrderLines,
@@ -161,6 +162,13 @@ export async function issuePublicQrQuoteLinkAction(input: {
   orderId: string;
 }) {
   return issuePublicQrQuoteLink(input);
+}
+
+export async function issuePharmacyOrderTrackingLinkAction(input: {
+  pharmacyId: string;
+  orderId: string;
+}) {
+  return issuePharmacyOrderTrackingLink(input);
 }
 
 export async function listPharmacyOrderQuoteEventsAction(input: {

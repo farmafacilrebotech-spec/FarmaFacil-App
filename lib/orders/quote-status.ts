@@ -18,7 +18,7 @@ export type QuoteBudgetStatus = (typeof QUOTE_BUDGET_STATUSES)[number];
 
 export const QUOTE_BUDGET_STATUS_LABELS: Record<QuoteBudgetStatus, string> = {
   pending_valuation: 'Pendiente de valoración',
-  pending_acceptance: 'Pendiente de aceptación',
+  pending_acceptance: 'Pendiente de respuesta',
   valued_ready: 'Valorado — listo para preparar',
   accepted: 'Aceptado',
   rejected: 'Rechazado',

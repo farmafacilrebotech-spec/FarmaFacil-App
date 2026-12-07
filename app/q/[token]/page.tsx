@@ -8,8 +8,9 @@ import { computeQuoteSessionKey } from '@/lib/orders/quote-token-cookie';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Presupuesto · FarmaFácil',
-  description: 'Consulta y responde a tu presupuesto de farmacia.',
+  title: 'Valoración del pedido · FarmaFácil',
+  description:
+    'Consulta la valoración de tu pedido o responde a un presupuesto de farmacia.',
   robots: { index: false, follow: false, nocache: true },
   referrer: 'no-referrer',
 };

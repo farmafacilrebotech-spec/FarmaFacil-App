@@ -31,7 +31,9 @@ export type PublicQuoteState =
   | 'rejected'
   | 'expired'
   | 'stale_version'
-  | 'cancelled';
+  | 'cancelled'
+  | 'order_in_progress'
+  | 'order_closed';
 
 export type PublicQuoteView =
   | {
@@ -46,6 +48,8 @@ export type PublicQuoteView =
       decidedAt: string | null;
       decision: 'accepted' | 'rejected' | null;
       canDecide: boolean;
+      orderStatus: string | null;
+      paymentStatus: string | null;
       lines: PublicQuoteLine[];
     }
   | { ok: false; error: string; code: string };
@@ -107,13 +111,19 @@ export function mapPublicQuoteGetPayload(data: unknown): PublicQuoteView {
           ? decisionRaw
           : null,
       canDecide: payload!.can_decide === true,
+      orderStatus:
+        payload!.order_status == null ? null : String(payload!.order_status),
+      paymentStatus:
+        payload!.payment_status == null
+          ? null
+          : String(payload!.payment_status),
       lines: mapLines(payload!.lines),
     };
   }
 
   return {
     ok: false,
-    error: GET_ERRORS[status] ?? 'No se ha podido cargar el presupuesto.',
+    error: GET_ERRORS[status] ?? 'No se ha podido cargar la valoración.',
     code: status || 'unknown',
   };
 }
@@ -121,12 +131,14 @@ export function mapPublicQuoteGetPayload(data: unknown): PublicQuoteView {
 const DECIDE_ERRORS: Record<string, string> = {
   invalid_token: 'Este enlace no es válido o ya no está disponible.',
   invalid_request: 'Solicitud no válida.',
-  already_decided: 'Este presupuesto ya tiene una decisión registrada.',
+  already_decided: 'Este presupuesto ya tiene una respuesta registrada.',
   stale_version:
-    'El presupuesto se ha actualizado. Pide a la farmacia un enlace nuevo.',
+    'La valoración se ha actualizado. Pide a la farmacia un enlace nuevo.',
   quote_expired: 'Este presupuesto ha caducado.',
   order_cancelled: 'La solicitud fue cancelada.',
-  valuation_required: 'El presupuesto aún no está listo.',
+  order_closed:
+    'Este pedido ya no admite aceptación ni rechazo (está en curso o cerrado).',
+  valuation_required: 'La valoración aún no está lista.',
 };
 
 export function mapPublicQuoteDecidePayload(

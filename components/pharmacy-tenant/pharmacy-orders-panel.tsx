@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import {
   confirmPublicQrLineValuationAction,
   getPharmacyOrderDetailAction,
+  issuePharmacyOrderTrackingLinkAction,
   issuePublicQrQuoteLinkAction,
   listPharmacyOrderQuoteEventsAction,
   listPharmacyOrdersAction,
@@ -162,6 +163,9 @@ export function PharmacyOrdersPanel({
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [quoteLinkUrl, setQuoteLinkUrl] = React.useState<string | null>(null);
+  const [trackingLinkUrl, setTrackingLinkUrl] = React.useState<string | null>(
+    null
+  );
   const [quoteEvents, setQuoteEvents] = React.useState<
     PharmacyOrderQuoteEvent[]
   >([]);
@@ -227,6 +231,7 @@ export function PharmacyOrdersPanel({
     setError(null);
     setWhatsappError(null);
     setQuoteLinkUrl(null);
+    setTrackingLinkUrl(null);
     setQuoteEvents([]);
     setQuoteEventsAvailable(false);
     setConfirmRevision(false);
@@ -522,6 +527,7 @@ export function PharmacyOrdersPanel({
     setError(null);
     setConfirmRevision(false);
     setQuoteLinkUrl(null);
+    setTrackingLinkUrl(null);
     const histAfterValuation = await listPharmacyOrderQuoteEventsAction({
       pharmacyId,
       orderId: detail.id,
@@ -532,6 +538,32 @@ export function PharmacyOrdersPanel({
     }
     await refreshList({ preserveSuccessMessage: true });
     setBusy(false);
+  }
+
+  async function copyTrackingLink() {
+    if (!detail || !canManage) return;
+    setBusy(true);
+    setError(null);
+    const result = await issuePharmacyOrderTrackingLinkAction({
+      pharmacyId,
+      orderId: detail.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setTrackingLinkUrl(result.url);
+    try {
+      await navigator.clipboard.writeText(result.url);
+      setMessage(
+        'Enlace de seguimiento copiado. El cliente consulta el pedido sin registro. No se envía automáticamente.'
+      );
+    } catch {
+      setMessage(
+        'Enlace de seguimiento generado. Cópialo manualmente; no se envía automáticamente.'
+      );
+    }
   }
 
   async function copyQuoteLink() {
@@ -559,11 +591,11 @@ export function PharmacyOrdersPanel({
     try {
       await navigator.clipboard.writeText(result.url);
       setMessage(
-        `Enlace copiado (v${result.quoteVersion}). Caduca: ${new Date(result.expiresAt).toLocaleString('es-ES')}. No se envía automáticamente.`
+        `Presupuesto expreso copiado (v${result.quoteVersion}). Pide aceptación al cliente. Caduca: ${new Date(result.expiresAt).toLocaleString('es-ES')}. No se envía automáticamente.`
       );
     } catch {
       setMessage(
-        `Enlace generado (v${result.quoteVersion}). Cópialo manualmente; no se envía automáticamente.`
+        `Presupuesto expreso generado (v${result.quoteVersion}). Cópialo manualmente; no se envía automáticamente.`
       );
     }
   }
@@ -898,7 +930,9 @@ export function PharmacyOrdersPanel({
             {detail.source === 'public_qr' && quoteStatus && quoteStatus !== 'not_applicable' ? (
               <div className="space-y-2 rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-foreground">Presupuesto:</span>
+                  <span className="font-medium text-foreground">
+                    Valoración del pedido:
+                  </span>
                   <Badge variant="outline" className="text-xs">
                     {QUOTE_BUDGET_STATUS_LABELS[quoteStatus]}
                   </Badge>
@@ -908,9 +942,10 @@ export function PharmacyOrdersPanel({
                     </span>
                   ) : null}
                 </div>
-                {detail.quoteExpiresAt ? (
+                {(detail.customerAcceptedAt || detail.customerRejectedAt) &&
+                detail.quoteExpiresAt ? (
                   <p className="text-muted-foreground">
-                    Caducidad:{' '}
+                    Caducidad del presupuesto expreso:{' '}
                     {new Date(detail.quoteExpiresAt).toLocaleString('es-ES')}
                   </p>
                 ) : null}
@@ -929,13 +964,14 @@ export function PharmacyOrdersPanel({
                 {quoteStatus === 'valued_ready' ? (
                   <p className="text-emerald-900">
                     La valoración no implica cobro. Ya puedes pasar el pedido a
-                    preparación; el enlace de presupuesto es opcional.
+                    preparación. Comparte el seguimiento (/o); el presupuesto
+                    expreso con aceptación es opcional.
                   </p>
                 ) : null}
                 {quoteEventsAvailable && quoteEvents.length > 0 ? (
                   <div className="mt-2 border-t border-border pt-2">
                     <p className="mb-1 font-medium text-foreground">
-                      Historial de presupuesto
+                      Historial de valoración / presupuesto
                     </p>
                     <ul className="max-h-40 space-y-1 overflow-y-auto text-[11px] text-muted-foreground">
                       {quoteEvents.map((ev) => (
@@ -1255,6 +1291,31 @@ export function PharmacyOrdersPanel({
               </div>
             )}
 
+            {detail.source === 'public_qr' &&
+            canManage &&
+            detail.status !== 'cancelled' ? (
+              <div className="space-y-2">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void copyTrackingLink()}
+                >
+                  Copiar enlace de seguimiento
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Enlace /o para que el cliente consulte estado, importes y
+                  recogida sin registro. No se envía automáticamente.
+                </p>
+                {trackingLinkUrl ? (
+                  <p className="break-all rounded-md bg-muted/40 px-2 py-1 font-mono text-[11px] text-foreground">
+                    {trackingLinkUrl}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
             {showQuoteLink ? (
               <div className="space-y-2">
                 <Button
@@ -1264,12 +1325,12 @@ export function PharmacyOrdersPanel({
                   disabled={busy}
                   onClick={() => void copyQuoteLink()}
                 >
-                  Copiar enlace del presupuesto
+                  Solicitar aceptación (presupuesto expreso)
                 </Button>
                 <p className="text-xs text-muted-foreground">
-                  Genera un enlace seguro para el cliente. No se envía
-                  automáticamente (WhatsApp/SMS/email). Regenerar no amplía la
-                  caducidad de esta versión.
+                  Solo si necesitas que el cliente acepte o rechace antes de
+                  continuar. No es necesario en pedidos ordinarios de recogida.
+                  No se envía automáticamente; regenerar no amplía la caducidad.
                 </p>
                 {quoteLinkUrl ? (
                   <p className="break-all rounded-md bg-muted/40 px-2 py-1 font-mono text-[11px] text-foreground">

@@ -20,6 +20,8 @@ describe('mapPublicQuoteGetPayload', () => {
       decided_at: null,
       decision: null,
       can_decide: true,
+      order_status: 'request_pending',
+      payment_status: 'unpaid',
       lines: [
         {
           product_name: 'Champú',
@@ -42,6 +44,31 @@ describe('mapPublicQuoteGetPayload', () => {
     assert.equal(r.canDecide, true);
     assert.equal(r.totalAmount, 12.5);
     assert.equal(r.lines.length, 2);
+    assert.equal(r.orderStatus, 'request_pending');
+  });
+
+  it('mapea pedido cerrado sin can_decide', () => {
+    const r = mapPublicQuoteGetPayload({
+      status: 'ok',
+      quote_state: 'order_closed',
+      pharmacy_name: 'Farmacia Test',
+      display_number: '0208',
+      quote_version: 3,
+      currency: 'EUR',
+      total_amount: 9,
+      expires_at: '2099-01-01T00:00:00+00',
+      decided_at: null,
+      decision: null,
+      can_decide: false,
+      order_status: 'delivered',
+      payment_status: 'paid',
+      lines: [],
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(r.canDecide, false);
+    assert.equal(r.quoteState, 'order_closed');
+    assert.equal(r.orderStatus, 'delivered');
   });
 
   it('token inválido genérico', () => {
@@ -76,5 +103,15 @@ describe('mapPublicQuoteDecidePayload', () => {
     assert.equal(r.ok, false);
     if (r.ok) return;
     assert.equal(r.code, 'already_decided');
+  });
+
+  it('order_closed', () => {
+    const r = mapPublicQuoteDecidePayload({
+      status: 'order_closed',
+      order_status: 'delivered',
+    });
+    assert.equal(r.ok, false);
+    if (r.ok) return;
+    assert.equal(r.code, 'order_closed');
   });
 });
