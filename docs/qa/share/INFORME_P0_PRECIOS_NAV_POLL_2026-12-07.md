@@ -59,9 +59,9 @@ node --experimental-strip-types --test \
 
 | Campo | Valor |
 |---|---|
-| Commits | _(rellenar)_ |
+| Commits | `acbd752` (fix) · `9d7fecd` (tsc onClick) |
 | Mig 127 | **aplicada** STAGING 07/12 |
-| Deploy | _(rellenar)_ → https://farmafacil-staging.vercel.app |
+| Deploy | `dpl_7DExZLCFMHWJko95Rk9o6dQ8CLr7` READY → https://farmafacil-staging.vercel.app |
 | Región | dub1 |
 
 ---

@@ -21,7 +21,7 @@
 | HEAD worktree (06/12) | `1dd9828` — fixes bloque cliente + plan |
 | Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` (histórico) |
 | Deploy READY P0 catálogo/pedidos 06/12 | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` · SHA `7649a09` · mig **126** aplicada |
-| Deploy READY P0 precios/nav/poll 07/12 | _(actualizar tras deploy)_ · mig **127** aplicada → https://farmafacil-staging.vercel.app |
+| Deploy READY P0 precios/nav/poll 07/12 | `dpl_7DExZLCFMHWJko95Rk9o6dQ8CLr7` · SHA `9d7fecd` · mig **127** aplicada → https://farmafacil-staging.vercel.app |
 | Deploy rendimiento 2 (previo) | `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` (`2fe6406`) |
 | Región | `dub1` (`vercel.json`) |
 | Supabase | `dazfdcjscnpfvhcyjddt` (≠ producción) |
