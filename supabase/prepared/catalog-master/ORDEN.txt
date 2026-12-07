@@ -1,0 +1,14 @@
+107_catalog_commercial_identity_v1.sql
+108_catalog_cima_import_v1.sql
+109_catalog_cima_error_resolution_v1.sql
+110_catalog_sync_v1.sql
+111_catalog_master_admin_v1.sql
+112_catalog_sync_history_v1.sql
+113_catalog_master_sort_v1.sql
+114_catalog_nomenclator_accessories_v1.sql
+115_catalog_universal_import_v1.sql
+116_catalog_master_indicators_identity_v1.sql
+117_catalog_import_sessions_v1.sql
+118_catalog_intelligence_v1.sql
+119_catalog_attribute_protection.sql
+119_catalog_controlled_automation_v1.sql
