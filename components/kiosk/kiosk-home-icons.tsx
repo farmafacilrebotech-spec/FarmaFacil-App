@@ -6,22 +6,26 @@ import { cn } from '@/lib/utils';
 type IconProps = {
   className?: string;
   title?: string;
+  /** Solo la primera fila de la bienvenida debe marcar priority (LCP). */
+  priority?: boolean;
 };
 
-const ICON_SIZE = 632;
+const ICON_SIZE = 256;
 
 /**
- * Iconos PNG transparentes de la bienvenida del kiosko.
+ * Iconos WebP de la bienvenida del kiosko (~12–18 KB).
  * No sustituyen el QR dinámico de la farmacia (modal).
  */
 function KioskPngIcon({
   src,
   title,
   className,
+  priority = false,
 }: {
   src: string;
   title: string;
   className?: string;
+  priority?: boolean;
 }) {
   return (
     <Image
@@ -31,7 +35,7 @@ function KioskPngIcon({
       height={ICON_SIZE}
       className={cn('h-full w-full object-contain', className)}
       sizes="(min-width: 700px) and (min-height: 1200px) 150px, (min-width: 600px) 120px, 90px"
-      priority
+      priority={priority}
     />
   );
 }
@@ -39,12 +43,14 @@ function KioskPngIcon({
 export function KioskIconSearch({
   className,
   title = 'Buscar producto',
+  priority = true,
 }: IconProps) {
   return (
     <KioskPngIcon
-      src="/images/kiosk/kiosk-search.png"
+      src="/images/kiosk/kiosk-search.webp"
       title={title}
       className={className}
+      priority={priority}
     />
   );
 }
@@ -52,12 +58,14 @@ export function KioskIconSearch({
 export function KioskIconAssistant({
   className,
   title = 'Asistente IA',
+  priority = true,
 }: IconProps) {
   return (
     <KioskPngIcon
-      src="/images/kiosk/kiosk-ai.png"
+      src="/images/kiosk/kiosk-ai.webp"
       title={title}
       className={className}
+      priority={priority}
     />
   );
 }
@@ -65,12 +73,14 @@ export function KioskIconAssistant({
 export function KioskIconQr({
   className,
   title = 'Accede a tu cuenta',
+  priority = false,
 }: IconProps) {
   return (
     <KioskPngIcon
-      src="/images/kiosk/kiosk-qr.png"
+      src="/images/kiosk/kiosk-qr.webp"
       title={title}
       className={className}
+      priority={priority}
     />
   );
 }
@@ -78,12 +88,14 @@ export function KioskIconQr({
 export function KioskIconCart({
   className,
   title = 'Mi carrito',
+  priority = false,
 }: IconProps) {
   return (
     <KioskPngIcon
-      src="/images/kiosk/kiosk-cart.png"
+      src="/images/kiosk/kiosk-cart.webp"
       title={title}
       className={className}
+      priority={priority}
     />
   );
 }
