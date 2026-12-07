@@ -4,8 +4,10 @@ import { describe, it } from 'node:test';
 import {
   PRICE_COPY,
   classifyCatalogPrice,
+  classifyOrderLinePrice,
   formatCatalogPriceLabel,
   formatLinePriceLabel,
+  formatOrderLineAmountLabel,
   formatOrderLinePriceLabel,
   isOrderLinePricePending,
   isPriceInformed,
@@ -46,12 +48,26 @@ describe('línea de pedido (mig. 106)', () => {
     );
   });
 
-  it('pricePending=true → pendiente aunque haya precio residual', () => {
+  it('pricePending=true + 0 → unknown; +PVP → estimated', () => {
+    assert.equal(classifyOrderLinePrice({ unitPrice: 0, pricePending: true }), 'unknown');
+    assert.equal(classifyOrderLinePrice({ unitPrice: 5, pricePending: true }), 'estimated');
     assert.equal(isOrderLinePricePending({ unitPrice: 0, pricePending: true }), true);
     assert.equal(isOrderLinePricePending({ unitPrice: 5, pricePending: true }), true);
     assert.equal(
       formatOrderLinePriceLabel({ unitPrice: 0, pricePending: true }),
       PRICE_COPY.pendingValuation
+    );
+    assert.match(
+      formatOrderLinePriceLabel({ unitPrice: 5, pricePending: true }),
+      /Est\./
+    );
+    assert.match(
+      formatOrderLineAmountLabel({
+        unitPrice: 5,
+        lineTotal: 10,
+        pricePending: true,
+      }),
+      /Est\./
     );
   });
 

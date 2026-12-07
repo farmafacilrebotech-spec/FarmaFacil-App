@@ -1,4 +1,7 @@
-import { isOrderLinePricePending } from '../catalog/price-display.ts';
+import {
+  classifyOrderLinePrice,
+  isOrderLinePricePending,
+} from '../catalog/price-display.ts';
 import { CUSTOMER_REQUEST_PENDING_LABEL } from '../customer/order-display.ts';
 
 /** Resumen público de devoluciones (sin motivos ni auditoría). */
@@ -36,8 +39,8 @@ export type PublicOrderRefreshResult =
   | { ok: true; order: PublicOrderSnapshot }
   | { ok: false; error: string };
 
-/** Intervalo de sondeo mientras la pestaña está visible. */
-export const PUBLIC_ORDER_POLL_INTERVAL_MS = 20_000;
+/** Intervalo de sondeo mientras la pestaña está visible (objetivo QA 2–5 s). */
+export const PUBLIC_ORDER_POLL_INTERVAL_MS = 4_000;
 
 /**
  * Estado operativo cerrado para la barra de progreso.
@@ -129,6 +132,8 @@ export function isOrderRefunded(paymentStatus: string): boolean {
 export type PublicOrderTotals = {
   hasPending: boolean;
   valuedSubtotal: number;
+  /** Suma de líneas con PVP orientativo (aún no confirmadas). */
+  estimatedSubtotal: number;
 };
 
 export function computePublicOrderTotals(
@@ -136,9 +141,15 @@ export function computePublicOrderTotals(
 ): PublicOrderTotals {
   const hasPending = items.some((item) => isOrderLinePricePending(item));
   const valuedSubtotal = items
-    .filter((item) => !isOrderLinePricePending(item))
+    .filter((item) => {
+      const kind = classifyOrderLinePrice(item);
+      return kind === 'confirmed' || kind === 'free';
+    })
     .reduce((sum, item) => sum + item.lineTotal, 0);
-  return { hasPending, valuedSubtotal };
+  const estimatedSubtotal = items
+    .filter((item) => classifyOrderLinePrice(item) === 'estimated')
+    .reduce((sum, item) => sum + item.lineTotal, 0);
+  return { hasPending, valuedSubtotal, estimatedSubtotal };
 }
 
 export type PublicOrderMoneySummary = {

@@ -20,14 +20,15 @@
 | Rama worktree | `perf/global-optimization-2026-12-02` |
 | HEAD worktree (06/12) | `1dd9828` — fixes bloque cliente + plan |
 | Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` (histórico) |
-| Deploy READY P0 catálogo/pedidos 06/12 | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` · SHA `7649a09` · mig **126** aplicada → https://farmafacil-staging.vercel.app |
+| Deploy READY P0 catálogo/pedidos 06/12 | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` · SHA `7649a09` · mig **126** aplicada |
+| Deploy READY P0 precios/nav/poll 07/12 | _(actualizar tras deploy)_ · mig **127** aplicada → https://farmafacil-staging.vercel.app |
 | Deploy rendimiento 2 (previo) | `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` (`2fe6406`) |
 | Región | `dub1` (`vercel.json`) |
 | Supabase | `dazfdcjscnpfvhcyjddt` (≠ producción) |
 | Protección | Deployment Protection puede devolver 403 sin bypass Vercel |
 
-**Migraciones en tip (archivos ≥105):** `105`–`108`, `119`–`125` (+ notes).  
-**Aplicadas en DB staging (evidencia sesiones previas):** `123`, `124`, `125` (índice name) además de cadena pedidos/asistente.  
+**Migraciones en tip (archivos ≥105):** `105`–`108`, `119`–`127` (+ notes).  
+**Aplicadas en DB staging:** `123`–`127` (+ cadena pedidos/asistente).  
 **Pendiente / no aplicar aquí:** paquete CIMA 107–119 del worktree maestro (colisión HARD; ver matriz).
 
 ### 1.2 Producción
@@ -75,9 +76,9 @@ Leyenda: **S** superada con evidencia · **PM** pendiente manual · **PA** pendi
 
 | ID | Tema | Clasificación | Evidencia / acción |
 |----|------|---------------|-------------------|
-| QA-118 | Catálogo móvil / responsive iPhone | **PM** (fix parcial código) | Overflow-x mitigado en `/e` (06/12); validar Safari iPhone |
+| QA-118 | Catálogo móvil / búsqueda / precios coherentes | **PM** (fix 06–07/12) | Búsqueda servidor + exclusión Rx (126). Precios orientativos vs confirmados + precarga panel (127, 07/12). Validar iPhone: Sesderma, `/o` «Est.», Confirmar valoración con PVP precargado. Informe `INFORME_P0_PRECIOS_NAV_POLL_2026-12-07.md` |
 | QA-119 | Asistente chips / botones visibles | **PM** (fix parcial) | Chips mobile wrap sin truncate; validar visual |
-| QA-120 | Apertura rápida pedidos panel | **PM** | Cabecera inmediata ya en panel; medir &lt;2 s en caliente |
+| QA-120 | Pedidos panel: apertura, nav listado, estados | **PM** (fix 07/12) | Cabecera inmediata; menú Pedidos/`?order=` vuelve al listado; texto preparing sin 2ª aceptación; poll `/o` 4 s. Validar detalle→listado y latencia estado. |
 | QA-121 | Estados técnicos no visibles al cliente | **S** (unit) / **PM** (UI) | `orderStatusLabel('request_pending')` → «Pendiente de confirmar»; tests 13+ |
 | QA-122 | Precios desconocidos ≠ Gratis/0 € | **S** (unit) / **PM** | `price-display` + `public_qr-display`: 0 sin confirmación = pendiente |
 | QA-123 | Seguimiento QR invitado `/o` | **PM** | Flujo implementado; smoke manual P1–P7 kit estabilización |

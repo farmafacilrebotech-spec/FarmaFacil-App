@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, MessageCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -36,6 +37,7 @@ import {
   isLegacyTotalOnlyPublicQr,
   validatePublicQrLineValuation,
 } from '@/lib/orders/line-valuation';
+import { draftsFromOrderItems } from '@/lib/orders/line-valuation-drafts';
 import {
   canModifyOrderLines,
   canRegisterOrderReturn,
@@ -97,23 +99,7 @@ function statusBadgeClass(status: OrderStatus): string {
 }
 
 function draftsFromOrder(order: PharmacyOrderDetail): Record<string, LineDraft> {
-  const next: Record<string, LineDraft> = {};
-  for (const item of order.items) {
-    const availability =
-      item.availabilityStatus === 'available' ||
-      item.availabilityStatus === 'unavailable'
-        ? item.availabilityStatus
-        : 'pending';
-    next[item.id] = {
-      availability,
-      unitPrice:
-        availability === 'available' && item.unitPrice > 0
-          ? item.unitPrice.toFixed(2)
-          : '',
-      staffNote: item.staffNote ?? '',
-    };
-  }
-  return next;
+  return draftsFromOrderItems(order.items);
 }
 
 function previewTotal(
@@ -189,13 +175,32 @@ export function PharmacyOrdersPanel({
   const savedScrollYRef = React.useRef(0);
   const ordersRef = React.useRef(orders);
   ordersRef.current = orders;
-  const deepLinkHandledRef = React.useRef(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const syncingUrlRef = React.useRef(false);
 
   const visible =
     filter === 'all' ? orders : orders.filter((o) => o.status === filter);
   const showingDetail = selectedId != null;
 
-  function openOrder(orderId: string) {
+  function syncOrderQuery(orderId: string | null) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (orderId) params.set('order', orderId);
+    else params.delete('order');
+    const qs = params.toString();
+    const next = qs ? `${pathname}?${qs}` : pathname;
+    const current = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
+    if (next === current) return;
+    syncingUrlRef.current = true;
+    router.replace(next, { scroll: false });
+    // Liberar el flag en el siguiente tick (el efecto de searchParams puede llegar ya).
+    queueMicrotask(() => {
+      syncingUrlRef.current = false;
+    });
+  }
+
+  function openOrder(orderId: string, opts?: { syncUrl?: boolean }) {
     savedScrollYRef.current = window.scrollY;
     setLastViewedId(orderId);
     setSelectedId(orderId);
@@ -209,32 +214,13 @@ export function PharmacyOrdersPanel({
     );
     setError(null);
     setMessage(null);
+    if (opts?.syncUrl !== false) syncOrderQuery(orderId);
     requestAnimationFrame(() => {
       rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
-  React.useEffect(() => {
-    if (deepLinkHandledRef.current) return;
-    const id = initialOrderId?.trim();
-    if (!id) return;
-    deepLinkHandledRef.current = true;
-    openOrder(id);
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('order')) {
-        url.searchParams.delete('order');
-        const next = `${url.pathname}${url.search}${url.hash}`;
-        window.history.replaceState({}, '', next);
-      }
-    } catch {
-      /* ignore */
-    }
-    // Solo al montar / cuando llega el deep-link inicial.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- open once
-  }, [initialOrderId]);
-
-  function backToList() {
+  function backToList(opts?: { syncUrl?: boolean }) {
     setSelectedId(null);
     setDetail(null);
     setLoadingDetail(false);
@@ -244,10 +230,28 @@ export function PharmacyOrdersPanel({
     setQuoteEvents([]);
     setQuoteEventsAvailable(false);
     setConfirmRevision(false);
+    if (opts?.syncUrl !== false) syncOrderQuery(null);
     requestAnimationFrame(() => {
       window.scrollTo({ top: savedScrollYRef.current, behavior: 'auto' });
     });
   }
+
+  // Deep-link inicial + clic en «Pedidos» del menú (misma ruta sin ?order=).
+  React.useEffect(() => {
+    if (syncingUrlRef.current) return;
+    const fromUrl =
+      searchParams.get('order')?.trim() ||
+      initialOrderId?.trim() ||
+      null;
+    if (fromUrl) {
+      if (fromUrl !== selectedId) openOrder(fromUrl, { syncUrl: true });
+      return;
+    }
+    if (selectedId) {
+      backToList({ syncUrl: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- URL is source of truth
+  }, [searchParams, initialOrderId]);
 
   async function refreshList(options?: { preserveSuccessMessage?: boolean }) {
     const result = await listPharmacyOrdersAction(pharmacyId, { limit: 80 });
@@ -1335,11 +1339,9 @@ export function PharmacyOrdersPanel({
                   detail.status === 'request_pending' &&
                   !statusOptions.includes('preparing') ? (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      «En preparación» está bloqueado hasta valorar el pedido y
-                      hasta que el cliente acepte el presupuesto.
                       {detail.customerRejectedAt
-                        ? ' El cliente rechazó este presupuesto.'
-                        : ''}
+                        ? '«En preparación» está bloqueado: el cliente rechazó este presupuesto.'
+                        : '«En preparación» está bloqueado hasta confirmar la valoración del pedido. Los pedidos ordinarios no requieren una segunda aceptación del cliente.'}
                     </p>
                   ) : null}
                 </div>

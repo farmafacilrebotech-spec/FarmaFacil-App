@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+
 import { PharmacyOrdersPanel } from '@/components/pharmacy-tenant/pharmacy-orders-panel';
 import { PageHeader } from '@/components/shared/page-header';
 import { requireOrdersManage, requireOrdersView } from '@/lib/orders/authz';
@@ -57,13 +59,15 @@ export default async function PharmacyPedidosPage({
           {listed.error}
         </p>
       ) : (
-        <PharmacyOrdersPanel
-          pharmacyId={pharmacyId}
-          pharmacyName={pharmacyName}
-          initialOrders={listed.orders}
-          canManage={manage.ok}
-          initialOrderId={initialOrderId}
-        />
+        <Suspense fallback={null}>
+          <PharmacyOrdersPanel
+            pharmacyId={pharmacyId}
+            pharmacyName={pharmacyName}
+            initialOrders={listed.orders}
+            canManage={manage.ok}
+            initialOrderId={initialOrderId}
+          />
+        </Suspense>
       )}
     </div>
   );

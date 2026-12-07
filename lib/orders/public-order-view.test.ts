@@ -101,6 +101,7 @@ describe('helpers de presentación', () => {
     ]);
     assert.equal(t.hasPending, true);
     assert.equal(t.valuedSubtotal, 6);
+    assert.equal(t.estimatedSubtotal, 0);
   });
 
   it('price_pending=false: 0 € es «Gratis», no pendiente (mig. 106)', () => {
@@ -110,13 +111,37 @@ describe('helpers de presentación', () => {
     ]);
     assert.equal(t.hasPending, false);
     assert.equal(t.valuedSubtotal, 3);
+    assert.equal(t.estimatedSubtotal, 0);
   });
 
-  it('price_pending=true marca pendiente', () => {
+  it('price_pending=true sin PVP marca pendiente desconocido', () => {
     const t = computePublicOrderTotals([
       { productName: 'B', quantity: 1, unitPrice: 0, lineTotal: 0, pricePending: true },
     ]);
     assert.equal(t.hasPending, true);
+    assert.equal(t.estimatedSubtotal, 0);
+  });
+
+  it('price_pending=true con PVP suma estimado', () => {
+    const t = computePublicOrderTotals([
+      {
+        productName: 'Sesderma',
+        quantity: 1,
+        unitPrice: 21.38,
+        lineTotal: 21.38,
+        pricePending: true,
+      },
+      {
+        productName: 'Confirmado',
+        quantity: 1,
+        unitPrice: 10,
+        lineTotal: 10,
+        pricePending: false,
+      },
+    ]);
+    assert.equal(t.hasPending, true);
+    assert.equal(t.valuedSubtotal, 10);
+    assert.equal(t.estimatedSubtotal, 21.38);
   });
 
   it('pasos de progreso', () => {

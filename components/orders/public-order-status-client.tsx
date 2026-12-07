@@ -5,8 +5,8 @@ import * as React from 'react';
 import { refreshPublicOrderAction } from '@/app/o/[token]/actions';
 import {
   PRICE_COPY,
-  formatOrderLinePriceLabel,
-  isOrderLinePricePending,
+  classifyOrderLinePrice,
+  formatOrderLineAmountLabel,
 } from '@/lib/catalog/price-display';
 import { orderLineUnitHint } from '@/lib/orders/order-line-amount-display';
 import {
@@ -119,18 +119,31 @@ export function PublicOrderStatusClient({
     const onFocus = () => {
       if (document.visibilityState === 'visible') void refresher.refresh();
     };
+    const onPageShow = (ev: PageTransitionEvent) => {
+      // bfcache / volver a la pestaña: refresco inmediato.
+      if (ev.persisted || document.visibilityState === 'visible') {
+        void refresher.refresh();
+        start();
+      }
+    };
 
-    if (document.visibilityState === 'visible') start();
+    if (document.visibilityState === 'visible') {
+      void refresher.refresh();
+      start();
+    }
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', onFocus);
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       stop();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, [orderStatus]);
 
-  const { hasPending, valuedSubtotal } = computePublicOrderTotals(order.items);
+  const { hasPending, valuedSubtotal, estimatedSubtotal } =
+    computePublicOrderTotals(order.items);
   const money = computePublicOrderMoneySummary(order);
   const steps = getOrderProgressSteps(orderStatus);
   const paid = isOrderPaid(order.paymentStatus);
@@ -199,10 +212,11 @@ export function PublicOrderStatusClient({
 
       <ul className="mt-6 divide-y divide-dashed divide-slate-200 border-t border-dashed border-slate-200">
         {order.items.map((item, idx) => {
-          const pending = isOrderLinePricePending(item);
+          const kind = classifyOrderLinePrice(item);
+          const pending = kind === 'unknown' || kind === 'estimated';
           const returned = item.returnedQuantity ?? 0;
           const unitHint =
-            !pending && item.unitPrice > 0
+            kind === 'confirmed' && item.unitPrice > 0
               ? orderLineUnitHint(item, moneyFmt)
               : null;
           return (
@@ -219,9 +233,7 @@ export function PublicOrderStatusClient({
                       : 'font-semibold text-slate-800'
                   )}
                 >
-                  {pending || item.unitPrice === 0
-                    ? formatOrderLinePriceLabel(item)
-                    : moneyFmt(item.lineTotal)}
+                  {formatOrderLineAmountLabel(item, moneyFmt)}
                 </p>
               </div>
               {unitHint ? (
@@ -267,12 +279,25 @@ export function PublicOrderStatusClient({
           </div>
         ) : hasPending ? (
           <>
-            <div className="flex justify-between gap-3 text-base font-semibold">
-              <span>{PRICE_COPY.valuedSubtotal}</span>
-              <span className="shrink-0">
-                {formatMoney(valuedSubtotal, order.currency)}
-              </span>
-            </div>
+            {estimatedSubtotal > 0 ? (
+              <div className="flex justify-between gap-3 text-base font-semibold">
+                <span>{PRICE_COPY.estimatedTotal}</span>
+                <span className="shrink-0">
+                  {formatMoney(
+                    Math.round((valuedSubtotal + estimatedSubtotal) * 100) /
+                      100,
+                    order.currency
+                  )}
+                </span>
+              </div>
+            ) : valuedSubtotal > 0 ? (
+              <div className="flex justify-between gap-3 text-base font-semibold">
+                <span>{PRICE_COPY.valuedSubtotal}</span>
+                <span className="shrink-0">
+                  {formatMoney(valuedSubtotal, order.currency)}
+                </span>
+              </div>
+            ) : null}
             <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
               {PRICE_COPY.definitivePending}
             </p>
