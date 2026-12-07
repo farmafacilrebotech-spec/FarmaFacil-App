@@ -789,7 +789,7 @@ export function PharmacyOrdersPanel({
             variant="outline"
             size="sm"
             className="gap-1.5"
-            onClick={backToList}
+            onClick={() => backToList()}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Volver a pedidos
@@ -838,7 +838,7 @@ export function PharmacyOrdersPanel({
             <p className="text-sm text-muted-foreground">
               No se ha podido cargar el detalle.
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={backToList}>
+            <Button type="button" variant="outline" size="sm" onClick={() => backToList()}>
               Volver a pedidos
             </Button>
           </div>
@@ -847,7 +847,7 @@ export function PharmacyOrdersPanel({
             <p className="text-sm text-muted-foreground">
               No se ha podido cargar el detalle.
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={backToList}>
+            <Button type="button" variant="outline" size="sm" onClick={() => backToList()}>
               Volver a pedidos
             </Button>
           </div>
