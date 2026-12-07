@@ -2,6 +2,8 @@
 
 Fecha: 07/12/2026. Trabajo hecho en `feature/catalogo-maestro-cima`. No hay merge, push ni despliegue. STAGING y producción no se han abierto. El puerto 3080 sigue en escucha.
 
+Actualización del 07/12/2026, 08:43. La preparación queda aceptada. Los commits de cierre son `11c0ac2` y `cec06f2`. El Maestro permanece en local y no bloquea la actualización de producción con el STAGING estable. El orden acordado es primero esa actualización y después el Maestro, como bloque independiente. No hay autorización para desplegar el catálogo.
+
 La preparación propia de la rama está terminada. La incorporación a STAGING sigue sin poder hacerse: falta elegir la punta de destino, asignar la numeración definitiva y conocer el espacio libre.
 
 ## 1. Ramas
@@ -118,6 +120,6 @@ La reconciliación, cuando se elija la punta, debe conservar cada ruta que esa p
 
 - `47568f5` consolida el diagnóstico del 06/12.
 - `11c0ac2` contiene las migraciones preparadas, los fixtures, la configuración portable y la prueba de instalación.
-- Este informe queda en un commit documental posterior.
+- `cec06f2` es el informe de esta preparación. La aceptación y el inventario de respaldo van en el commit documental siguiente.
 - Sigue sin seguimiento `docs/catalog/FASE_B0_FUENTES_ABIERTAS_PARAFARMACIA.md`. No entra en estos commits.
-- No hay push ni merge. B.2 no ha empezado.
+- No hay push ni merge. B.2 no ha empezado. El catálogo no se despliega y no retiene la actualización de producción con el STAGING estable.
