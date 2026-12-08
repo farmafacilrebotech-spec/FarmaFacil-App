@@ -28,8 +28,10 @@ Conclusión: WhatsApp requiere una imagen Open Graph; no basta el favicon.
 | `e8cd1e1` | Títulos dinámicos + OG propio |
 | `6afc78e` | Miniatura circular transparente v2 |
 | `a7e848d` | Experimento sin imagen (fallido en WA) |
-| _(este)_ | Restaura imagen v2; cierra ajuste estético |
+| `fe75aec` | Restaura imagen v2; cierra ajuste estético |
 
 ## Deploy STAGING
 
-_(completar tras alias)_
+- Preview: `https://farmafacil-staging-b1kedpzzp-pilars-projects-4b376277.vercel.app`
+- Alias: `https://farmafacil-staging.vercel.app` → `dpl_EcgYoHfeWhHp8wQxwJrqfJ4gACjZ`
+- HTML verificado: `og:image` = `…/farmafacil-og-v2-200.png`, `twitter:card=summary`

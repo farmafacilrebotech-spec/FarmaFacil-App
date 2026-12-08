@@ -4,7 +4,7 @@ Registro vivo de publicaciones relevantes. Completar en cada deploy autorizado.
 
 | Fecha | Versión / tag | Commit `main` | PR | Resumen | Docs actualizadas |
 |-------|---------------|---------------|-----|---------|-------------------|
-| 2026-12-08 | STAGING (cierre OG) | `TBD` (rama perf, ≠ main) | — | Cierre WA: sin og:image falla; restaura miniatura circular v2 | `INFORME_OG_WHATSAPP_CIERRE_2026-12-08.md` |
+| 2026-12-08 | STAGING `dpl_EcgYoHfeWhHp8wQxwJrqfJ4gACjZ` | `fe75aec` (rama perf, ≠ main) | — | Cierre WA: sin og:image falla; restaura miniatura circular v2 | `INFORME_OG_WHATSAPP_CIERRE_2026-12-08.md` |
 | 2026-12-08 | STAGING `dpl_EC8GaboYBhUoqvtdsauaMCF4vAJy` | `e8cd1e1` (rama perf, ≠ main) | — | OG WhatsApp `/o`+`/q`: títulos dinámicos, miniatura 200², sin heredar panel | `INFORME_OG_WHATSAPP_O_Q_2026-12-08.md` · plan QA-118 |
 | 2026-11-12 | — | `9a445dd` | #24 | Activación planes comerciales en main | GO en `docs/releases/`; manuales/matriz **pendientes de alinear** |
 | 2026-11-05 | — | (prod) | #13 + E2E-F | Etiquetas pedidos QR; E2E-F validado | PLAN_MAESTRO + capturas cliente/farmacia |
