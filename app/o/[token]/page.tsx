@@ -8,11 +8,19 @@ import { buildPublicOrderMetadata } from '@/lib/orders/public-order-metadata';
 export const dynamic = 'force-dynamic';
 
 /**
- * OG/Twitter propios: no heredar el título/imagen del panel staff (layout raíz).
- * Sin PII ni datos del pedido; se resuelve sin consultar el token.
+ * OG/Twitter dinámicos: nº de pedido si el token es válido.
+ * Sin PII, productos ni importes. Deduplica RPC con la página vía cache().
  */
-export function generateMetadata(): Metadata {
-  return buildPublicOrderMetadata();
+export async function generateMetadata({
+  params,
+}: {
+  params: { token: string };
+}): Promise<Metadata> {
+  const token = decodeURIComponent(params.token ?? '').trim();
+  const result = await getOrderByAccessToken(token);
+  return buildPublicOrderMetadata({
+    displayNumber: result.ok ? result.order.displayNumber : null,
+  });
 }
 
 export default async function PublicOrderStatusPage({

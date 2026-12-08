@@ -3,17 +3,33 @@ import type { Metadata } from 'next';
 import { BrandLogo } from '@/components/brand';
 import { PublicQuoteClient } from '@/components/orders/public-quote-client';
 import { getPublicQrQuoteByToken } from '@/lib/orders/public-quote';
+import { buildPublicQuoteMetadata } from '@/lib/orders/public-quote-metadata';
 import { computeQuoteSessionKey } from '@/lib/orders/quote-token-cookie';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Valoración del pedido · FarmaFácil',
-  description:
-    'Consulta la valoración de tu pedido o responde a un presupuesto de farmacia.',
-  robots: { index: false, follow: false, nocache: true },
-  referrer: 'no-referrer',
-};
+/**
+ * OG propio de cliente: no heredar «Panel de gestión» del layout raíz.
+ * Variantes A/B/C/D según requires_decision y estado; sin PII.
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: { token: string };
+}): Promise<Metadata> {
+  const token = decodeURIComponent(params.token ?? '').trim();
+  const quote = await getPublicQrQuoteByToken(token);
+  if (!quote.ok) {
+    return buildPublicQuoteMetadata({ ok: false });
+  }
+  return buildPublicQuoteMetadata({
+    ok: true,
+    displayNumber: quote.displayNumber,
+    quoteState: quote.quoteState,
+    canDecide: quote.canDecide,
+    requiresDecision: quote.requiresDecision,
+  });
+}
 
 /**
  * Pantalla pública de presupuesto (R4).

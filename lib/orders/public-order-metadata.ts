@@ -1,50 +1,39 @@
 import type { Metadata } from 'next';
 
-import { publicFacingAppBaseUrl } from '../auth/public-facing-app-url.ts';
+import {
+  buildCustomerLinkMetadataBase,
+  formatCustomerOrderRef,
+} from './customer-link-og.ts';
+
+export const PUBLIC_ORDER_OG_DESCRIPTION =
+  'Consulta el estado de tu pedido y cuándo puedes recogerlo en tu farmacia.';
+
+export const PUBLIC_ORDER_OG_GENERIC_TITLE = 'FarmaFácil · Seguimiento de pedido';
+
+/** Compat: ruta de imagen canónica de enlaces cliente (200×200). */
+export const PUBLIC_ORDER_OG_IMAGE_PATH = '/images/og/farmafacil-og-200.png';
+
+export function publicOrderOgTitle(displayNumber: string | null | undefined): string {
+  const ref = displayNumber ? formatCustomerOrderRef(displayNumber) : null;
+  if (!ref || ref === '—') return PUBLIC_ORDER_OG_GENERIC_TITLE;
+  return `Seguimiento del pedido #${ref}`;
+}
 
 /**
- * Metadatos de /o/[token] (seguimiento público de pedido).
- *
- * Estáticos a propósito: al compartir el enlace (WhatsApp, etc.) NO deben aparecer
- * PII, productos ni importes, ni heredar el Open Graph del panel staff del layout
- * raíz. Siempre noindex. El token nunca se refleja en los metadatos.
+ * Metadatos de /o/[token] (seguimiento público).
+ * Solo displayNumber del token válido; sin PII, productos ni importes.
  */
-export const PUBLIC_ORDER_OG_TITLE = 'FarmaFácil · Seguimiento de pedido';
-export const PUBLIC_ORDER_OG_DESCRIPTION =
-  'Consulta el estado de tu pedido y cuándo está listo para recoger en tu farmacia';
-export const PUBLIC_ORDER_OG_IMAGE_PATH = '/images/logos/farmafacil-logo-512.png';
-
-export function buildPublicOrderMetadata(
-  env: NodeJS.ProcessEnv = process.env
-): Metadata {
-  const base = publicFacingAppBaseUrl(env).replace(/\/$/, '');
-  // URL absoluta: WhatsApp/Facebook no resuelven rutas relativas de og:image.
-  const imageUrl = `${base}${PUBLIC_ORDER_OG_IMAGE_PATH}`;
-
-  return {
-    title: PUBLIC_ORDER_OG_TITLE,
+export function buildPublicOrderMetadata(input?: {
+  displayNumber?: string | null;
+  env?: NodeJS.ProcessEnv;
+}): Metadata {
+  const title = publicOrderOgTitle(input?.displayNumber);
+  return buildCustomerLinkMetadataBase({
+    title,
     description: PUBLIC_ORDER_OG_DESCRIPTION,
-    robots: { index: false, follow: false, nocache: true },
-    referrer: 'no-referrer',
-    openGraph: {
-      type: 'website',
-      siteName: 'FarmaFácil',
-      title: PUBLIC_ORDER_OG_TITLE,
-      description: PUBLIC_ORDER_OG_DESCRIPTION,
-      images: [
-        {
-          url: imageUrl,
-          width: 512,
-          height: 512,
-          alt: 'FarmaFácil',
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary',
-      title: PUBLIC_ORDER_OG_TITLE,
-      description: PUBLIC_ORDER_OG_DESCRIPTION,
-      images: [imageUrl],
-    },
-  };
+    env: input?.env,
+  });
 }
+
+/** @deprecated usar buildPublicOrderMetadata({ displayNumber }) */
+export const PUBLIC_ORDER_OG_TITLE = PUBLIC_ORDER_OG_GENERIC_TITLE;

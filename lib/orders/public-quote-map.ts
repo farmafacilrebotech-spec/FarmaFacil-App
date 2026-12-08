@@ -48,6 +48,8 @@ export type PublicQuoteView =
       decidedAt: string | null;
       decision: 'accepted' | 'rejected' | null;
       canDecide: boolean;
+      /** Mig 129: true solo en presupuesto expreso emitido con «Solicitar aceptación». */
+      requiresDecision: boolean;
       orderStatus: string | null;
       paymentStatus: string | null;
       lines: PublicQuoteLine[];
@@ -111,6 +113,7 @@ export function mapPublicQuoteGetPayload(data: unknown): PublicQuoteView {
           ? decisionRaw
           : null,
       canDecide: payload!.can_decide === true,
+      requiresDecision: payload!.requires_decision === true,
       orderStatus:
         payload!.order_status == null ? null : String(payload!.order_status),
       paymentStatus:

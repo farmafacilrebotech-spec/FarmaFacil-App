@@ -42,9 +42,34 @@ describe('mapPublicQuoteGetPayload', () => {
     assert.equal(r.ok, true);
     if (!r.ok) return;
     assert.equal(r.canDecide, true);
+    assert.equal(r.requiresDecision, false);
     assert.equal(r.totalAmount, 12.5);
     assert.equal(r.lines.length, 2);
     assert.equal(r.orderStatus, 'request_pending');
+  });
+
+  it('mapea requires_decision del RPC 129', () => {
+    const r = mapPublicQuoteGetPayload({
+      status: 'ok',
+      quote_state: 'awaiting_decision',
+      pharmacy_name: 'Farmacia Test',
+      display_number: '0212',
+      quote_version: 1,
+      currency: 'EUR',
+      total_amount: 10,
+      expires_at: '2099-01-01T00:00:00+00',
+      decided_at: null,
+      decision: null,
+      can_decide: true,
+      requires_decision: true,
+      order_status: 'request_pending',
+      payment_status: 'unpaid',
+      lines: [],
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(r.requiresDecision, true);
+    assert.equal(r.displayNumber, '0212');
   });
 
   it('mapea pedido cerrado sin can_decide', () => {

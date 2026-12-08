@@ -1,14 +1,13 @@
 import type { Metadata } from 'next';
 
+import { buildPublicQuoteMetadata } from '@/lib/orders/public-quote-metadata';
+
 /**
  * Layout mínimo para /q/[token] (R4).
- * Sin PII ni scripts de analítica propios de esta ruta.
- * referrer no-referrer reduce fugas del token vía Referer.
+ * OG base inválido/genérico: la página [token] lo sustituye con generateMetadata.
+ * Impide heredar «Panel de gestión» del layout raíz si falta override.
  */
-export const metadata: Metadata = {
-  robots: { index: false, follow: false, nocache: true },
-  referrer: 'no-referrer',
-};
+export const metadata: Metadata = buildPublicQuoteMetadata({ ok: false });
 
 export default function PublicQuoteLayout({
   children,

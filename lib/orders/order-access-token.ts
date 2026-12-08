@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { cache } from 'react';
 
 import { sha256Hex } from '@/lib/kiosk/crypto';
 import {
@@ -176,7 +177,10 @@ export type PublicOrderByToken =
     }
   | { ok: false; error: string };
 
-export async function getOrderByAccessToken(
+/**
+ * Deduplicado por request (metadata + página / poll RSC no duplican RPC).
+ */
+export const getOrderByAccessToken = cache(async function getOrderByAccessToken(
   token: string
 ): Promise<PublicOrderByToken> {
   const plain = token.trim();
@@ -253,4 +257,4 @@ export async function getOrderByAccessToken(
         : undefined,
     },
   };
-}
+});

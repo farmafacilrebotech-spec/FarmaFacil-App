@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { headers } from 'next/headers';
+import { cache } from 'react';
 
 import {
   mapPublicQuoteDecidePayload,
@@ -57,8 +58,11 @@ async function enforceQuoteRateLimit(): Promise<boolean> {
   return result.allowed;
 }
 
-/** Carga presupuesto público. No loguea el token. */
-export async function getPublicQrQuoteByToken(
+/**
+ * Carga presupuesto público. No loguea el token.
+ * Deduplicado por request (generateMetadata + página = 1 RPC / 1 rate check).
+ */
+export const getPublicQrQuoteByToken = cache(async function getPublicQrQuoteByToken(
   token: string
 ): Promise<PublicQuoteView> {
   const trimmed = (token ?? '').trim();
@@ -108,7 +112,7 @@ export async function getPublicQrQuoteByToken(
   }
 
   return mapPublicQuoteGetPayload(data);
-}
+});
 
 export async function decidePublicQrQuoteByToken(input: {
   token: string;

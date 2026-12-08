@@ -2,44 +2,61 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  CUSTOMER_OG_IMAGE_PATH,
+  CUSTOMER_OG_IMAGE_SIZE,
+} from './customer-link-og.ts';
+import {
   PUBLIC_ORDER_OG_DESCRIPTION,
-  PUBLIC_ORDER_OG_TITLE,
+  PUBLIC_ORDER_OG_GENERIC_TITLE,
   buildPublicOrderMetadata,
+  publicOrderOgTitle,
 } from './public-order-metadata.ts';
 
 describe('buildPublicOrderMetadata (/o/[token])', () => {
   const env = { FF_APP_ENV: 'staging' } as unknown as NodeJS.ProcessEnv;
-  const meta = buildPublicOrderMetadata(env);
 
-  it('título y descripción acordados', () => {
-    assert.equal(meta.title, 'FarmaFácil · Seguimiento de pedido');
-    assert.equal(
-      meta.description,
-      'Consulta el estado de tu pedido y cuándo está listo para recoger en tu farmacia'
+  it('título con nº real y ceros iniciales', () => {
+    assert.equal(publicOrderOgTitle('0208'), 'Seguimiento del pedido #0208');
+    const meta = buildPublicOrderMetadata({ displayNumber: '0208', env });
+    assert.equal(meta.title, 'Seguimiento del pedido #0208');
+    assert.equal(meta.description, PUBLIC_ORDER_OG_DESCRIPTION);
+    assert.match(
+      String(meta.description),
+      /puedes recogerlo en tu farmacia/
     );
-    assert.equal(PUBLIC_ORDER_OG_TITLE, meta.title);
-    assert.equal(PUBLIC_ORDER_OG_DESCRIPTION, meta.description);
   });
 
-  it('openGraph y twitter propios (no heredan panel staff)', () => {
-    const og = meta.openGraph as { title?: string; description?: string; images?: unknown };
-    assert.equal(og.title, PUBLIC_ORDER_OG_TITLE);
-    assert.equal(og.description, PUBLIC_ORDER_OG_DESCRIPTION);
-    const tw = meta.twitter as { title?: string };
-    assert.equal(tw.title, PUBLIC_ORDER_OG_TITLE);
+  it('token inválido: título genérico sin nº', () => {
+    const meta = buildPublicOrderMetadata({ displayNumber: null, env });
+    assert.equal(meta.title, PUBLIC_ORDER_OG_GENERIC_TITLE);
+    assert.ok(!/#\d/.test(String(meta.title)));
+  });
+
+  it('openGraph/twitter propios summary + miniatura 200 (no panel staff)', () => {
+    const meta = buildPublicOrderMetadata({ displayNumber: '0210', env });
+    const og = meta.openGraph as {
+      title?: string;
+      description?: string;
+      images?: Array<{ url: string; width?: number; height?: number; type?: string }>;
+    };
+    assert.equal(og.title, 'Seguimiento del pedido #0210');
+    assert.equal(og.images?.[0]?.width, CUSTOMER_OG_IMAGE_SIZE);
+    assert.equal(og.images?.[0]?.height, CUSTOMER_OG_IMAGE_SIZE);
+    assert.equal(og.images?.[0]?.type, 'image/png');
+    assert.match(og.images![0].url, new RegExp(`${CUSTOMER_OG_IMAGE_PATH}$`));
+    assert.match(og.images![0].url, /^https:\/\/farmafacil-staging/);
+    const tw = meta.twitter as { card?: string; title?: string };
+    assert.equal(tw.card, 'summary');
     assert.ok(!/panel de gesti/i.test(JSON.stringify(meta)));
+    assert.ok(!/summary_large_image/i.test(JSON.stringify(meta)));
   });
 
-  it('imagen absoluta (WhatsApp) y noindex', () => {
-    const og = meta.openGraph as { images: Array<{ url: string }> };
-    assert.match(og.images[0].url, /^https:\/\/.+\/images\/logos\/farmafacil-logo-512\.png$/);
+  it('noindex y sin PII / importes / productos / token', () => {
+    const meta = buildPublicOrderMetadata({ displayNumber: '0208', env });
     const robots = meta.robots as { index: boolean; follow: boolean };
     assert.equal(robots.index, false);
     assert.equal(robots.follow, false);
-  });
-
-  it('sin PII / importes / productos / token', () => {
     const blob = JSON.stringify(meta).toLowerCase();
-    assert.ok(!/€|eur|pedido #|tel[eé]fono|token/.test(blob.replace('seguimiento de pedido', '')));
+    assert.ok(!/€|eur|tel[eé]fono|token|champú|cliente/.test(blob));
   });
 });
