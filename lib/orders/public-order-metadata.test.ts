@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import {
-  CUSTOMER_OG_IMAGE_PATH,
-  CUSTOMER_OG_IMAGE_SIZE,
-} from './customer-link-og.ts';
+import { CUSTOMER_OG_INCLUDE_IMAGE } from './customer-link-og.ts';
 import {
   PUBLIC_ORDER_OG_DESCRIPTION,
   PUBLIC_ORDER_OG_GENERIC_TITLE,
@@ -32,23 +29,23 @@ describe('buildPublicOrderMetadata (/o/[token])', () => {
     assert.ok(!/#\d/.test(String(meta.title)));
   });
 
-  it('openGraph/twitter propios summary + miniatura 200 (no panel staff)', () => {
+  it('openGraph/twitter propios summary sin miniatura lateral (experimento)', () => {
+    assert.equal(CUSTOMER_OG_INCLUDE_IMAGE, false);
     const meta = buildPublicOrderMetadata({ displayNumber: '0210', env });
     const og = meta.openGraph as {
       title?: string;
       description?: string;
-      images?: Array<{ url: string; width?: number; height?: number; type?: string }>;
+      images?: unknown[];
     };
     assert.equal(og.title, 'Seguimiento del pedido #0210');
-    assert.equal(og.images?.[0]?.width, CUSTOMER_OG_IMAGE_SIZE);
-    assert.equal(og.images?.[0]?.height, CUSTOMER_OG_IMAGE_SIZE);
-    assert.equal(og.images?.[0]?.type, 'image/png');
-    assert.match(og.images![0].url, new RegExp(`${CUSTOMER_OG_IMAGE_PATH}$`));
-    assert.match(og.images![0].url, /^https:\/\/farmafacil-staging/);
-    const tw = meta.twitter as { card?: string; title?: string };
+    assert.deepEqual(og.images, []);
+    const tw = meta.twitter as { card?: string; title?: string; images?: unknown };
     assert.equal(tw.card, 'summary');
+    assert.deepEqual(tw.images, []);
     assert.ok(!/panel de gesti/i.test(JSON.stringify(meta)));
     assert.ok(!/summary_large_image/i.test(JSON.stringify(meta)));
+    assert.ok(!/farmafacil-og/i.test(JSON.stringify(meta)));
+    assert.ok(!/farmafacil-logo-512/i.test(JSON.stringify(meta)));
   });
 
   it('noindex y sin PII / importes / productos / token', () => {
