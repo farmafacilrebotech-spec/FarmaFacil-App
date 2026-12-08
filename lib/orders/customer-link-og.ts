@@ -12,11 +12,10 @@ export const CUSTOMER_OG_IMAGE_PATH = '/images/og/farmafacil-og-v2-200.png';
 export const CUSTOMER_OG_IMAGE_TYPE = 'image/png';
 
 /**
- * Experimento STAGING (08/12): sin og:image / twitter:image en /o y /q
- * para que WhatsApp muestre solo el favicon circular junto al dominio.
- * Si WA elimina favicon o la preview, volver a `true` (versión 6afc78e).
+ * WhatsApp exige og:image: sin ella elimina toda la vista previa (probado 08/12).
+ * Miniatura canónica: farmafacil-og-v2-200.png (circular, alfa real).
  */
-export const CUSTOMER_OG_INCLUDE_IMAGE = false;
+export const CUSTOMER_OG_INCLUDE_IMAGE = true;
 
 /** Nº de pedido tal cual en BD (conserva ceros: 0208). */
 export function formatCustomerOrderRef(displayNumber: string): string {

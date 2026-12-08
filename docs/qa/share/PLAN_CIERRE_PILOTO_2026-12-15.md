@@ -76,7 +76,7 @@ Leyenda: **S** superada con evidencia · **PM** pendiente manual · **PA** pendi
 
 | ID | Tema | Clasificación | Evidencia / acción |
 |----|------|---------------|-------------------|
-| QA-118 | Catálogo móvil / búsqueda / precios coherentes | **PM** (fix 06–08/12) | Búsqueda servidor + exclusión Rx (126). Precios orientativos vs confirmados + precarga panel (127, 07/12). **08/12:** OG WhatsApp `/o`+`/q` (títulos con nº, miniatura 200², sin panel staff). Validar iPhone: Sesderma, `/o` «Est.», Confirmar valoración + preview WA con enlace nuevo. Informes `INFORME_P0_PRECIOS_NAV_POLL_2026-12-07.md`, `INFORME_OG_WHATSAPP_O_Q_2026-12-08.md` |
+| QA-118 | Catálogo móvil / búsqueda / precios coherentes | **PM** (fix 06–08/12) | Búsqueda servidor + exclusión Rx (126). Precios orientativos vs confirmados + precarga panel (127, 07/12). **08/12 OG cerrado:** títulos dinámicos + miniatura circular v2 (sin og:image WA elimina preview). Informes `INFORME_P0_PRECIOS_NAV_POLL_2026-12-07.md`, `INFORME_OG_WHATSAPP_O_Q_2026-12-08.md`, `INFORME_OG_WHATSAPP_CIERRE_2026-12-08.md` |
 | QA-119 | Asistente chips / botones visibles | **PM** (fix parcial) | Chips mobile wrap sin truncate; validar visual |
 | QA-120 | Pedidos panel: apertura, nav listado, estados | **PM** (fix 07/12) | Cabecera inmediata; menú Pedidos/`?order=` vuelve al listado; texto preparing sin 2ª aceptación; poll `/o` 4 s. Validar detalle→listado y latencia estado. |
 | QA-121 | Estados técnicos no visibles al cliente | **S** (unit) / **PM** (UI) | `orderStatusLabel('request_pending')` → «Pendiente de confirmar»; tests 13+ |

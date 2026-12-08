@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { CUSTOMER_OG_INCLUDE_IMAGE } from './customer-link-og.ts';
+import {
+  CUSTOMER_OG_IMAGE_SIZE,
+  CUSTOMER_OG_INCLUDE_IMAGE,
+} from './customer-link-og.ts';
 import {
   buildPublicQuoteMetadata,
   buildPublicQuoteOgCopy,
@@ -89,18 +92,20 @@ describe('buildPublicQuoteOgCopy / metadata', () => {
     assert.ok(!/confirma/i.test(copy.description));
   });
 
-  it('D inválido sin nº ni panel staff ni og:image', () => {
-    assert.equal(CUSTOMER_OG_INCLUDE_IMAGE, false);
+  it('D inválido sin nº ni panel staff; miniatura v2', () => {
+    assert.equal(CUSTOMER_OG_INCLUDE_IMAGE, true);
     const meta = buildPublicQuoteMetadata({ ok: false, env });
     assert.equal(meta.title, 'FarmaFácil');
     assert.ok(!/#\d/.test(String(meta.title)));
     assert.ok(!/panel de gesti/i.test(JSON.stringify(meta)));
-    const og = meta.openGraph as { images?: unknown[] };
-    assert.deepEqual(og.images, []);
-    const tw = meta.twitter as { card?: string; images?: unknown };
+    const og = meta.openGraph as {
+      images?: Array<{ width?: number; height?: number; url?: string }>;
+    };
+    assert.equal(og.images?.[0]?.width, CUSTOMER_OG_IMAGE_SIZE);
+    assert.match(String(og.images?.[0]?.url), /farmafacil-og-v2-200\.png$/);
+    const tw = meta.twitter as { card?: string };
     assert.equal(tw.card, 'summary');
-    assert.deepEqual(tw.images, []);
-    assert.ok(!/farmafacil-og|farmafacil-logo-512/i.test(JSON.stringify(meta)));
+    assert.ok(!/farmafacil-logo-512/i.test(JSON.stringify(meta)));
   });
 
   it('privacidad: sin importes / productos / farmacia / token', () => {
