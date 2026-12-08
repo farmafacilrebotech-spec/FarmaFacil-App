@@ -4,21 +4,16 @@ import { publicFacingAppBaseUrl } from '../auth/public-facing-app-url.ts';
 
 /**
  * Miniatura Open Graph para enlaces de cliente (/o, /q).
- * Cuadrada y ligera: evita el logo 512 (WhatsApp lo trata como imagen grande).
- * Tamaños generados: 96, 128, 200. Primario 200 (compromiso WA / peso).
+ * Logo circular oficial (misma marca que favicon) 200×200 con alfa real.
+ * Nombre versionado (`v2`) para invalidar caché de WhatsApp/CDN.
  *
  * Nota: WhatsApp decide el layout final; `twitter:card=summary` + imagen
  * cuadrada pequeña es la mejor señal para miniatura a la izquierda.
  */
 export const CUSTOMER_OG_IMAGE_SIZE = 200 as const;
-export const CUSTOMER_OG_IMAGE_PATH = `/images/og/farmafacil-og-${CUSTOMER_OG_IMAGE_SIZE}.png`;
+/** v2: círculo con transparencia; sin cuadrado negro ni fondo blanco. */
+export const CUSTOMER_OG_IMAGE_PATH = '/images/og/farmafacil-og-v2-200.png';
 export const CUSTOMER_OG_IMAGE_TYPE = 'image/png';
-
-export const CUSTOMER_OG_IMAGE_CANDIDATES = [
-  '/images/og/farmafacil-og-96.png',
-  '/images/og/farmafacil-og-128.png',
-  '/images/og/farmafacil-og-200.png',
-] as const;
 
 /** Nº de pedido tal cual en BD (conserva ceros: 0208). */
 export function formatCustomerOrderRef(displayNumber: string): string {
