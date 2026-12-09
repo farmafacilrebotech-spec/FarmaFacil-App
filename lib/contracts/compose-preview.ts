@@ -25,6 +25,8 @@ export async function composeContractPreviewFromQuote(input: {
     name?: string | null;
     legal_name?: string | null;
     cif?: string | null;
+    titular_colegiado?: string | null;
+    official_pharmacy_code?: string | null;
     address_line?: string | null;
     postal_code?: string | null;
     city?: string | null;
@@ -119,6 +121,8 @@ export async function composeContractPreviewFromQuote(input: {
     city: billingFiscal?.city ?? input.pharmacy?.city ?? null,
     province: billingFiscal?.province ?? input.pharmacy?.province ?? null,
     country: billingFiscal?.country ?? input.pharmacy?.country ?? null,
+    titularColegiado: input.pharmacy?.titular_colegiado ?? null,
+    officialPharmacyCode: input.pharmacy?.official_pharmacy_code ?? null,
     representativeName:
       input.pharmacySignerName?.trim() ||
       billingFiscal?.representativeName ||

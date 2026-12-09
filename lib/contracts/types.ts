@@ -68,6 +68,13 @@ export type ContractPartyPharmacy = {
   legalName: string | null;
   cif: string | null;
   address: string | null;
+  /** Nº colegiado titular (opcional; no bloquea firma si vacío). */
+  titularColegiado: string | null;
+  /**
+   * Código oficial de oficina (opcional).
+   * Distinto de id interno / publicId / pairing / QR.
+   */
+  officialPharmacyCode: string | null;
   representativeName: string | null;
   representativeNif: string | null;
   representativeTitle: string | null;

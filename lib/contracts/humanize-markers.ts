@@ -21,6 +21,8 @@ const KNOWN_LABELS: Record<string, string> = {
   FARMACIA_CIF: 'CIF de la farmacia',
   FARMACIA_NOMBRE: 'nombre de la farmacia',
   FARMACIA_DOMICILIO: 'domicilio de la farmacia',
+  FARMACIA_N_COLEGIADO: 'número de colegiado del titular',
+  FARMACIA_CODIGO_OFICIAL: 'código oficial de la oficina de farmacia',
   FARMACIA_REPRESENTANTE: 'representante de la farmacia',
   FARMACIA_CARGO: 'cargo del representante de la farmacia',
   FARMACIA_REPRESENTANTE_NIF: 'NIF del representante de la farmacia',

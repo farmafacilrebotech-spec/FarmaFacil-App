@@ -112,6 +112,13 @@ export interface PharmacyDetail {
   name: string;
   legal_name: string | null;
   cif: string | null;
+  /** Nº colegiado/a del farmacéutico titular (opcional). */
+  titular_colegiado: string | null;
+  /**
+   * Código oficial de la oficina de farmacia (opcional).
+   * Distinto de id interno, publicId, pairing kiosko y QR.
+   */
+  official_pharmacy_code: string | null;
   email: string | null;
   phone: string | null;
   web: string | null;
@@ -156,6 +163,8 @@ export interface CreatePharmacyInput {
   plan_key?: PlanKey;
   legal_name?: string;
   cif?: string;
+  titular_colegiado?: string;
+  official_pharmacy_code?: string;
   email?: string;
   phone?: string;
   web?: string;
@@ -177,6 +186,8 @@ export interface CreatePharmacyInput {
 
 /** Campos editables de pharmacies (sin plan, status ni archivado). */
 export interface UpdatePharmacyGeneralInput {
+  titular_colegiado?: string | null;
+  official_pharmacy_code?: string | null;
   name: string;
   legal_name?: string | null;
   cif?: string | null;

@@ -62,6 +62,8 @@ const pharmacy: ContractPartyPharmacy = {
   legalName: 'Farmacia Demo S.L.',
   cif: 'B87654321',
   address: 'Calle Mayor 1',
+  titularColegiado: 'COL-123',
+  officialPharmacyCode: 'OF-999',
   representativeName: 'Ana',
   representativeNif: '1',
   representativeTitle: 'Titular',

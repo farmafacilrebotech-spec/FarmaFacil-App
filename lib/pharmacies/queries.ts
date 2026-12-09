@@ -333,6 +333,8 @@ export async function getPharmacyById(
       name,
       legal_name,
       cif,
+      titular_colegiado,
+      official_pharmacy_code,
       email,
       phone,
       web,
@@ -440,6 +442,9 @@ export async function getPharmacyById(
     name: data.name as string,
     legal_name: (data.legal_name as string | null) ?? null,
     cif: (data.cif as string | null) ?? null,
+    titular_colegiado: (data.titular_colegiado as string | null) ?? null,
+    official_pharmacy_code:
+      (data.official_pharmacy_code as string | null) ?? null,
     email: (data.email as string | null) ?? null,
     phone: (data.phone as string | null) ?? null,
     web: (data.web as string | null) ?? null,

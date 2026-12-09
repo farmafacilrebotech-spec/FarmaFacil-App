@@ -305,6 +305,9 @@ export function buildFieldValues(input: {
     FARMACIA_NOMBRE: ph.displayName ?? ph.legalName,
     FARMACIA_CIF: ph.cif,
     FARMACIA_DOMICILIO: ph.address,
+    // Opcionales: '—' si vacíos para no bloquear marcadores de plantilla
+    FARMACIA_N_COLEGIADO: ph.titularColegiado?.trim() || '—',
+    FARMACIA_CODIGO_OFICIAL: ph.officialPharmacyCode?.trim() || '—',
     FARMACIA_REPRESENTANTE: ph.representativeName,
     FARMACIA_REPRESENTANTE_NIF: ph.representativeNif,
     FARMACIA_CARGO: ph.representativeTitle,
@@ -315,7 +318,18 @@ export function buildFieldValues(input: {
       op.LUGAR_FECHA_FIRMA?.toString() ?? input.contractDateLabel,
     FACTURACION_A:
       op.FACTURACION_A?.toString() ??
-      ([ph.legalName, ph.cif, ph.address, ph.contactEmail]
+      ([
+        ph.legalName,
+        ph.cif,
+        ph.address,
+        ph.titularColegiado
+          ? `Colegiado: ${ph.titularColegiado}`
+          : null,
+        ph.officialPharmacyCode
+          ? `Cód. oficial: ${ph.officialPharmacyCode}`
+          : null,
+        ph.contactEmail,
+      ]
         .filter(Boolean)
         .join(' / ') || null),
     ANEXO_ENCARGO_ESTADO:

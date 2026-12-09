@@ -193,6 +193,8 @@ type GeneralForm = {
   name: string;
   legal_name: string;
   cif: string;
+  titular_colegiado: string;
+  official_pharmacy_code: string;
   email: string;
   phone: string;
   web: string;
@@ -326,6 +328,8 @@ export function PharmacyDetailClient({
     name: '',
     legal_name: '',
     cif: '',
+    titular_colegiado: '',
+    official_pharmacy_code: '',
     email: '',
     phone: '',
     web: '',
@@ -365,6 +369,8 @@ export function PharmacyDetailClient({
       name: pharmacy.name ?? '',
       legal_name: pharmacy.legal_name ?? '',
       cif: pharmacy.cif ?? '',
+      titular_colegiado: pharmacy.titular_colegiado ?? '',
+      official_pharmacy_code: pharmacy.official_pharmacy_code ?? '',
       email: pharmacy.email ?? '',
       phone: pharmacy.phone ?? '',
       web: pharmacy.web ?? '',
@@ -414,6 +420,8 @@ export function PharmacyDetailClient({
         name: generalForm.name,
         legal_name: generalForm.legal_name,
         cif: generalForm.cif,
+        titular_colegiado: generalForm.titular_colegiado,
+        official_pharmacy_code: generalForm.official_pharmacy_code,
         email: generalForm.email,
         phone: generalForm.phone,
         web: generalForm.web,
@@ -435,6 +443,9 @@ export function PharmacyDetailClient({
         name: generalForm.name.trim(),
         legal_name: generalForm.legal_name.trim() || null,
         cif: generalForm.cif.trim() || null,
+        titular_colegiado: generalForm.titular_colegiado.trim() || null,
+        official_pharmacy_code:
+          generalForm.official_pharmacy_code.trim() || null,
         email: generalForm.email.trim() || null,
         phone: generalForm.phone.trim() || null,
         web: generalForm.web.trim() || null,
@@ -721,6 +732,32 @@ export function PharmacyDetailClient({
                       disabled={saving}
                     />
                   </Field>
+                  <Field label="Nº colegiado/a titular">
+                    <Input
+                      value={generalForm.titular_colegiado}
+                      onChange={(e) =>
+                        setGeneralForm((f) => ({
+                          ...f,
+                          titular_colegiado: e.target.value,
+                        }))
+                      }
+                      disabled={saving}
+                      placeholder="Opcional"
+                    />
+                  </Field>
+                  <Field label="Código oficial de farmacia">
+                    <Input
+                      value={generalForm.official_pharmacy_code}
+                      onChange={(e) =>
+                        setGeneralForm((f) => ({
+                          ...f,
+                          official_pharmacy_code: e.target.value,
+                        }))
+                      }
+                      disabled={saving}
+                      placeholder="Opcional · no es el QR ni el id interno"
+                    />
+                  </Field>
                   <Field label="Email">
                     <Input
                       type="email"
@@ -861,6 +898,16 @@ export function PharmacyDetailClient({
                         icon={CreditCard}
                         label="CIF"
                         value={pharmacy.cif}
+                      />
+                      <InfoRow
+                        icon={CreditCard}
+                        label="Nº colegiado/a titular"
+                        value={pharmacy.titular_colegiado}
+                      />
+                      <InfoRow
+                        icon={CreditCard}
+                        label="Código oficial de farmacia"
+                        value={pharmacy.official_pharmacy_code}
                       />
                       <InfoRow
                         icon={MapPin}

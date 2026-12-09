@@ -165,6 +165,8 @@ export function buildPharmacyParty(input: {
   city?: string | null;
   province?: string | null;
   country?: string | null;
+  titularColegiado?: string | null;
+  officialPharmacyCode?: string | null;
   representativeName?: string | null;
   representativeNif?: string | null;
   representativeTitle?: string | null;
@@ -177,6 +179,8 @@ export function buildPharmacyParty(input: {
     legalName: trimOrNull(input.legalName) ?? trimOrNull(input.name),
     cif: trimOrNull(input.cif),
     address: buildPharmacyAddress(input),
+    titularColegiado: trimOrNull(input.titularColegiado),
+    officialPharmacyCode: trimOrNull(input.officialPharmacyCode),
     representativeName: trimOrNull(input.representativeName),
     representativeNif: trimOrNull(input.representativeNif),
     representativeTitle: trimOrNull(input.representativeTitle),

@@ -186,6 +186,32 @@ export async function createPharmacyAction(
     };
   }
 
+  const createdPharmacyId = String(payload.pharmacy_id ?? '');
+  const titularColegiado = input.titular_colegiado?.trim() || null;
+  const officialCode = input.official_pharmacy_code?.trim() || null;
+  if (createdPharmacyId && (titularColegiado || officialCode)) {
+    const { error: idErr } = await supabase
+      .from('pharmacies')
+      .update({
+        titular_colegiado: titularColegiado,
+        official_pharmacy_code: officialCode,
+        updated_by: user.id,
+      })
+      .eq('id', createdPharmacyId);
+    if (!idErr) {
+      await supabase.rpc('ff_write_audit_log', {
+        p_action: 'pharmacy.identity_codes_set_on_create',
+        p_pharmacy_id: createdPharmacyId,
+        p_entity_type: 'pharmacy',
+        p_entity_id: createdPharmacyId,
+        p_metadata: {
+          titular_colegiado: titularColegiado,
+          official_pharmacy_code: officialCode,
+        },
+      });
+    }
+  }
+
   const pharmacyId = String(payload.pharmacy_id ?? '');
   const trialId = String(payload.trial_id ?? '');
   if (!pharmacyId) {
@@ -252,12 +278,25 @@ export async function updatePharmacyGeneralAction(
     return { ok: false, error: 'Debes iniciar sesión para editar la farmacia.' };
   }
 
+  const { data: before } = await supabase
+    .from('pharmacies')
+    .select(
+      'name, legal_name, cif, titular_colegiado, official_pharmacy_code, email, phone, web, address_line, postal_code, city, province, country'
+    )
+    .eq('id', pharmacyId)
+    .maybeSingle();
+
+  const titularColegiado = emptyToNull(input.titular_colegiado);
+  const officialPharmacyCode = emptyToNull(input.official_pharmacy_code);
+
   const { data, error } = await supabase
     .from('pharmacies')
     .update({
       name,
       legal_name: emptyToNull(input.legal_name),
       cif,
+      titular_colegiado: titularColegiado,
+      official_pharmacy_code: officialPharmacyCode,
       email,
       phone: emptyToNull(input.phone),
       web: emptyToNull(input.web),
@@ -288,6 +327,31 @@ export async function updatePharmacyGeneralAction(
       error: 'No se ha podido actualizar la farmacia. Comprueba tus permisos.',
     };
   }
+
+  await supabase.rpc('ff_write_audit_log', {
+    p_action: 'pharmacy.identity_updated',
+    p_pharmacy_id: pharmacyId,
+    p_entity_type: 'pharmacy',
+    p_entity_id: pharmacyId,
+    p_metadata: {
+      before: before ?? null,
+      after: {
+        name,
+        legal_name: emptyToNull(input.legal_name),
+        cif,
+        titular_colegiado: titularColegiado,
+        official_pharmacy_code: officialPharmacyCode,
+        email,
+        phone: emptyToNull(input.phone),
+        web: emptyToNull(input.web),
+        address_line: emptyToNull(input.address_line),
+        postal_code: emptyToNull(input.postal_code),
+        city: emptyToNull(input.city),
+        province: emptyToNull(input.province),
+        country: emptyToNull(input.country) || 'ES',
+      },
+    },
+  });
 
   revalidatePath('/farmacias');
   revalidatePath(`/farmacias/${pharmacyId}`);

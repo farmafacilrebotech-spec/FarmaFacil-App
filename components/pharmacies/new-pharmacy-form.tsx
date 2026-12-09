@@ -34,6 +34,8 @@ export function NewPharmacyForm() {
   const [name, setName] = React.useState('');
   const [legalName, setLegalName] = React.useState('');
   const [cif, setCif] = React.useState('');
+  const [titularColegiado, setTitularColegiado] = React.useState('');
+  const [officialPharmacyCode, setOfficialPharmacyCode] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [phone, setPhone] = React.useState('');
   const [web, setWeb] = React.useState('');
@@ -81,6 +83,8 @@ export function NewPharmacyForm() {
       commercial_plan: commercialPlan,
       legal_name: legalName.trim() || undefined,
       cif: cif.trim() || undefined,
+      titular_colegiado: titularColegiado.trim() || undefined,
+      official_pharmacy_code: officialPharmacyCode.trim() || undefined,
       email: email.trim() || undefined,
       phone: phone.trim() || undefined,
       web: web.trim() || undefined,
@@ -180,6 +184,20 @@ export function NewPharmacyForm() {
                 value={cif}
                 onChange={(e) => setCif(e.target.value)}
                 placeholder="B12345678"
+              />
+            </Field>
+            <Field label="Nº colegiado/a titular">
+              <Input
+                value={titularColegiado}
+                onChange={(e) => setTitularColegiado(e.target.value)}
+                placeholder="Opcional"
+              />
+            </Field>
+            <Field label="Código oficial de farmacia">
+              <Input
+                value={officialPharmacyCode}
+                onChange={(e) => setOfficialPharmacyCode(e.target.value)}
+                placeholder="Opcional · no es QR ni id interno"
               />
             </Field>
             <Field label="Email">

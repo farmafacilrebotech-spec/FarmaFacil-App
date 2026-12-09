@@ -836,18 +836,31 @@ export async function buildContractPdfBytes(
     ],
     asDraft
   );
+  const pharmacyIdentityRows: Array<[string, string]> = [
+    [
+      'Farmacia / razón social',
+      preview.pharmacy.legalName ?? preview.pharmacy.displayName ?? '',
+    ],
+    ['Nombre', preview.pharmacy.representativeName ?? ''],
+    ['Cargo/condición', preview.pharmacy.representativeTitle ?? ''],
+    ['NIF/DNI', preview.pharmacy.representativeNif ?? ''],
+  ];
+  if (preview.pharmacy.titularColegiado?.trim()) {
+    pharmacyIdentityRows.push([
+      'Nº colegiado/a titular',
+      preview.pharmacy.titularColegiado.trim(),
+    ]);
+  }
+  if (preview.pharmacy.officialPharmacyCode?.trim()) {
+    pharmacyIdentityRows.push([
+      'Código oficial de farmacia',
+      preview.pharmacy.officialPharmacyCode.trim(),
+    ]);
+  }
   drawSignatureBlock(
     ctx,
     'POR LA FARMACIA',
-    [
-      [
-        'Farmacia / razón social',
-        preview.pharmacy.legalName ?? preview.pharmacy.displayName ?? '',
-      ],
-      ['Nombre', preview.pharmacy.representativeName ?? ''],
-      ['Cargo/condición', preview.pharmacy.representativeTitle ?? ''],
-      ['NIF/DNI', preview.pharmacy.representativeNif ?? ''],
-    ],
+    pharmacyIdentityRows,
     asDraft
   );
 

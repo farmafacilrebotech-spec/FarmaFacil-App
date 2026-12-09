@@ -134,6 +134,8 @@ export async function loadAcceptedQuoteForContract(quoteId: string): Promise<
         name: string;
         legal_name: string | null;
         cif: string | null;
+        titular_colegiado: string | null;
+        official_pharmacy_code: string | null;
         address_line: string | null;
         postal_code: string | null;
         city: string | null;
@@ -154,7 +156,8 @@ export async function loadAcceptedQuoteForContract(quoteId: string): Promise<
       pharmacy_id,
       snapshot,
       pharmacy:pharmacies (
-        id, name, legal_name, cif, address_line, postal_code, city, province, country
+        id, name, legal_name, cif, titular_colegiado, official_pharmacy_code,
+        address_line, postal_code, city, province, country
       )
     `
     )
@@ -177,6 +180,8 @@ export async function loadAcceptedQuoteForContract(quoteId: string): Promise<
         name: string;
         legal_name: string | null;
         cif: string | null;
+        titular_colegiado: string | null;
+        official_pharmacy_code: string | null;
         address_line: string | null;
         postal_code: string | null;
         city: string | null;
@@ -188,6 +193,8 @@ export async function loadAcceptedQuoteForContract(quoteId: string): Promise<
         name: string;
         legal_name: string | null;
         cif: string | null;
+        titular_colegiado: string | null;
+        official_pharmacy_code: string | null;
         address_line: string | null;
         postal_code: string | null;
         city: string | null;
@@ -214,6 +221,8 @@ export async function loadAcceptedQuoteForContract(quoteId: string): Promise<
           name: pharmacy.name,
           legal_name: pharmacy.legal_name,
           cif: pharmacy.cif,
+          titular_colegiado: pharmacy.titular_colegiado,
+          official_pharmacy_code: pharmacy.official_pharmacy_code,
           address_line: pharmacy.address_line,
           postal_code: pharmacy.postal_code,
           city: pharmacy.city,

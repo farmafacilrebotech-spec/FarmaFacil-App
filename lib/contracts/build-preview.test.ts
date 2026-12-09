@@ -76,6 +76,8 @@ const pharmacyComplete: ContractPartyPharmacy = {
   legalName: 'Farmacia Demo S.L.',
   cif: 'B87654321',
   address: 'Calle Mayor 1, Valencia',
+  titularColegiado: null,
+  officialPharmacyCode: null,
   representativeName: 'Ana López',
   representativeNif: '12345678Z',
   representativeTitle: 'Titular',
