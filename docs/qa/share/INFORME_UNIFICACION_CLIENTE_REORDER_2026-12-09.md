@@ -41,12 +41,19 @@
 
 | Campo | Valor |
 |-------|-------|
-| Commits | `4ca1894` (feat) · `9237ba1` (fix tipado) |
-| Deploy | `dpl_Gcw9x7STA9EWWjkLJuFMorUm8mxx` READY · preview → alias |
+| Commits | `4ca1894` · `9237ba1` · `4861493`/`de94de2` (cabecera sticky) |
+| Deploy | `dpl_9JwjpDLmceEpzXFsMPJzQHskDfGc` READY · preview → alias |
 | Alias | https://farmafacil-staging.vercel.app |
-| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/Gcw9x7STA9EWWjkLJuFMorUm8mxx |
+| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/9JwjpDLmceEpzXFsMPJzQHskDfGc |
 | Mig | **133** aplicada en STAGING (`dazfdcj…`) |
-| Capturas | `cliente-unificado-cuenta-mobile.png` · `catalogo-mobile.png` · `compras-mobile.png` · `*-desktop.png` |
+| Capturas | unificado + `cliente-sticky-*-scrolled-*.png` (cabecera fija al scroll) |
+
+### Cabecera sticky (ajuste visual)
+
+- `CustomerAppShell`: `position: sticky` compacta, `top: var(--ff-staging-offset)`.
+- Banner STAGING mide altura (`StagingStickyOffset`) + safe-area.
+- Layout `/e`: `overflow-x-clip` (no `hidden`) para no romper sticky.
+- Validado scrolled: cuenta / catálogo / compras (móvil) + catálogo desktop.
 
 ## Tests ejecutados
 
