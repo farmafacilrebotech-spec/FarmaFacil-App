@@ -67,7 +67,7 @@ export async function getContractSignerDefaultsAction(quoteId: string): Promise<
       legalName: string | null;
       taxId: string | null;
       billingEmail: string | null;
-      source: 'billing_profile' | 'none';
+      source: 'billing_profile' | 'pharmacy_general' | 'none';
     }
   | { ok: false; error: string }
 > {
@@ -100,29 +100,50 @@ export async function getContractSignerDefaultsAction(quoteId: string): Promise<
     .eq('pharmacy_id', pharmacyId)
     .maybeSingle();
 
-  if (!data) {
+  const fromBilling = {
+    pharmacySignerName:
+      (data?.representative_name as string | null)?.trim() || '',
+    pharmacySignerNif:
+      (data?.representative_nif as string | null)?.trim() || '',
+    pharmacySignerTitle:
+      (data?.representative_title as string | null)?.trim() || '',
+    legalName: (data?.legal_name as string | null) ?? null,
+    taxId: (data?.tax_id as string | null) ?? null,
+    billingEmail: (data?.billing_email as string | null) ?? null,
+  };
+
+  const hasBillingSigner =
+    Boolean(fromBilling.pharmacySignerName) ||
+    Boolean(fromBilling.pharmacySignerNif) ||
+    Boolean(fromBilling.pharmacySignerTitle);
+
+  if (hasBillingSigner || fromBilling.legalName || fromBilling.taxId) {
     return {
       ok: true,
-      pharmacySignerName: '',
-      pharmacySignerNif: '',
-      pharmacySignerTitle: '',
-      legalName: loaded.pharmacy?.legal_name ?? null,
-      taxId: loaded.pharmacy?.cif ?? null,
-      billingEmail: loaded.quote.snapshot.contactEmail ?? null,
-      source: 'none',
+      ...fromBilling,
+      legalName:
+        fromBilling.legalName ?? loaded.pharmacy?.legal_name ?? null,
+      taxId: fromBilling.taxId ?? loaded.pharmacy?.cif ?? null,
+      billingEmail:
+        fromBilling.billingEmail ??
+        loaded.quote.snapshot.contactEmail ??
+        null,
+      source: hasBillingSigner ? 'billing_profile' : 'pharmacy_general',
     };
   }
 
   return {
     ok: true,
-    pharmacySignerName: (data.representative_name as string | null)?.trim() || '',
-    pharmacySignerNif: (data.representative_nif as string | null)?.trim() || '',
-    pharmacySignerTitle:
-      (data.representative_title as string | null)?.trim() || '',
-    legalName: (data.legal_name as string | null) ?? null,
-    taxId: (data.tax_id as string | null) ?? null,
-    billingEmail: (data.billing_email as string | null) ?? null,
-    source: 'billing_profile',
+    pharmacySignerName: '',
+    pharmacySignerNif: '',
+    pharmacySignerTitle: '',
+    legalName: loaded.pharmacy?.legal_name ?? null,
+    taxId: loaded.pharmacy?.cif ?? null,
+    billingEmail: loaded.quote.snapshot.contactEmail ?? null,
+    source:
+      loaded.pharmacy?.legal_name || loaded.pharmacy?.cif
+        ? 'pharmacy_general'
+        : 'none',
   };
 }
 

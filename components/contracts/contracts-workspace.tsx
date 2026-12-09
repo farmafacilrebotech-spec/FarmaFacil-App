@@ -24,7 +24,6 @@ import type { CommercialContractListItem } from '@/lib/contracts/types';
 import { CONTRACT_TEMPLATE_LABELS } from '@/lib/contracts/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -34,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SuggestedField } from '@/components/pharmacies/suggested-field';
 
 type AcceptedQuoteOption = {
   id: string;
@@ -68,6 +68,12 @@ export function ContractsWorkspace({
   const [signerName, setSignerName] = React.useState('');
   const [signerNif, setSignerNif] = React.useState('');
   const [signerTitle, setSignerTitle] = React.useState('');
+  const [suggestedSigner, setSuggestedSigner] = React.useState<{
+    name: boolean;
+    nif: boolean;
+    title: boolean;
+    sourceLabel: string;
+  }>({ name: false, nif: false, title: false, sourceLabel: '' });
   const [busy, setBusy] = React.useState(false);
   const lock = React.useRef(false);
 
@@ -78,14 +84,42 @@ export function ContractsWorkspace({
   React.useEffect(() => {
     if (!quoteId) return;
     let cancelled = false;
+    setSignerName('');
+    setSignerNif('');
+    setSignerTitle('');
+    setSuggestedSigner({
+      name: false,
+      nif: false,
+      title: false,
+      sourceLabel: '',
+    });
     void (async () => {
       const r = await getContractSignerDefaultsAction(quoteId);
       if (cancelled || !r.ok) return;
-      if (r.pharmacySignerName) setSignerName(r.pharmacySignerName);
-      if (r.pharmacySignerNif) setSignerNif(r.pharmacySignerNif);
-      if (r.pharmacySignerTitle) setSignerTitle(r.pharmacySignerTitle);
-      if (r.source === 'billing_profile') {
-        toast.message('Firmante autocompletado desde Facturación y cobros.');
+      const sourceLabel =
+        r.source === 'billing_profile'
+          ? 'Sugerido desde Facturación'
+          : r.source === 'pharmacy_general'
+            ? 'Sugerido desde General'
+            : '';
+      const hasName = Boolean(r.pharmacySignerName);
+      const hasNif = Boolean(r.pharmacySignerNif);
+      const hasTitle = Boolean(r.pharmacySignerTitle);
+      if (hasName) setSignerName(r.pharmacySignerName);
+      if (hasNif) setSignerNif(r.pharmacySignerNif);
+      if (hasTitle) setSignerTitle(r.pharmacySignerTitle);
+      setSuggestedSigner({
+        name: hasName,
+        nif: hasNif,
+        title: hasTitle,
+        sourceLabel,
+      });
+      if (r.source !== 'none' && (hasName || hasNif || hasTitle)) {
+        toast.message(
+          r.source === 'billing_profile'
+            ? 'Firmante sugerido desde Facturación y cobros (editable).'
+            : 'Datos sugeridos desde la ficha General (editable).'
+        );
       }
     })();
     return () => {
@@ -257,36 +291,42 @@ export function ContractsWorkspace({
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="space-y-2">
-            <Label htmlFor="signer-name">Representante farmacia</Label>
-            <Input
-              id="signer-name"
-              value={signerName}
-              onChange={(e) => setSignerName(e.target.value)}
-              placeholder="Nombre y apellidos"
-              disabled={busy}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="signer-nif">NIF representante</Label>
-            <Input
-              id="signer-nif"
-              value={signerNif}
-              onChange={(e) => setSignerNif(e.target.value)}
-              placeholder="NIF/NIE"
-              disabled={busy}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="signer-title">Cargo</Label>
-            <Input
-              id="signer-title"
-              value={signerTitle}
-              onChange={(e) => setSignerTitle(e.target.value)}
-              placeholder="Titular / apoderado…"
-              disabled={busy}
-            />
-          </div>
+          <SuggestedField
+            label="Representante farmacia"
+            value={signerName}
+            onChange={(v) => {
+              setSignerName(v);
+              setSuggestedSigner((s) => ({ ...s, name: false }));
+            }}
+            placeholder="Nombre y apellidos"
+            disabled={busy}
+            suggested={suggestedSigner.name}
+            sourceLabel={suggestedSigner.sourceLabel}
+          />
+          <SuggestedField
+            label="NIF representante"
+            value={signerNif}
+            onChange={(v) => {
+              setSignerNif(v);
+              setSuggestedSigner((s) => ({ ...s, nif: false }));
+            }}
+            placeholder="NIF/NIE"
+            disabled={busy}
+            suggested={suggestedSigner.nif}
+            sourceLabel={suggestedSigner.sourceLabel}
+          />
+          <SuggestedField
+            label="Cargo"
+            value={signerTitle}
+            onChange={(v) => {
+              setSignerTitle(v);
+              setSuggestedSigner((s) => ({ ...s, title: false }));
+            }}
+            placeholder="Titular / apoderado…"
+            disabled={busy}
+            suggested={suggestedSigner.title}
+            sourceLabel={suggestedSigner.sourceLabel}
+          />
         </div>
 
         <div className="flex flex-wrap gap-2">

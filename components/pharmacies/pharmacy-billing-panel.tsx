@@ -17,12 +17,18 @@ import {
   BILLING_PERIODICITY_LABELS,
   MANDATE_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
-  emptyBillingForm,
-  profileToForm,
-  type PharmacyBillingAuditEntry,
   type PharmacyBillingFormInput,
   type PharmacyBillingProfile,
 } from '@/lib/pharmacies/billing-profile';
+import {
+  buildBillingFormWithSuggestions,
+  pendingRequiredBillingFields,
+  type FieldSuggestion,
+} from '@/lib/pharmacies/billing-suggestions';
+import {
+  formatAuditDateTime,
+  type EnrichedBillingAuditEntry,
+} from '@/lib/pharmacies/billing-audit-display';
 import type { CommercialInvoiceDraftRow } from '@/lib/commercial/invoice-draft-queries';
 import {
   INVOICE_DRAFT_KIND_LABELS,
@@ -41,6 +47,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SuggestedField } from '@/components/pharmacies/suggested-field';
 
 type PharmacySeed = {
   name: string;
@@ -54,6 +61,26 @@ type PharmacySeed = {
   province: string | null;
   country: string;
 };
+
+function preserveScrollRefresh(router: ReturnType<typeof useRouter>) {
+  const y = typeof window !== 'undefined' ? window.scrollY : 0;
+  if (typeof window !== 'undefined') {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', 'facturacion');
+    window.history.replaceState(
+      null,
+      '',
+      `${url.pathname}?${url.searchParams.toString()}`
+    );
+  }
+  router.refresh();
+  window.setTimeout(() => {
+    window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+  }, 50);
+  window.setTimeout(() => {
+    window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+  }, 250);
+}
 
 export function PharmacyBillingPanel({
   pharmacyId,
@@ -70,25 +97,65 @@ export function PharmacyBillingPanel({
   initialProfile: PharmacyBillingProfile;
   canRevealBank: boolean;
   canWrite: boolean;
-  auditEntries: PharmacyBillingAuditEntry[];
+  auditEntries: EnrichedBillingAuditEntry[];
   invoiceDrafts: CommercialInvoiceDraftRow[];
   issuerLegalComplete: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   const [revealBank, setRevealBank] = React.useState(false);
-  const [form, setForm] = React.useState<PharmacyBillingFormInput>(() =>
-    initialProfile.id
-      ? profileToForm(initialProfile, { revealBank: false })
-      : emptyBillingForm(pharmacy)
-  );
+  const [suggestedKeys, setSuggestedKeys] = React.useState<
+    Set<keyof PharmacyBillingFormInput>
+  >(() => new Set());
+  const [suggestions, setSuggestions] = React.useState<
+    Partial<Record<keyof PharmacyBillingFormInput, FieldSuggestion>>
+  >({});
+  const [form, setForm] = React.useState<PharmacyBillingFormInput>(() => {
+    const built = buildBillingFormWithSuggestions({
+      profile: initialProfile,
+      pharmacy,
+      revealBank: false,
+    });
+    return built.form;
+  });
 
-  function set<K extends keyof PharmacyBillingFormInput>(
+  const profileKey = `${initialProfile.id ?? 'new'}:${initialProfile.updatedAt ?? ''}`;
+
+  React.useEffect(() => {
+    const built = buildBillingFormWithSuggestions({
+      profile: initialProfile,
+      pharmacy,
+      revealBank: false,
+    });
+    setForm(built.form);
+    setSuggestedKeys(new Set(built.suggestedKeys));
+    setSuggestions(built.suggestions);
+    setRevealBank(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync on server profile reload
+  }, [profileKey, pharmacyId]);
+
+  function setField<K extends keyof PharmacyBillingFormInput>(
     key: K,
     value: PharmacyBillingFormInput[K]
   ) {
     setForm((p) => ({ ...p, [key]: value }));
+    setSuggestedKeys((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
   }
+
+  function isSuggested(key: keyof PharmacyBillingFormInput): boolean {
+    return suggestedKeys.has(key);
+  }
+
+  function sourceOf(key: keyof PharmacyBillingFormInput): string | undefined {
+    return suggestions[key]?.sourceLabel;
+  }
+
+  const pending = pendingRequiredBillingFields(form);
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
@@ -106,8 +173,9 @@ export function PharmacyBillingPanel({
         toast.error(r.error);
         return;
       }
+      setSuggestedKeys(new Set());
       toast.success('Datos de facturación guardados. Historial actualizado.');
-      router.refresh();
+      preserveScrollRefresh(router);
     } finally {
       setBusy(false);
     }
@@ -134,7 +202,7 @@ export function PharmacyBillingPanel({
       toast.success(
         'Solicitud registrada. No se aplicó el cambio; revisa el historial.'
       );
-      router.refresh();
+      preserveScrollRefresh(router);
     } finally {
       setBusy(false);
     }
@@ -154,7 +222,7 @@ export function PharmacyBillingPanel({
         return;
       }
       toast.success('Borrador de factura simulado (sin cobro ni emisión).');
-      router.refresh();
+      preserveScrollRefresh(router);
     } finally {
       setBusy(false);
     }
@@ -170,7 +238,7 @@ export function PharmacyBillingPanel({
         return;
       }
       toast.success('Borrador anulado.');
-      router.refresh();
+      preserveScrollRefresh(router);
     } finally {
       setBusy(false);
     }
@@ -186,89 +254,131 @@ export function PharmacyBillingPanel({
         </p>
       ) : null}
 
+      {pending.length > 0 ? (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+          <p className="font-medium text-foreground">
+            Campos obligatorios pendientes para contrato / facturación
+          </p>
+          <ul className="mt-1 list-inside list-disc text-muted-foreground">
+            {pending.map((p) => (
+              <li key={String(p.key)}>{p.label}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Los valores en turquesa son sugerencias desde General: editables, no
+            verificados.
+          </p>
+        </div>
+      ) : null}
+
       <form onSubmit={(e) => void onSave(e)} className="space-y-8">
         <Section title="Datos comerciales y del establecimiento">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field
+            <SuggestedField
               label="Nombre comercial"
               value={form.commercialName}
-              onChange={(v) => set('commercialName', v)}
+              onChange={(v) => setField('commercialName', v)}
               disabled={!canWrite}
+              suggested={isSuggested('commercialName')}
+              sourceLabel={sourceOf('commercialName')}
             />
-            <Field
+            <SuggestedField
               label="Teléfono administración"
               value={form.adminPhone}
-              onChange={(v) => set('adminPhone', v)}
+              onChange={(v) => setField('adminPhone', v)}
               disabled={!canWrite}
+              suggested={isSuggested('adminPhone')}
+              sourceLabel={sourceOf('adminPhone')}
             />
-            <Field
+            <SuggestedField
               label="Contacto administración"
               value={form.adminContactName}
-              onChange={(v) => set('adminContactName', v)}
+              onChange={(v) => setField('adminContactName', v)}
               disabled={!canWrite}
+              suggested={isSuggested('adminContactName')}
+              sourceLabel={sourceOf('adminContactName')}
             />
-            <Field
+            <SuggestedField
               label="Email administración"
               value={form.adminEmail}
-              onChange={(v) => set('adminEmail', v)}
+              onChange={(v) => setField('adminEmail', v)}
               disabled={!canWrite}
+              suggested={isSuggested('adminEmail')}
+              sourceLabel={sourceOf('adminEmail')}
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field
-              label="Dirección establecimiento"
+            <SuggestedField
+              label="Dirección comercial (establecimiento)"
               value={form.establishmentAddressLine}
-              onChange={(v) => set('establishmentAddressLine', v)}
+              onChange={(v) => setField('establishmentAddressLine', v)}
               disabled={!canWrite}
               className="sm:col-span-2"
+              suggested={isSuggested('establishmentAddressLine')}
+              sourceLabel={sourceOf('establishmentAddressLine')}
+              required
             />
-            <Field
+            <SuggestedField
               label="CP"
               value={form.establishmentPostalCode}
-              onChange={(v) => set('establishmentPostalCode', v)}
+              onChange={(v) => setField('establishmentPostalCode', v)}
               disabled={!canWrite}
+              suggested={isSuggested('establishmentPostalCode')}
+              sourceLabel={sourceOf('establishmentPostalCode')}
             />
-            <Field
+            <SuggestedField
               label="Ciudad"
               value={form.establishmentCity}
-              onChange={(v) => set('establishmentCity', v)}
+              onChange={(v) => setField('establishmentCity', v)}
               disabled={!canWrite}
+              suggested={isSuggested('establishmentCity')}
+              sourceLabel={sourceOf('establishmentCity')}
             />
-            <Field
+            <SuggestedField
               label="Provincia"
               value={form.establishmentProvince}
-              onChange={(v) => set('establishmentProvince', v)}
+              onChange={(v) => setField('establishmentProvince', v)}
               disabled={!canWrite}
+              suggested={isSuggested('establishmentProvince')}
+              sourceLabel={sourceOf('establishmentProvince')}
             />
-            <Field
+            <SuggestedField
               label="País"
               value={form.establishmentCountry}
-              onChange={(v) => set('establishmentCountry', v)}
+              onChange={(v) => setField('establishmentCountry', v)}
               disabled={!canWrite}
+              suggested={isSuggested('establishmentCountry')}
+              sourceLabel={sourceOf('establishmentCountry')}
             />
           </div>
         </Section>
 
         <Section title="Razón social y NIF/CIF">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field
+            <SuggestedField
               label="Razón social"
               value={form.legalName}
-              onChange={(v) => set('legalName', v)}
+              onChange={(v) => setField('legalName', v)}
               disabled={!canWrite}
+              suggested={isSuggested('legalName')}
+              sourceLabel={sourceOf('legalName')}
+              required
             />
-            <Field
+            <SuggestedField
               label="NIF / CIF"
               value={form.taxId}
-              onChange={(v) => set('taxId', v)}
+              onChange={(v) => setField('taxId', v)}
               disabled={!canWrite}
+              suggested={isSuggested('taxId')}
+              sourceLabel={sourceOf('taxId')}
+              required
             />
             <div className="space-y-1.5">
               <Label>Tipo de titular</Label>
               <Select
                 value={form.holderType || 'none'}
                 onValueChange={(v) =>
-                  set(
+                  setField(
                     'holderType',
                     v === 'none' ? '' : (v as 'individual' | 'company')
                   )
@@ -289,12 +399,16 @@ export function PharmacyBillingPanel({
         </Section>
 
         <Section title="Domicilio fiscal y dirección de facturación">
+          <p className="text-xs text-muted-foreground">
+            La dirección comercial del establecimiento y el domicilio fiscal son
+            independientes hasta que confirmes que coinciden.
+          </p>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={form.fiscalSameAsEstablishment}
               onChange={(e) =>
-                set('fiscalSameAsEstablishment', e.target.checked)
+                setField('fiscalSameAsEstablishment', e.target.checked)
               }
               disabled={!canWrite}
             />
@@ -302,23 +416,23 @@ export function PharmacyBillingPanel({
           </label>
           {!form.fiscalSameAsEstablishment ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field
+              <SuggestedField
                 label="Domicilio fiscal"
                 value={form.fiscalAddressLine}
-                onChange={(v) => set('fiscalAddressLine', v)}
+                onChange={(v) => setField('fiscalAddressLine', v)}
                 disabled={!canWrite}
                 className="sm:col-span-2"
               />
-              <Field
+              <SuggestedField
                 label="CP fiscal"
                 value={form.fiscalPostalCode}
-                onChange={(v) => set('fiscalPostalCode', v)}
+                onChange={(v) => setField('fiscalPostalCode', v)}
                 disabled={!canWrite}
               />
-              <Field
+              <SuggestedField
                 label="Ciudad fiscal"
                 value={form.fiscalCity}
-                onChange={(v) => set('fiscalCity', v)}
+                onChange={(v) => setField('fiscalCity', v)}
                 disabled={!canWrite}
               />
             </div>
@@ -327,30 +441,30 @@ export function PharmacyBillingPanel({
             <input
               type="checkbox"
               checked={form.billingSameAsFiscal}
-              onChange={(e) => set('billingSameAsFiscal', e.target.checked)}
+              onChange={(e) => setField('billingSameAsFiscal', e.target.checked)}
               disabled={!canWrite}
             />
             Dirección de facturación = domicilio fiscal
           </label>
           {!form.billingSameAsFiscal ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field
+              <SuggestedField
                 label="Dirección facturación"
                 value={form.billingAddressLine}
-                onChange={(v) => set('billingAddressLine', v)}
+                onChange={(v) => setField('billingAddressLine', v)}
                 disabled={!canWrite}
                 className="sm:col-span-2"
               />
-              <Field
+              <SuggestedField
                 label="CP facturación"
                 value={form.billingPostalCode}
-                onChange={(v) => set('billingPostalCode', v)}
+                onChange={(v) => setField('billingPostalCode', v)}
                 disabled={!canWrite}
               />
-              <Field
+              <SuggestedField
                 label="Ciudad facturación"
                 value={form.billingCity}
-                onChange={(v) => set('billingCity', v)}
+                onChange={(v) => setField('billingCity', v)}
                 disabled={!canWrite}
               />
             </div>
@@ -358,33 +472,39 @@ export function PharmacyBillingPanel({
         </Section>
 
         <Section title="Correo de facturación">
-          <Field
+          <SuggestedField
             label="Email de facturación"
             value={form.billingEmail}
-            onChange={(v) => set('billingEmail', v)}
+            onChange={(v) => setField('billingEmail', v)}
             disabled={!canWrite}
+            suggested={isSuggested('billingEmail')}
+            sourceLabel={sourceOf('billingEmail')}
+            required
           />
         </Section>
 
         <Section title="Representante legal">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field
+            <SuggestedField
               label="Nombre"
               value={form.representativeName}
-              onChange={(v) => set('representativeName', v)}
+              onChange={(v) => setField('representativeName', v)}
               disabled={!canWrite}
+              required
             />
-            <Field
+            <SuggestedField
               label="NIF"
               value={form.representativeNif}
-              onChange={(v) => set('representativeNif', v)}
+              onChange={(v) => setField('representativeNif', v)}
               disabled={!canWrite}
+              required
             />
-            <Field
+            <SuggestedField
               label="Cargo"
               value={form.representativeTitle}
-              onChange={(v) => set('representativeTitle', v)}
+              onChange={(v) => setField('representativeTitle', v)}
               disabled={!canWrite}
+              required
             />
           </div>
         </Section>
@@ -393,13 +513,13 @@ export function PharmacyBillingPanel({
           <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
             <Shield className="h-3.5 w-3.5" />
             IBAN enmascarado. Solo SuperAdmin con permiso de escritura puede
-            revelar y editar.
+            revelar y editar. No se ejecuta domiciliación real.
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field
+            <SuggestedField
               label="Titular de la cuenta"
               value={form.bankHolder}
-              onChange={(v) => set('bankHolder', v)}
+              onChange={(v) => setField('bankHolder', v)}
               disabled={!canWrite}
             />
             <div className="space-y-1.5">
@@ -407,7 +527,7 @@ export function PharmacyBillingPanel({
               {canRevealBank && revealBank ? (
                 <Input
                   value={form.bankIban}
-                  onChange={(e) => set('bankIban', e.target.value)}
+                  onChange={(e) => setField('bankIban', e.target.value)}
                   disabled={!canWrite}
                   autoComplete="off"
                 />
@@ -428,7 +548,7 @@ export function PharmacyBillingPanel({
                     setRevealBank((v) => {
                       const next = !v;
                       if (next && initialProfile.bankIban) {
-                        set('bankIban', initialProfile.bankIban);
+                        setField('bankIban', initialProfile.bankIban);
                       }
                       return next;
                     });
@@ -438,16 +558,16 @@ export function PharmacyBillingPanel({
                 </Button>
               ) : null}
             </div>
-            <Field
+            <SuggestedField
               label="Entidad"
               value={form.bankEntity}
-              onChange={(v) => set('bankEntity', v)}
+              onChange={(v) => setField('bankEntity', v)}
               disabled={!canWrite}
             />
-            <Field
+            <SuggestedField
               label="BIC"
               value={form.bankBic}
-              onChange={(v) => set('bankBic', v)}
+              onChange={(v) => setField('bankBic', v)}
               disabled={!canWrite}
             />
           </div>
@@ -457,7 +577,7 @@ export function PharmacyBillingPanel({
               <Select
                 value={form.paymentMethod || 'none'}
                 onValueChange={(v) =>
-                  set(
+                  setField(
                     'paymentMethod',
                     v === 'none'
                       ? ''
@@ -484,7 +604,7 @@ export function PharmacyBillingPanel({
               <Select
                 value={form.billingPeriodicity || 'none'}
                 onValueChange={(v) =>
-                  set(
+                  setField(
                     'billingPeriodicity',
                     v === 'none'
                       ? ''
@@ -511,7 +631,7 @@ export function PharmacyBillingPanel({
               <Select
                 value={form.mandateStatus || 'none'}
                 onValueChange={(v) =>
-                  set(
+                  setField(
                     'mandateStatus',
                     v as PharmacyBillingFormInput['mandateStatus']
                   )
@@ -530,25 +650,20 @@ export function PharmacyBillingPanel({
                 </SelectContent>
               </Select>
             </div>
-            <Field
+            <SuggestedField
               label="Referencia mandato"
               value={form.mandateReference}
-              onChange={(v) => set('mandateReference', v)}
+              onChange={(v) => setField('mandateReference', v)}
               disabled={!canWrite}
             />
-            <Field
+            <SuggestedField
               label="Datos bancarios vigentes desde"
               value={form.bankDataEffectiveAt}
-              onChange={(v) => set('bankDataEffectiveAt', v)}
+              onChange={(v) => setField('bankDataEffectiveAt', v)}
               disabled={!canWrite}
               placeholder="AAAA-MM-DD"
             />
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Estado actual:{' '}
-            {MANDATE_STATUS_LABELS[form.mandateStatus || 'none'] ?? '—'}. No se
-            ejecuta domiciliación ni cargo real desde esta pantalla.
-          </p>
         </Section>
 
         <Section title="Notas y motivo del cambio">
@@ -556,15 +671,15 @@ export function PharmacyBillingPanel({
             <Label>Notas internas</Label>
             <Textarea
               value={form.notes}
-              onChange={(e) => set('notes', e.target.value)}
+              onChange={(e) => setField('notes', e.target.value)}
               rows={2}
               disabled={!canWrite}
             />
           </div>
-          <Field
+          <SuggestedField
             label="Motivo (auditoría)"
             value={form.reason}
-            onChange={(v) => set('reason', v)}
+            onChange={(v) => setField('reason', v)}
             disabled={!canWrite}
             placeholder="p. ej. corrección NIF tras validación"
           />
@@ -603,23 +718,49 @@ export function PharmacyBillingPanel({
         ) : (
           <ul className="divide-y divide-border rounded-lg border border-border">
             {auditEntries.map((e) => (
-              <li key={e.id} className="px-3 py-2 text-sm">
+              <li key={e.id} className="space-y-2 px-3 py-3 text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">
-                    {e.reason?.startsWith('solicitud_propietario')
-                      ? 'Solicitud (sin aplicar)'
-                      : 'Cambio aplicado'}
+                    {e.kind === 'owner_request'
+                      ? 'Solicitud del propietario (sin aplicar)'
+                      : 'Cambio aplicado por SuperAdmin'}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {formatDate(e.changedAt)}
+                    {formatAuditDateTime(e.changedAt)}
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {e.reason ?? '—'} · usuario {e.changedBy?.slice(0, 8) ?? '—'}
-                  {e.effectiveAt
-                    ? ` · efectivo ${formatDate(e.effectiveAt)}`
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">
+                    {e.actorDisplayName}
+                  </span>
+                  {e.actorEmail ? ` · ${e.actorEmail}` : ''}
+                  {e.actorRole ? ` · ${e.actorRole}` : ''}
+                  {e.actorIdShort
+                    ? ` · id ${e.actorIdShort}…`
                     : ''}
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  Motivo: {e.reason ?? '—'}
+                  {e.effectiveAt
+                    ? ` · Efectivo: ${formatAuditDateTime(e.effectiveAt)}`
+                    : ' · Sin fecha efectiva (solicitud)'}
+                </p>
+                {e.changes.length > 0 ? (
+                  <ul className="mt-1 space-y-1 rounded-md bg-muted/40 px-2 py-1.5 text-xs">
+                    {e.changes.map((c) => (
+                      <li key={c.field}>
+                        <span className="font-medium">{c.label}:</span>{' '}
+                        <span className="text-muted-foreground">{c.before}</span>
+                        {' → '}
+                        <span>{c.after}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Sin detalle de campos (alta o solicitud).
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -628,9 +769,8 @@ export function PharmacyBillingPanel({
 
       <Section title="Facturación SaaS (simulación)">
         <p className="text-sm text-muted-foreground">
-          Borradores a partir del presupuesto aceptado. Cuotas, descuentos por
-          anualidad, implantaciones compensadas y kiosko independientes. PDF /
-          vista marcados como borrador. Sin emisión fiscal ni cobros.
+          Borradores a partir del presupuesto aceptado. Sin emisión fiscal ni
+          cobros.
         </p>
         {canWrite ? (
           <div className="flex flex-wrap gap-2">
@@ -667,7 +807,10 @@ export function PharmacyBillingPanel({
         ) : (
           <ul className="divide-y divide-border rounded-lg border border-border">
             {invoiceDrafts.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+              <li
+                key={d.id}
+                className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
+              >
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">
                     {INVOICE_DRAFT_KIND_LABELS[d.draftKind] ?? d.draftKind} ·{' '}
@@ -676,11 +819,7 @@ export function PharmacyBillingPanel({
                   <p className="text-xs text-muted-foreground">
                     {d.periodStart ?? '—'}
                     {d.periodEnd ? ` → ${d.periodEnd}` : ''} ·{' '}
-                    {formatCentsEs(d.totalCents)} (IVA incl.) ·{' '}
-                    {formatDate(d.createdAt)}
-                    {d.missingFields.length
-                      ? ` · pendientes: ${d.missingFields.join(', ')}`
-                      : ''}
+                    {formatCentsEs(d.totalCents)} · {formatDate(d.createdAt)}
                   </p>
                   <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
                     BORRADOR / SIMULACIÓN — no es factura
@@ -720,33 +859,5 @@ function Section({
       </h3>
       {children}
     </section>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  disabled,
-  className,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-  className?: string;
-  placeholder?: string;
-}) {
-  return (
-    <div className={`space-y-1.5 ${className ?? ''}`}>
-      <Label>{label}</Label>
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-        placeholder={placeholder}
-      />
-    </div>
   );
 }

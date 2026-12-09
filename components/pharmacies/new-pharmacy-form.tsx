@@ -263,10 +263,10 @@ export function NewPharmacyForm() {
         {step === 2 && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Modalidad comercial. Solo <strong>Piloto</strong> está disponible
-              para el alta inicial. General, Personalizado e IA personalizado
-              aparecen como <em>Próximamente</em> y se asignan después desde la
-              ficha de la farmacia.
+              Modalidad comercial del alta: <strong>Registrada</strong> (sin
+              contratación) o <strong>Piloto</strong> (preparación, sin activar
+              el reloj). General, Personalizado e IA se asignan después desde la
+              ficha.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
               {MODALITIES.map((modality) => {
@@ -295,7 +295,7 @@ export function NewPharmacyForm() {
                       </p>
                       {!modality.creatable ? (
                         <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                          Próximamente
+                          Disponible tras el alta
                         </span>
                       ) : (
                         <span className="shrink-0 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
@@ -311,10 +311,26 @@ export function NewPharmacyForm() {
               })}
             </div>
             <div className="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
-              Tras crear: invita al propietario → reenvía el email si hace falta
-              → el propietario crea su contraseña y entra por primera vez →
-              revisa la lista de requisitos → «Activar piloto» (15 días) en
-              Tarifas.
+              {commercialPlan === 'registrada' ? (
+                <>
+                  Tras crear (Registrada): configura datos en la ficha → invita
+                  al propietario cuando proceda → la contratación, el piloto y
+                  los servicios se activan solo con acciones posteriores
+                  explícitas. No se inicia reloj ni cobros.
+                </>
+              ) : commercialPlan === 'piloto' ? (
+                <>
+                  Tras crear (Piloto): invita al propietario → reenvía el email
+                  si hace falta → el propietario crea su contraseña y entra →
+                  revisa requisitos → «Activar piloto» (15 días) en Tarifas. El
+                  alta no activa el reloj.
+                </>
+              ) : (
+                <>
+                  Elige Registrada o Piloto para el alta. El resto de planes se
+                  asignan después desde la ficha.
+                </>
+              )}
             </div>
           </div>
         )}

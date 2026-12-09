@@ -33,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SuggestedField } from '@/components/pharmacies/suggested-field';
 import { cn } from '@/lib/utils';
 
 export function SimulatorPanel({
@@ -64,6 +65,9 @@ export function SimulatorPanel({
   const [notes, setNotes] = React.useState('');
   const [validUntil, setValidUntil] = React.useState(defaultValidUntilIso());
   const [saving, setSaving] = React.useState(false);
+  const [suggestedClientName, setSuggestedClientName] = React.useState(false);
+  const [suggestedContactEmail, setSuggestedContactEmail] =
+    React.useState(false);
 
   const plan = getPlan(config, planId);
   const isPilot = planId === 'pilot';
@@ -81,11 +85,27 @@ export function SimulatorPanel({
   }, [isPilot]);
 
   React.useEffect(() => {
-    if (!selectedPharmacy) return;
-    setClientName(selectedPharmacy.name);
-    if (selectedPharmacy.email) {
-      setContactEmail((prev) => prev.trim() || selectedPharmacy.email || '');
+    if (!selectedPharmacy) {
+      setSuggestedClientName(false);
+      setSuggestedContactEmail(false);
+      return;
     }
+    setClientName((prev) => {
+      if (prev.trim()) {
+        setSuggestedClientName(false);
+        return prev;
+      }
+      setSuggestedClientName(true);
+      return selectedPharmacy.name;
+    });
+    setContactEmail((prev) => {
+      if (prev.trim() || !selectedPharmacy.email) {
+        setSuggestedContactEmail(false);
+        return prev;
+      }
+      setSuggestedContactEmail(true);
+      return selectedPharmacy.email;
+    });
   }, [selectedPharmacy]);
 
   /** Simular/guardar no reserva plaza: cohortPricing solo fija el año 1 mostrado. */
@@ -203,15 +223,17 @@ export function SimulatorPanel({
           </Select>
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="sim-client">Nombre comercial</Label>
-          <Input
-            id="sim-client"
-            value={clientName}
-            onChange={(e) => setClientName(e.target.value)}
-            placeholder="Farmacia o cliente potencial"
-          />
-        </div>
+        <SuggestedField
+          label="Nombre comercial"
+          value={clientName}
+          onChange={(v) => {
+            setClientName(v);
+            setSuggestedClientName(false);
+          }}
+          placeholder="Farmacia o cliente potencial"
+          suggested={suggestedClientName}
+          sourceLabel="Sugerido desde farmacia"
+        />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -223,16 +245,18 @@ export function SimulatorPanel({
               placeholder="Nombre y apellidos"
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sim-email">Email de contacto</Label>
-            <Input
-              id="sim-email"
-              type="email"
-              value={contactEmail}
-              onChange={(e) => setContactEmail(e.target.value)}
-              placeholder="contacto@farmacia.es"
-            />
-          </div>
+          <SuggestedField
+            label="Email de contacto"
+            type="email"
+            value={contactEmail}
+            onChange={(v) => {
+              setContactEmail(v);
+              setSuggestedContactEmail(false);
+            }}
+            placeholder="contacto@farmacia.es"
+            suggested={suggestedContactEmail}
+            sourceLabel="Sugerido desde farmacia"
+          />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

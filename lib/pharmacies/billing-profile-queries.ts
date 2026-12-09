@@ -1,6 +1,11 @@
 import { createClient } from '@/lib/supabase/server';
 import { hasPlatformPermission } from '@/lib/auth/platform';
 import {
+  enrichBillingAuditEntry,
+  type BillingAuditActor,
+  type EnrichedBillingAuditEntry,
+} from './billing-audit-display.ts';
+import {
   mapBillingRow,
   type PharmacyBillingAuditEntry,
   type PharmacyBillingProfile,
@@ -61,11 +66,55 @@ export async function getPharmacyBillingProfile(
   };
 }
 
+async function loadAuditActors(
+  profileIds: string[]
+): Promise<Map<string, BillingAuditActor>> {
+  const map = new Map<string, BillingAuditActor>();
+  if (profileIds.length === 0) return map;
+
+  const supabase = createClient();
+  const { data: profiles } = await supabase
+    .from('profiles')
+    .select('id, email, full_name, first_name, last_name')
+    .in('id', profileIds);
+
+  for (const p of profiles ?? []) {
+    map.set(p.id as string, {
+      id: p.id as string,
+      email: (p.email as string | null) ?? null,
+      fullName: (p.full_name as string | null) ?? null,
+      firstName: (p.first_name as string | null) ?? null,
+      lastName: (p.last_name as string | null) ?? null,
+      roleLabel: null,
+    });
+  }
+
+  const { data: roles } = await supabase
+    .from('platform_user_roles')
+    .select('profile_id, platform_roles ( key, name )')
+    .in('profile_id', profileIds);
+
+  for (const row of roles ?? []) {
+    const pid = row.profile_id as string;
+    const pr = row.platform_roles as
+      | { key: string; name: string }
+      | { key: string; name: string }[]
+      | null;
+    const role = Array.isArray(pr) ? pr[0] : pr;
+    const actor = map.get(pid);
+    if (actor && role?.name) {
+      actor.roleLabel = role.name;
+    }
+  }
+
+  return map;
+}
+
 export async function listPharmacyBillingAudit(
   pharmacyId: string,
   limit = 40
 ): Promise<
-  | { ok: true; entries: PharmacyBillingAuditEntry[] }
+  | { ok: true; entries: EnrichedBillingAuditEntry[] }
   | { ok: false; error: string }
 > {
   if (!(await canWritePharmacyBilling())) {
@@ -89,7 +138,7 @@ export async function listPharmacyBillingAudit(
     return { ok: false, error: 'No se ha podido cargar el historial.' };
   }
 
-  const entries: PharmacyBillingAuditEntry[] = (data ?? []).map((row) => ({
+  const raw: PharmacyBillingAuditEntry[] = (data ?? []).map((row) => ({
     id: row.id as string,
     pharmacyId: (row.pharmacy_id as string | null) ?? null,
     changedBy: (row.changed_by as string | null) ?? null,
@@ -100,5 +149,15 @@ export async function listPharmacyBillingAudit(
     afterRow: (row.after_row as Record<string, unknown> | null) ?? null,
   }));
 
-  return { ok: true, entries };
+  const actorIds = Array.from(
+    new Set(
+      raw.map((e) => e.changedBy).filter((id): id is string => Boolean(id))
+    )
+  );
+  const actors = await loadAuditActors(actorIds);
+
+  return {
+    ok: true,
+    entries: raw.map((e) => enrichBillingAuditEntry(e, actors)),
+  };
 }

@@ -91,10 +91,8 @@ import type { PharmacyHomeEntrypoint } from '@/lib/pharmacies/pharmacy-home-entr
 import { pharmacyPrintPublicUrl } from '@/lib/pharmacies/print-entrypoint-url';
 import type { PharmacyOrderSummary } from '@/lib/orders/types';
 import type { SaCustomerRow } from '@/lib/platform/sa-customers';
-import type {
-  PharmacyBillingAuditEntry,
-  PharmacyBillingProfile,
-} from '@/lib/pharmacies/billing-profile';
+import type { PharmacyBillingProfile } from '@/lib/pharmacies/billing-profile';
+import type { EnrichedBillingAuditEntry } from '@/lib/pharmacies/billing-audit-display';
 import type { CommercialInvoiceDraftRow } from '@/lib/commercial/invoice-draft-queries';
 
 const tabs = [
@@ -307,7 +305,7 @@ export function PharmacyDetailClient({
   billingProfile?: PharmacyBillingProfile | null;
   billingCanRevealBank?: boolean;
   billingCanWrite?: boolean;
-  billingAudit?: PharmacyBillingAuditEntry[];
+  billingAudit?: EnrichedBillingAuditEntry[];
   invoiceDrafts?: CommercialInvoiceDraftRow[];
   issuerLegalComplete?: boolean;
 }) {
@@ -316,6 +314,7 @@ export function PharmacyDetailClient({
   const [activeTab, setActiveTab] = React.useState(() =>
     tabs.some((t) => t.id === initialTab) ? initialTab : 'general'
   );
+
   const [editingGeneral, setEditingGeneral] = React.useState(false);
   const [editingPersonalization, setEditingPersonalization] =
     React.useState(false);
@@ -409,6 +408,37 @@ export function PharmacyDetailClient({
     setSaving(false);
   }
 
+  function selectTab(tabId: (typeof tabs)[number]['id']) {
+    setActiveTab(tabId);
+    cancelEdit();
+    setSuccess(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', tabId);
+      window.history.replaceState(
+        null,
+        '',
+        `${url.pathname}?${url.searchParams.toString()}`
+      );
+    }
+  }
+
+  function refreshKeepingView() {
+    const y = typeof window !== 'undefined' ? window.scrollY : 0;
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', activeTab);
+      window.history.replaceState(
+        null,
+        '',
+        `${url.pathname}?${url.searchParams.toString()}`
+      );
+    }
+    router.refresh();
+    window.setTimeout(() => window.scrollTo({ top: y }), 50);
+    window.setTimeout(() => window.scrollTo({ top: y }), 250);
+  }
+
   async function saveGeneral() {
     if (saving) return;
     setError(null);
@@ -457,7 +487,7 @@ export function PharmacyDetailClient({
       }));
       setEditingGeneral(false);
       setSuccess('Cambios guardados correctamente.');
-      router.refresh();
+      refreshKeepingView();
     } catch {
       setError('No se han podido guardar los cambios. Inténtalo de nuevo.');
     } finally {
@@ -523,7 +553,7 @@ export function PharmacyDetailClient({
       }));
       setEditingPersonalization(false);
       setSuccess('Personalización guardada correctamente.');
-      router.refresh();
+      refreshKeepingView();
     } catch {
       setError('No se han podido guardar los cambios. Inténtalo de nuevo.');
     } finally {
@@ -649,11 +679,7 @@ export function PharmacyDetailClient({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    cancelEdit();
-                    setSuccess(null);
-                  }}
+                  onClick={() => selectTab(tab.id)}
                   className={cn(
                     'flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors',
                     active
@@ -1519,7 +1545,7 @@ export function PharmacyDetailClient({
               : `Plan actualizado a ${plan.name}.`
           );
           setError(null);
-          router.refresh();
+          refreshKeepingView();
         }}
       />
     </div>
