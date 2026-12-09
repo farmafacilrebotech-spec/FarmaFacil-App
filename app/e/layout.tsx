@@ -44,11 +44,9 @@ export default function PublicEntrypointLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // overflow-x-clip (no hidden): evita scroll horizontal sin crear scrollport
+  // que rompería position:sticky de la cabecera cliente.
   return (
-    {/*
-      overflow-x-clip (no hidden): evita scroll horizontal sin crear scrollport,
-      que rompería position:sticky de la cabecera cliente.
-    */}
     <div className="min-h-screen min-w-0 overflow-x-clip">{children}</div>
   );
 }
