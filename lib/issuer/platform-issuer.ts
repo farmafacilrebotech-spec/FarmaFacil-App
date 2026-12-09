@@ -89,33 +89,32 @@ export async function loadCurrentIssuerProfile(
 ): Promise<PlatformIssuerProfileRow | null> {
   const { data, error } = await supabase
     .from('platform_issuer_profile')
-    .select(
-      [
-        'id',
-        'commercial_name',
-        'legal_name',
-        'tax_id',
-        'fiscal_address',
-        'phone',
-        'billing_email',
-        'web',
-        'bank_iban',
-        'bank_holder',
-        'bank_bic',
-        'commercial_registry',
-        'representative_name',
-        'representative_nif',
-        'representative_title',
-        'invoice_series_prefix',
-        'notes',
-        'is_current',
-      ].join(', ')
-    )
+    .select('*')
     .eq('is_current', true)
     .maybeSingle();
 
   if (error || !data) return null;
-  return data as PlatformIssuerProfileRow;
+  const row = data as unknown as Record<string, unknown>;
+  return {
+    id: String(row.id),
+    commercial_name: (row.commercial_name as string | null) ?? null,
+    legal_name: (row.legal_name as string | null) ?? null,
+    tax_id: (row.tax_id as string | null) ?? null,
+    fiscal_address: (row.fiscal_address as string | null) ?? null,
+    phone: (row.phone as string | null) ?? null,
+    billing_email: (row.billing_email as string | null) ?? null,
+    web: (row.web as string | null) ?? null,
+    bank_iban: (row.bank_iban as string | null) ?? null,
+    bank_holder: (row.bank_holder as string | null) ?? null,
+    bank_bic: (row.bank_bic as string | null) ?? null,
+    commercial_registry: (row.commercial_registry as string | null) ?? null,
+    representative_name: (row.representative_name as string | null) ?? null,
+    representative_nif: (row.representative_nif as string | null) ?? null,
+    representative_title: (row.representative_title as string | null) ?? null,
+    invoice_series_prefix: (row.invoice_series_prefix as string | null) ?? null,
+    notes: (row.notes as string | null) ?? null,
+    is_current: Boolean(row.is_current),
+  };
 }
 
 /** Snapshot seguro para facturas/contratos (sin reutilizar IBAN en UI pública). */
