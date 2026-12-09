@@ -82,7 +82,9 @@ Leyenda: **S** superada con evidencia · **PM** pendiente manual · **PA** pendi
 | QA-121 | Estados técnicos no visibles al cliente | **S** (unit) / **PM** (UI) | `orderStatusLabel('request_pending')` → «Pendiente de confirmar»; tests 13+ |
 | QA-122 | Precios desconocidos ≠ Gratis/0 € | **S** (unit) / **PM** | `price-display` + `public_qr-display`: 0 sin confirmación = pendiente |
 | QA-123 | Seguimiento QR invitado `/o` | **PM** | Flujo implementado; smoke manual P1–P7 kit estabilización |
-| QA-124 | QR se actualiza tras entrega/devolución | **S** (unit poll) / **PM** | `shouldPollOrder` visible también en `delivered` |
+| QA-124 | QR / Mis pedidos se actualizan tras cambios | **S** (unit) / **PM** | `/o` poll 4s; **09/12:** Mis pedidos poll 4s + avisos listo/presupuesto expreso. Validar PWA visible |
+| QA-139 | Campana farmacia + sonido nuevos pedidos | **S** (código) / **PM** | Causa: sonido off + Autoplay. Fix: preferencia on, `AudioContext.resume`, Probar, anti-duplicados, poll 10s |
+| QA-149 | Vercel Toolbar en STAGING | **S** | `VERCEL_PREVIEW_FEEDBACK_ENABLED=0` en farmafacil-staging (prod+preview). Sin CSS. Prod app sin toolbar inyectada |
 | QA-150 | Aislamiento multifarmacia carrito/catálogo/pedidos | **PM** | Dos farmacias activas preparadas (§5) |
 
 ### 2.2 Resto QA-01…QA-150 (resumen operativo)

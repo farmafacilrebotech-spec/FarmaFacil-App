@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Bell } from 'lucide-react';
+import { Bell, Volume2, VolumeX } from 'lucide-react';
 
 import { useOpsNotifications } from '@/components/pharmacy-tenant/ops-notifications-provider';
 import { Button } from '@/components/ui/button';
@@ -15,15 +15,22 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { OpsNotificationItem } from '@/lib/pharmacy/ops-notifications-shared';
+import {
+  playNotificationChime,
+  unlockNotificationAudio,
+} from '@/lib/ui/notification-chime';
 import { cn } from '@/lib/utils';
 
 const SOUND_KEY = (pharmacyId: string) =>
   `ff:ops-notif:${pharmacyId}:sound`;
 const READ_KEY = (pharmacyId: string) => `ff:ops-notif:${pharmacyId}:readIds`;
+/** Ids ya sonados (anti-duplicado entre polls/recargas). */
+const SOUNDED_KEY = (pharmacyId: string) =>
+  `ff:ops-notif:${pharmacyId}:soundedIds`;
 
-function loadReadIds(pharmacyId: string): Set<string> {
+function loadIdSet(key: string): Set<string> {
   try {
-    const raw = localStorage.getItem(READ_KEY(pharmacyId));
+    const raw = localStorage.getItem(key);
     if (!raw) return new Set();
     const arr = JSON.parse(raw) as unknown;
     return new Set(Array.isArray(arr) ? arr.map(String) : []);
@@ -32,9 +39,9 @@ function loadReadIds(pharmacyId: string): Set<string> {
   }
 }
 
-function saveReadIds(pharmacyId: string, ids: Set<string>) {
-  const trimmed = Array.from(ids).slice(-80);
-  localStorage.setItem(READ_KEY(pharmacyId), JSON.stringify(trimmed));
+function saveIdSet(key: string, ids: Set<string>, max = 120) {
+  const trimmed = Array.from(ids).slice(-max);
+  localStorage.setItem(key, JSON.stringify(trimmed));
 }
 
 function formatWhen(iso: string): string {
@@ -56,48 +63,56 @@ function formatWhen(iso: string): string {
 export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
   const { snapshot } = useOpsNotifications();
   const [readIds, setReadIds] = React.useState<Set<string>>(new Set());
-  const [soundOn, setSoundOn] = React.useState(false);
+  /** Preferencia: on por defecto; solo off si el usuario lo guarda explícitamente. */
+  const [soundOn, setSoundOn] = React.useState(true);
+  const [soundHint, setSoundHint] = React.useState<string | null>(null);
   const knownIdsRef = React.useRef<Set<string>>(new Set());
+  const soundedIdsRef = React.useRef<Set<string>>(new Set());
   const primedRef = React.useRef(false);
 
   React.useEffect(() => {
-    setReadIds(loadReadIds(pharmacyId));
+    setReadIds(loadIdSet(READ_KEY(pharmacyId)));
+    soundedIdsRef.current = loadIdSet(SOUNDED_KEY(pharmacyId));
     try {
-      setSoundOn(localStorage.getItem(SOUND_KEY(pharmacyId)) === '1');
+      const raw = localStorage.getItem(SOUND_KEY(pharmacyId));
+      // Ausente → on (piloto). Solo '0' desactiva.
+      setSoundOn(raw !== '0');
     } catch {
-      setSoundOn(false);
+      setSoundOn(true);
     }
   }, [pharmacyId]);
 
   React.useEffect(() => {
     const nextIds = new Set(snapshot.items.map((i) => i.id));
     if (primedRef.current && soundOn) {
+      const newcomers: string[] = [];
       for (const id of Array.from(nextIds)) {
-        if (!knownIdsRef.current.has(id) && !readIds.has(id)) {
-          try {
-            const Ctx =
-              window.AudioContext ||
-              (window as unknown as { webkitAudioContext: typeof AudioContext })
-                .webkitAudioContext;
-            const ctx = new Ctx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.frequency.value = 880;
-            gain.gain.value = 0.04;
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.12);
-          } catch {
-            /* ignore */
-          }
-          break;
+        if (
+          !knownIdsRef.current.has(id) &&
+          !readIds.has(id) &&
+          !soundedIdsRef.current.has(id)
+        ) {
+          newcomers.push(id);
         }
+      }
+      if (newcomers.length > 0) {
+        void (async () => {
+          const played = await playNotificationChime();
+          if (played) {
+            for (const id of newcomers) soundedIdsRef.current.add(id);
+            saveIdSet(SOUNDED_KEY(pharmacyId), soundedIdsRef.current);
+            setSoundHint(null);
+          } else {
+            setSoundHint(
+              'Activa el sonido con «Probar» (el navegador bloquea audio automático).'
+            );
+          }
+        })();
       }
     }
     knownIdsRef.current = nextIds;
     primedRef.current = true;
-  }, [snapshot.items, soundOn, readIds]);
+  }, [snapshot.items, soundOn, readIds, pharmacyId]);
 
   const unreadItems = snapshot.items.filter((i) => !readIds.has(i.id));
   const unreadCount = unreadItems.length;
@@ -106,18 +121,17 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
     const next = new Set(readIds);
     for (const item of snapshot.items) next.add(item.id);
     setReadIds(next);
-    saveReadIds(pharmacyId, next);
+    saveIdSet(READ_KEY(pharmacyId), next);
   }
 
   function markOneRead(item: OpsNotificationItem) {
     const next = new Set(readIds);
     next.add(item.id);
     setReadIds(next);
-    saveReadIds(pharmacyId, next);
+    saveIdSet(READ_KEY(pharmacyId), next);
   }
 
-  function toggleSound() {
-    const next = !soundOn;
+  function setSoundPreference(next: boolean) {
     setSoundOn(next);
     try {
       localStorage.setItem(SOUND_KEY(pharmacyId), next ? '1' : '0');
@@ -126,10 +140,24 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
     }
   }
 
+  async function onTestSound() {
+    await unlockNotificationAudio();
+    const ok = await playNotificationChime();
+    if (ok) {
+      setSoundPreference(true);
+      setSoundHint('Sonido activado.');
+    } else {
+      setSoundHint('No se pudo reproducir. Revisa el silencio del dispositivo.');
+    }
+  }
+
   return (
     <DropdownMenu
       onOpenChange={(open) => {
-        if (open) markAllRead();
+        if (open) {
+          void unlockNotificationAudio();
+          markAllRead();
+        }
       }}
     >
       <DropdownMenuTrigger asChild>
@@ -142,6 +170,9 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
               ? `${unreadCount} avisos sin leer`
               : 'Notificaciones'
           }
+          onPointerDown={() => {
+            void unlockNotificationAudio();
+          }}
         >
           <Bell className="h-[18px] w-[18px]" />
           {unreadCount > 0 ? (
@@ -157,15 +188,32 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
         collisionPadding={12}
         className="w-80 max-w-[calc(100vw-1.5rem)]"
       >
-        <DropdownMenuLabel className="flex items-center justify-between gap-2 font-normal">
-          <span className="text-sm font-semibold">Avisos operativos</span>
+        <DropdownMenuLabel className="flex flex-col gap-2 font-normal">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">Avisos operativos</span>
+            <button
+              type="button"
+              onClick={() => setSoundPreference(!soundOn)}
+              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+            >
+              {soundOn ? (
+                <Volume2 className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" aria-hidden />
+              )}
+              Sonido: {soundOn ? 'on' : 'off'}
+            </button>
+          </div>
           <button
             type="button"
-            onClick={toggleSound}
-            className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+            onClick={() => void onTestSound()}
+            className="self-start rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
           >
-            Sonido: {soundOn ? 'on' : 'off'}
+            Probar sonido
           </button>
+          {soundHint ? (
+            <p className="text-[11px] leading-snug text-amber-800">{soundHint}</p>
+          ) : null}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {snapshot.items.length === 0 ? (

@@ -51,6 +51,11 @@ export type CustomerOrderSummary = {
   customerName: string | null;
   productCount: number | null;
   unitCount: number | null;
+  /**
+   * Presupuesto expreso vivo (requires_decision, no consumido).
+   * Ausente/false si RPC pre-131.
+   */
+  expressQuotePending?: boolean;
 };
 
 export async function getCustomerProfile(): Promise<
@@ -225,6 +230,7 @@ export async function listCustomerOrders(): Promise<
         r.unitCount != null && Number.isFinite(Number(r.unitCount))
           ? Number(r.unitCount)
           : null,
+      expressQuotePending: r.expressQuotePending === true,
     })),
   };
 }
