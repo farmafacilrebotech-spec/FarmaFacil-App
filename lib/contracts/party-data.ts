@@ -2,6 +2,10 @@ import type {
   ContractPartyFarmafacil,
   ContractPartyPharmacy,
 } from './types.ts';
+import {
+  partyFromIssuerProfile,
+  type PlatformIssuerProfileRow,
+} from '../issuer/platform-issuer.ts';
 
 function trimOrNull(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
@@ -22,14 +26,78 @@ export type RebotechStatusBlock = {
 
 /**
  * Datos de ReBoTech / FarmaFácil.
- * No inventa CIF, domicilio ni representación. Solo usa STATUS + env confirmados.
+ * Preferencia: platform_issuer_profile → env confirmado → STATUS.
+ * No inventa CIF, domicilio ni representación.
  */
 export function loadFarmafacilParty(input: {
   rebotech?: RebotechStatusBlock | null;
   env?: NodeJS.ProcessEnv;
+  /** Fuente canónica (Sistema → Configuración → Datos del emisor). */
+  issuer?: Partial<PlatformIssuerProfileRow> | null;
 }): ContractPartyFarmafacil {
   const env = input.env ?? process.env;
   const st = input.rebotech ?? {};
+  const issuer = input.issuer ?? null;
+
+  if (issuer) {
+    const fromIssuer = partyFromIssuerProfile(issuer);
+    // Env solo refuerza confirmación si aporta los mismos campos verificados
+    const envConfirmed = trimOrNull(env.FF_REBOTECH_LEGAL_CONFIRMED) === 'true';
+    if (fromIssuer.entityConfirmed) {
+      return {
+        ...fromIssuer,
+        entityConfirmed: true,
+      };
+    }
+    // Completar huecos del emisor con STATUS/env sin inventar
+    const legalName =
+      fromIssuer.legalName !== 'ReBoTech Solutions, S.L.'
+        ? fromIssuer.legalName
+        : trimOrNull(env.FF_LEGAL_NAME) ??
+          trimOrNull(st.legalName) ??
+          trimOrNull(st.provisionalLegalName) ??
+          fromIssuer.legalName;
+    const cif =
+      fromIssuer.cif ?? trimOrNull(env.FF_CIF) ?? trimOrNull(st.cif);
+    const address =
+      fromIssuer.address ??
+      trimOrNull(env.FF_LEGAL_ADDRESS) ??
+      trimOrNull(st.address);
+    const representativeName =
+      fromIssuer.representativeName ??
+      trimOrNull(env.FF_REPRESENTATIVE_NAME) ??
+      trimOrNull(st.representativeName);
+    const representativeNif =
+      fromIssuer.representativeNif ??
+      trimOrNull(env.FF_REPRESENTATIVE_NIF) ??
+      trimOrNull(st.representativeNif);
+    const representativeTitle =
+      fromIssuer.representativeTitle ??
+      trimOrNull(env.FF_REPRESENTATIVE_TITLE) ??
+      trimOrNull(st.representativeTitle);
+    const hasAllLegal =
+      Boolean(cif) &&
+      Boolean(address) &&
+      Boolean(representativeName) &&
+      Boolean(representativeNif) &&
+      Boolean(representativeTitle) &&
+      Boolean(
+        trimOrNull(issuer.legal_name) ??
+          trimOrNull(env.FF_LEGAL_NAME) ??
+          trimOrNull(st.legalName)
+      );
+    return {
+      legalName,
+      cif,
+      address,
+      representativeName,
+      representativeNif,
+      representativeTitle,
+      entityConfirmed:
+        hasAllLegal &&
+        (envConfirmed || st.entityConfirmed === true || fromIssuer.entityConfirmed),
+    };
+  }
 
   const legalName =
     trimOrNull(env.FF_LEGAL_NAME) ??

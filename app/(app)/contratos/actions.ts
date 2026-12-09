@@ -57,6 +57,75 @@ export async function previewContractAction(
   return previewContractForQuote(input);
 }
 
+/** Autocompleta firmante y datos fiscales desde Facturación y cobros. */
+export async function getContractSignerDefaultsAction(quoteId: string): Promise<
+  | {
+      ok: true;
+      pharmacySignerName: string;
+      pharmacySignerNif: string;
+      pharmacySignerTitle: string;
+      legalName: string | null;
+      taxId: string | null;
+      billingEmail: string | null;
+      source: 'billing_profile' | 'none';
+    }
+  | { ok: false; error: string }
+> {
+  if (!(await canManageCommercialContracts())) {
+    return { ok: false, error: 'Sin permiso.' };
+  }
+  const loaded = await loadAcceptedQuoteForContract(quoteId);
+  if (!loaded.ok) return loaded;
+
+  const pharmacyId = loaded.quote.pharmacyId;
+  if (!pharmacyId) {
+    return {
+      ok: true,
+      pharmacySignerName: '',
+      pharmacySignerNif: '',
+      pharmacySignerTitle: '',
+      legalName: null,
+      taxId: null,
+      billingEmail: null,
+      source: 'none',
+    };
+  }
+
+  const supabase = createClient();
+  const { data } = await supabase
+    .from('pharmacy_billing_profiles')
+    .select(
+      'legal_name, tax_id, billing_email, representative_name, representative_nif, representative_title'
+    )
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+
+  if (!data) {
+    return {
+      ok: true,
+      pharmacySignerName: '',
+      pharmacySignerNif: '',
+      pharmacySignerTitle: '',
+      legalName: loaded.pharmacy?.legal_name ?? null,
+      taxId: loaded.pharmacy?.cif ?? null,
+      billingEmail: loaded.quote.snapshot.contactEmail ?? null,
+      source: 'none',
+    };
+  }
+
+  return {
+    ok: true,
+    pharmacySignerName: (data.representative_name as string | null)?.trim() || '',
+    pharmacySignerNif: (data.representative_nif as string | null)?.trim() || '',
+    pharmacySignerTitle:
+      (data.representative_title as string | null)?.trim() || '',
+    legalName: (data.legal_name as string | null) ?? null,
+    taxId: (data.tax_id as string | null) ?? null,
+    billingEmail: (data.billing_email as string | null) ?? null,
+    source: 'billing_profile',
+  };
+}
+
 /**
  * Guarda/actualiza borrador aunque ReBoTech no esté constituida.
  * No firma ni activa servicio.
@@ -101,6 +170,7 @@ export async function upsertContractDraftAction(
     quote_reference_code: loaded.quote.referenceCode,
     pharmacy_signer_name: input.pharmacySignerName?.trim() || null,
     pharmacy_signer_nif: input.pharmacySignerNif?.trim() || null,
+    pharmacy_signer_title: input.pharmacySignerTitle?.trim() || null,
     contact_email: preview.pharmacy.contactEmail,
     missing_fields: preview.missingFields.map((m) => m.key),
     filled_snapshot: {

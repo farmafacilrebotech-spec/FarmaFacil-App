@@ -16,6 +16,12 @@ export async function saveIssuerProfileAction(input: {
   web: string;
   bankIban: string;
   bankHolder: string;
+  bankBic?: string;
+  commercialRegistry?: string;
+  representativeName?: string;
+  representativeNif?: string;
+  representativeTitle?: string;
+  invoiceSeriesPrefix?: string;
   notes: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await hasPlatformPermission('platform.subscriptions.manage'))) {
@@ -40,6 +46,12 @@ export async function saveIssuerProfileAction(input: {
     web: input.web.trim() || null,
     bank_iban: input.bankIban.trim() || null,
     bank_holder: input.bankHolder.trim() || null,
+    bank_bic: input.bankBic?.trim() || null,
+    commercial_registry: input.commercialRegistry?.trim() || null,
+    representative_name: input.representativeName?.trim() || null,
+    representative_nif: input.representativeNif?.trim() || null,
+    representative_title: input.representativeTitle?.trim() || null,
+    invoice_series_prefix: input.invoiceSeriesPrefix?.trim() || null,
     notes: input.notes.trim() || null,
     is_current: true,
     updated_by: user.id,

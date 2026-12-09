@@ -25,6 +25,8 @@ import {
   Pencil,
   CheckCircle2,
   Loader2,
+  BadgeEuro,
+  Briefcase,
 } from 'lucide-react';
 
 import type {
@@ -73,6 +75,7 @@ import { KioskDevicesPanel } from '@/components/kiosk/kiosk-devices-panel';
 import { AssistantEntitlementAdminPanel } from '@/components/kiosk/assistant-entitlement-admin-panel';
 import { PharmacyOrdersPanel } from '@/components/pharmacy-tenant/pharmacy-orders-panel';
 import { ClientesTab } from '@/components/pharmacies/tabs/clientes-tab';
+import { PharmacyBillingPanel } from '@/components/pharmacies/pharmacy-billing-panel';
 import type { PharmacyProduct } from '@/lib/pharmacies/products-types';
 import type { KioskDeviceRow } from '@/lib/kiosk/devices';
 import type {
@@ -88,17 +91,24 @@ import type { PharmacyHomeEntrypoint } from '@/lib/pharmacies/pharmacy-home-entr
 import { pharmacyPrintPublicUrl } from '@/lib/pharmacies/print-entrypoint-url';
 import type { PharmacyOrderSummary } from '@/lib/orders/types';
 import type { SaCustomerRow } from '@/lib/platform/sa-customers';
+import type {
+  PharmacyBillingAuditEntry,
+  PharmacyBillingProfile,
+} from '@/lib/pharmacies/billing-profile';
+import type { CommercialInvoiceDraftRow } from '@/lib/commercial/invoice-draft-queries';
 
 const tabs = [
   { id: 'general', label: 'General', icon: LayoutDashboard, ready: true },
   { id: 'personalizacion', label: 'Personalización', icon: Palette, ready: true },
+  { id: 'comercial', label: 'Comercial y presupuesto', icon: Briefcase, ready: true },
   { id: 'contrato', label: 'Contrato', icon: FileText, ready: true },
-  { id: 'qr', label: 'QR', icon: QrCode, ready: true },
-  { id: 'usuarios', label: 'Usuarios', icon: Users, ready: true },
-  { id: 'clientes', label: 'Clientes', icon: User, ready: true },
+  { id: 'facturacion', label: 'Facturación y cobros', icon: BadgeEuro, ready: true },
+  { id: 'usuarios', label: 'Usuarios y accesos', icon: Users, ready: true },
   { id: 'catalogo', label: 'Catálogo', icon: Pill, ready: true },
+  { id: 'qr', label: 'QR', icon: QrCode, ready: true },
   { id: 'kiosko', label: 'Kiosko', icon: MonitorSmartphone, ready: true },
   { id: 'asistente', label: 'Asistente virtual', icon: Bot, ready: true },
+  { id: 'clientes', label: 'Clientes', icon: User, ready: true },
   { id: 'pedidos', label: 'Pedidos', icon: ShoppingCart, ready: true },
   { id: 'actividad', label: 'Actividad', icon: Activity, ready: false },
 ] as const;
@@ -243,6 +253,12 @@ export function PharmacyDetailClient({
   ordersError = null,
   pharmacyCustomers = [],
   pharmacyCustomersError = null,
+  billingProfile = null,
+  billingCanRevealBank = false,
+  billingCanWrite = false,
+  billingAudit = [],
+  invoiceDrafts = [],
+  issuerLegalComplete = false,
 }: {
   /** Tab inicial estable (SSR + cliente) — evita mismatch de hidratación. */
   initialTab?: string;
@@ -286,6 +302,12 @@ export function PharmacyDetailClient({
   ordersError?: string | null;
   pharmacyCustomers?: SaCustomerRow[];
   pharmacyCustomersError?: string | null;
+  billingProfile?: PharmacyBillingProfile | null;
+  billingCanRevealBank?: boolean;
+  billingCanWrite?: boolean;
+  billingAudit?: PharmacyBillingAuditEntry[];
+  invoiceDrafts?: CommercialInvoiceDraftRow[];
+  issuerLegalComplete?: boolean;
 }) {
   const router = useRouter();
   const [pharmacy, setPharmacy] = React.useState(initialPharmacy);
@@ -1294,8 +1316,26 @@ export function PharmacyDetailClient({
           />
         )}
 
-        {activeTab === 'contrato' && (
+        {activeTab === 'comercial' && (
           <div className="space-y-6">
+            <div className="rounded-xl border border-border bg-card p-5 text-sm shadow-soft">
+              <p className="font-medium text-foreground">
+                Comercial y presupuesto
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                Presupuestos, tarifas y plazas promocionales. Aceptar un
+                presupuesto no activa servicios, no firma contratos ni genera
+                cobros.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/tarifas">Tarifas y simulador</Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/presupuestos">Presupuestos</Link>
+                </Button>
+              </div>
+            </div>
             {launchSeats ? (
               <LaunchPromoPharmacyBlock
                 pharmacyId={pharmacy.id}
@@ -1306,16 +1346,58 @@ export function PharmacyDetailClient({
                 canManage={canManageLaunchSeats}
               />
             ) : null}
-            <PharmacySubscriptionPanel
-              pharmacy={pharmacy}
-              launchSeatActive={Boolean(launchSeats?.pharmacyHasActiveSeat)}
-            />
             <ImplantationPaymentsPanel
               pharmacyId={pharmacy.id}
               canManage={canManageLaunchSeats}
             />
           </div>
         )}
+
+        {activeTab === 'contrato' && (
+          <div className="space-y-6">
+            <div className="rounded-xl border border-border bg-card p-5 text-sm shadow-soft">
+              <p className="font-medium text-foreground">Contrato</p>
+              <p className="mt-1 text-muted-foreground">
+                Borradores contractuales desde presupuesto aceptado. La firma
+                requiere datos del emisor y de la farmacia completos; no activa
+                el servicio.
+              </p>
+              <div className="mt-3">
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/contratos">Abrir espacio de contratos</Link>
+                </Button>
+              </div>
+            </div>
+            <PharmacySubscriptionPanel
+              pharmacy={pharmacy}
+              launchSeatActive={Boolean(launchSeats?.pharmacyHasActiveSeat)}
+            />
+          </div>
+        )}
+
+        {activeTab === 'facturacion' && billingProfile ? (
+          <PharmacyBillingPanel
+            pharmacyId={pharmacy.id}
+            pharmacy={{
+              name: pharmacy.name,
+              legal_name: pharmacy.legal_name,
+              cif: pharmacy.cif,
+              email: pharmacy.email,
+              phone: pharmacy.phone,
+              address_line: pharmacy.address_line,
+              postal_code: pharmacy.postal_code,
+              city: pharmacy.city,
+              province: pharmacy.province,
+              country: pharmacy.country,
+            }}
+            initialProfile={billingProfile}
+            canRevealBank={billingCanRevealBank}
+            canWrite={billingCanWrite}
+            auditEntries={billingAudit}
+            invoiceDrafts={invoiceDrafts}
+            issuerLegalComplete={issuerLegalComplete}
+          />
+        ) : null}
 
         {activeTab === 'pedidos' &&
           (ordersError ? (
@@ -1340,12 +1422,14 @@ export function PharmacyDetailClient({
 
         {activeTab !== 'general' &&
           activeTab !== 'personalizacion' &&
+          activeTab !== 'comercial' &&
           activeTab !== 'usuarios' &&
           activeTab !== 'catalogo' &&
           activeTab !== 'kiosko' &&
           activeTab !== 'asistente' &&
           activeTab !== 'qr' &&
           activeTab !== 'contrato' &&
+          activeTab !== 'facturacion' &&
           activeTab !== 'pedidos' &&
           activeTab !== 'clientes' && (
           <PendingPanel

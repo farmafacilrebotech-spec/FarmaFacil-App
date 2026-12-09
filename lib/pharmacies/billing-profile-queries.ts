@@ -1,0 +1,98 @@
+import { createClient } from '@/lib/supabase/server';
+import { hasPlatformPermission } from '@/lib/auth/platform';
+import {
+  mapBillingRow,
+  type PharmacyBillingAuditEntry,
+  type PharmacyBillingProfile,
+} from './billing-profile.ts';
+
+export async function canReadPharmacyBilling(): Promise<boolean> {
+  return (
+    (await hasPlatformPermission('platform.pharmacies.read')) ||
+    (await hasPlatformPermission('platform.subscriptions.manage')) ||
+    (await hasPlatformPermission('platform.commercial_quotes.manage'))
+  );
+}
+
+export async function canWritePharmacyBilling(): Promise<boolean> {
+  return (
+    (await hasPlatformPermission('platform.subscriptions.manage')) ||
+    (await hasPlatformPermission('platform.pharmacies.write'))
+  );
+}
+
+export async function canRevealBankData(): Promise<boolean> {
+  return canWritePharmacyBilling();
+}
+
+export async function getPharmacyBillingProfile(
+  pharmacyId: string
+): Promise<
+  | { ok: true; profile: PharmacyBillingProfile; canRevealBank: boolean }
+  | { ok: false; error: string }
+> {
+  if (!(await canReadPharmacyBilling())) {
+    return { ok: false, error: 'Sin permiso para ver datos de facturación.' };
+  }
+
+  const revealBank = await canRevealBankData();
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('pharmacy_billing_profiles')
+    .select('*')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, error: 'No se ha podido cargar el perfil de facturación.' };
+  }
+
+  return {
+    ok: true,
+    canRevealBank: revealBank,
+    profile: mapBillingRow(data as Record<string, unknown> | null, {
+      pharmacyId,
+      revealBank,
+    }),
+  };
+}
+
+export async function listPharmacyBillingAudit(
+  pharmacyId: string,
+  limit = 40
+): Promise<
+  | { ok: true; entries: PharmacyBillingAuditEntry[] }
+  | { ok: false; error: string }
+> {
+  if (!(await canWritePharmacyBilling()) &&
+      !(await hasPlatformPermission('platform.audit.read'))) {
+    return { ok: false, error: 'Sin permiso para ver el historial.' };
+  }
+
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('pharmacy_billing_profile_audit')
+    .select(
+      'id, pharmacy_id, changed_by, changed_at, reason, effective_at, before_row, after_row'
+    )
+    .eq('pharmacy_id', pharmacyId)
+    .order('changed_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    return { ok: false, error: 'No se ha podido cargar el historial.' };
+  }
+
+  const entries: PharmacyBillingAuditEntry[] = (data ?? []).map((row) => ({
+    id: row.id as string,
+    pharmacyId: (row.pharmacy_id as string | null) ?? null,
+    changedBy: (row.changed_by as string | null) ?? null,
+    changedAt: row.changed_at as string,
+    reason: (row.reason as string | null) ?? null,
+    effectiveAt: (row.effective_at as string | null) ?? null,
+    beforeRow: (row.before_row as Record<string, unknown> | null) ?? null,
+    afterRow: (row.after_row as Record<string, unknown> | null) ?? null,
+  }));
+
+  return { ok: true, entries };
+}

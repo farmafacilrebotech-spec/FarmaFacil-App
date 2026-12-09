@@ -73,36 +73,36 @@ export function collectMissingFields(input: {
     'FF_DOMICILIO',
     'Domicilio de ReBoTech',
     true,
-    'Falta FF_LEGAL_ADDRESS / STATUS.rebotech.address.',
+    'Falta domicilio en Sistema → Datos del emisor (o FF_LEGAL_ADDRESS).',
     Boolean(ff.address),
-    'Configuración de plataforma (env / STATUS)'
+    'Sistema → Configuración → Datos del emisor'
   );
   pushMissing(
     missing,
     'FF_REPRESENTANTE',
     'Representante de ReBoTech',
     true,
-    'Falta FF_REPRESENTATIVE_NAME.',
+    'Falta representante en Datos del emisor.',
     Boolean(ff.representativeName),
-    'Configuración de plataforma (env / STATUS)'
+    'Sistema → Configuración → Datos del emisor'
   );
   pushMissing(
     missing,
     'FF_REPRESENTANTE_NIF',
     'DNI/NIE del representante ReBoTech',
     true,
-    'Falta FF_REPRESENTATIVE_NIF.',
+    'Falta NIF del representante en Datos del emisor.',
     Boolean(ff.representativeNif),
-    'Configuración de plataforma (env / STATUS)'
+    'Sistema → Configuración → Datos del emisor'
   );
   pushMissing(
     missing,
     'FF_CARGO_REPRESENTANTE',
     'Cargo del representante ReBoTech',
     true,
-    'Falta FF_REPRESENTATIVE_TITLE.',
+    'Falta cargo del representante en Datos del emisor.',
     Boolean(ff.representativeTitle),
-    'Configuración de plataforma (env / STATUS)'
+    'Sistema → Configuración → Datos del emisor'
   );
 
   pushMissing(
@@ -110,54 +110,54 @@ export function collectMissingFields(input: {
     'FARMACIA_RAZON_SOCIAL',
     'Nombre legal de la farmacia',
     true,
-    'Completa legal_name (o name) en la ficha de farmacia.',
+    'Completa razón social en Facturación y cobros (o General).',
     Boolean(ph.legalName),
-    'Ficha de farmacia → Datos generales'
+    'Ficha farmacia → Facturación y cobros'
   );
   pushMissing(
     missing,
     'FARMACIA_CIF',
     'CIF de la farmacia',
     true,
-    'Completa el CIF en la ficha; no se inventa.',
+    'Completa el NIF/CIF en Facturación y cobros; no se inventa.',
     Boolean(ph.cif),
-    'Ficha de farmacia → Datos generales'
+    'Ficha farmacia → Facturación y cobros'
   );
   pushMissing(
     missing,
     'FARMACIA_DOMICILIO',
-    'Dirección de la farmacia',
+    'Domicilio fiscal de la farmacia',
     true,
-    'Completa address_line / ciudad en la ficha.',
+    'Completa domicilio fiscal en Facturación y cobros.',
     Boolean(ph.address),
-    'Ficha de farmacia → Datos generales'
+    'Ficha farmacia → Facturación y cobros'
   );
   pushMissing(
     missing,
     'FARMACIA_REPRESENTANTE',
     'Representante de la farmacia',
     true,
-    'Indica el representante al preparar el contrato.',
+    'Indica el representante en Facturación y cobros o al preparar el contrato.',
     Boolean(ph.representativeName),
-    'Pantalla Contratos (campo representante)'
+    'Facturación y cobros / Contratos'
   );
   pushMissing(
     missing,
     'FARMACIA_REPRESENTANTE_NIF',
     'NIF del representante de la farmacia',
     true,
-    'Indica el NIF del representante al preparar el contrato.',
+    'Indica el NIF del representante en Facturación y cobros.',
     Boolean(ph.representativeNif),
-    'Pantalla Contratos (campo NIF)'
+    'Facturación y cobros / Contratos'
   );
   pushMissing(
     missing,
     'FARMACIA_CARGO',
     'Cargo del representante de la farmacia',
     true,
-    'Indica el cargo/condición del firmante.',
+    'Indica el cargo/condición del firmante en Facturación y cobros.',
     Boolean(ph.representativeTitle),
-    'Pantalla Contratos (campo cargo)'
+    'Facturación y cobros / Contratos'
   );
   pushMissing(
     missing,

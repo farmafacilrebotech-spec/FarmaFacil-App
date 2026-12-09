@@ -40,19 +40,33 @@ import {
   isCustomerAssistantWebEnabled,
 } from '@/lib/assistant/channels';
 import { getAssistantOpenAiConfig } from '@/lib/kiosk/assistant/config';
+import {
+  getPharmacyBillingProfile,
+  listPharmacyBillingAudit,
+  canWritePharmacyBilling,
+} from '@/lib/pharmacies/billing-profile-queries';
+import { mapBillingRow } from '@/lib/pharmacies/billing-profile';
+import { listInvoiceDraftsForPharmacy } from '@/lib/commercial/invoice-draft-queries';
+import {
+  issuerLegalCompleteness,
+  loadCurrentIssuerProfile,
+} from '@/lib/issuer/platform-issuer';
+import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 const PHARMACY_TABS = [
   'general',
   'personalizacion',
+  'comercial',
   'contrato',
-  'qr',
+  'facturacion',
   'usuarios',
-  'clientes',
   'catalogo',
+  'qr',
   'kiosko',
   'asistente',
+  'clientes',
   'pedidos',
   'actividad',
 ] as const;
@@ -148,6 +162,27 @@ export default async function PharmacyDetailPage({
     host: headers().get('x-forwarded-host') ?? headers().get('host'),
   });
 
+  const [billingRes, billingAuditRes, draftsRes, billingWrite, issuerRow] =
+    await Promise.all([
+      getPharmacyBillingProfile(pharmacyId),
+      listPharmacyBillingAudit(pharmacyId),
+      listInvoiceDraftsForPharmacy(pharmacyId),
+      canWritePharmacyBilling(),
+      loadCurrentIssuerProfile(createClient()),
+    ]);
+
+  const billingProfile = billingRes.ok
+    ? billingRes.profile
+    : mapBillingRow(null, { pharmacyId, revealBank: false });
+  const billingCanRevealBank = billingRes.ok
+    ? billingRes.canRevealBank
+    : false;
+  const billingAudit = billingAuditRes.ok ? billingAuditRes.entries : [];
+  const invoiceDrafts = draftsRes.ok ? draftsRes.drafts : [];
+  const issuerLegalComplete = issuerRow
+    ? issuerLegalCompleteness(issuerRow).complete
+    : false;
+
   return (
     <PharmacyDetailClient
       initialTab={initialTab}
@@ -188,6 +223,12 @@ export default async function PharmacyDetailPage({
       ordersError={ordersError}
       pharmacyCustomers={pharmacyCustomers}
       pharmacyCustomersError={pharmacyCustomersError}
+      billingProfile={billingProfile}
+      billingCanRevealBank={billingCanRevealBank}
+      billingCanWrite={billingWrite}
+      billingAudit={billingAudit}
+      invoiceDrafts={invoiceDrafts}
+      issuerLegalComplete={issuerLegalComplete}
     />
   );
 }

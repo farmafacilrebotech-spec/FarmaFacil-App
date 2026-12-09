@@ -15,6 +15,7 @@ import { useRouter } from 'next/navigation';
 
 import {
   downloadContractPdfAction,
+  getContractSignerDefaultsAction,
   sendContractEmailAction,
   upsertContractDraftAction,
 } from '@/app/(app)/contratos/actions';
@@ -73,6 +74,24 @@ export function ContractsWorkspace({
   React.useEffect(() => {
     if (initialQuoteId) setQuoteId(initialQuoteId);
   }, [initialQuoteId]);
+
+  React.useEffect(() => {
+    if (!quoteId) return;
+    let cancelled = false;
+    void (async () => {
+      const r = await getContractSignerDefaultsAction(quoteId);
+      if (cancelled || !r.ok) return;
+      if (r.pharmacySignerName) setSignerName(r.pharmacySignerName);
+      if (r.pharmacySignerNif) setSignerNif(r.pharmacySignerNif);
+      if (r.pharmacySignerTitle) setSignerTitle(r.pharmacySignerTitle);
+      if (r.source === 'billing_profile') {
+        toast.message('Firmante autocompletado desde Facturación y cobros.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [quoteId]);
 
   const prepareInput = () => ({
     quoteId,

@@ -22,6 +22,12 @@ type Initial = {
   web: string;
   bankIban: string;
   bankHolder: string;
+  bankBic: string;
+  commercialRegistry: string;
+  representativeName: string;
+  representativeNif: string;
+  representativeTitle: string;
+  invoiceSeriesPrefix: string;
   notes: string;
 };
 
@@ -54,9 +60,11 @@ export function IssuerProfileForm({ initial }: { initial: Initial }) {
   return (
     <form onSubmit={(e) => void onSubmit(e)} className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-soft">
       <p className="text-xs text-muted-foreground">
-        Los campos fiscales vacíos son intencionados hasta disponer de datos
-        verificados (sociedad en enero). No uses ReBoTech Solutions S.L. como
-        sociedad constituida.
+        Fuente única para presupuestos, contratos y futuras facturas. Los campos
+        fiscales vacíos son intencionados hasta disponer de datos verificados
+        (sociedad en enero). No uses ReBoTech Solutions S.L. como sociedad
+        constituida. Sin datos legales completos: borradores sí; firma y emisión
+        definitiva no.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre comercial" value={form.commercialName} onChange={(v) => set('commercialName', v)} required />
@@ -65,6 +73,8 @@ export function IssuerProfileForm({ initial }: { initial: Initial }) {
         <Field label="Teléfono" value={form.phone} onChange={(v) => set('phone', v)} />
         <Field label="Email facturación" value={form.billingEmail} onChange={(v) => set('billingEmail', v)} />
         <Field label="Web" value={form.web} onChange={(v) => set('web', v)} />
+        <Field label="Registro mercantil" value={form.commercialRegistry} onChange={(v) => set('commercialRegistry', v)} />
+        <Field label="Prefijo serie factura" value={form.invoiceSeriesPrefix} onChange={(v) => set('invoiceSeriesPrefix', v)} />
       </div>
       <div className="space-y-1.5">
         <Label>Domicilio fiscal (solo si verificado)</Label>
@@ -74,9 +84,15 @@ export function IssuerProfileForm({ initial }: { initial: Initial }) {
           rows={2}
         />
       </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Representante legal" value={form.representativeName} onChange={(v) => set('representativeName', v)} />
+        <Field label="NIF representante" value={form.representativeNif} onChange={(v) => set('representativeNif', v)} />
+        <Field label="Cargo representante" value={form.representativeTitle} onChange={(v) => set('representativeTitle', v)} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="IBAN (solo si verificado)" value={form.bankIban} onChange={(v) => set('bankIban', v)} />
         <Field label="Titular cuenta" value={form.bankHolder} onChange={(v) => set('bankHolder', v)} />
+        <Field label="BIC" value={form.bankBic} onChange={(v) => set('bankBic', v)} />
       </div>
       <div className="space-y-1.5">
         <Label>Notas internas</Label>
