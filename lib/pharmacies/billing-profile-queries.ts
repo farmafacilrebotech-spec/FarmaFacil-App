@@ -7,18 +7,22 @@ import {
 } from './billing-profile.ts';
 
 export async function canReadPharmacyBilling(): Promise<boolean> {
-  return (
-    (await hasPlatformPermission('platform.pharmacies.read')) ||
-    (await hasPlatformPermission('platform.subscriptions.manage')) ||
-    (await hasPlatformPermission('platform.commercial_quotes.manage'))
-  );
+  for (const key of [
+    'platform.pharmacies.read',
+    'platform.subscriptions.manage',
+    'platform.commercial_quotes.manage',
+  ] as const) {
+    const r = await hasPlatformPermission(key);
+    if (r.ok) return true;
+  }
+  return false;
 }
 
 export async function canWritePharmacyBilling(): Promise<boolean> {
-  return (
-    (await hasPlatformPermission('platform.subscriptions.manage')) ||
-    (await hasPlatformPermission('platform.pharmacies.write'))
-  );
+  const a = await hasPlatformPermission('platform.subscriptions.manage');
+  if (a.ok) return true;
+  const b = await hasPlatformPermission('platform.pharmacies.write');
+  return b.ok;
 }
 
 export async function canRevealBankData(): Promise<boolean> {
@@ -64,9 +68,11 @@ export async function listPharmacyBillingAudit(
   | { ok: true; entries: PharmacyBillingAuditEntry[] }
   | { ok: false; error: string }
 > {
-  if (!(await canWritePharmacyBilling()) &&
-      !(await hasPlatformPermission('platform.audit.read'))) {
-    return { ok: false, error: 'Sin permiso para ver el historial.' };
+  if (!(await canWritePharmacyBilling())) {
+    const audit = await hasPlatformPermission('platform.audit.read');
+    if (!audit.ok) {
+      return { ok: false, error: 'Sin permiso para ver el historial.' };
+    }
   }
 
   const supabase = createClient();

@@ -24,7 +24,8 @@ export async function saveIssuerProfileAction(input: {
   invoiceSeriesPrefix?: string;
   notes: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await hasPlatformPermission('platform.subscriptions.manage'))) {
+  const perm = await hasPlatformPermission('platform.subscriptions.manage');
+  if (!perm.ok) {
     return { ok: false, error: 'Sin permiso para gestionar el emisor.' };
   }
   const name = input.commercialName?.trim();

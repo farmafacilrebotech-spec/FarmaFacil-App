@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function EmisorConfigPage() {
   const canManage = await hasPlatformPermission('platform.subscriptions.manage');
-  if (!canManage) {
+  if (!canManage.ok) {
     return (
       <div className="mx-auto max-w-3xl space-y-4">
         <PageHeader title="Emisor corporativo" description="Acceso restringido." />

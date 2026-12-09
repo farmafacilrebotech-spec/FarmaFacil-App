@@ -33,10 +33,10 @@ export type CommercialInvoiceDraftRow = {
 };
 
 export async function canManageInvoiceDrafts(): Promise<boolean> {
-  return (
-    (await hasPlatformPermission('platform.subscriptions.manage')) ||
-    (await hasPlatformPermission('platform.commercial_quotes.manage'))
-  );
+  const a = await hasPlatformPermission('platform.subscriptions.manage');
+  if (a.ok) return true;
+  const b = await hasPlatformPermission('platform.commercial_quotes.manage');
+  return b.ok;
 }
 
 function mapRow(raw: Record<string, unknown>): CommercialInvoiceDraftRow {
