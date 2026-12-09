@@ -43,7 +43,27 @@ export type TarifasWorkspaceProps = {
   emailDryRun?: boolean;
   /** SKUs activos con plan técnico (null = sin filtrar). */
   availableSkuKeys?: string[] | null;
+  /** Pestaña inicial (query `tab`). */
+  initialTab?: string;
+  /** Farmacia preseleccionada en el simulador (query `pharmacyId`). */
+  initialPharmacyId?: string | null;
+  /** Presupuesto a editar/revisar (query `editQuoteId`, ya resuelto en servidor). */
+  editQuote?: CommercialQuoteListItem | null;
 };
+
+export const TARIFAS_TABS = [
+  'planes',
+  'contratacion',
+  'simulador',
+  'presupuestos',
+  'pilotos',
+] as const;
+
+function normalizeTab(tab: string | undefined | null): string {
+  return (TARIFAS_TABS as readonly string[]).includes(tab ?? '')
+    ? (tab as string)
+    : 'planes';
+}
 
 export function TarifasWorkspace({
   canManageTrials,
@@ -58,11 +78,25 @@ export function TarifasWorkspace({
   emailMissing,
   emailDryRun = false,
   availableSkuKeys = null,
+  initialTab,
+  initialPharmacyId = null,
+  editQuote = null,
 }: TarifasWorkspaceProps) {
   const [config, setConfig] = React.useState<CommercialTariffConfig>(() =>
     canViewInternalCosts ? initialConfig : withoutInternalCosts(initialConfig)
   );
-  const [tab, setTab] = React.useState('planes');
+  const startTab = editQuote ? 'simulador' : normalizeTab(initialTab);
+  const [tab, setTab] = React.useState(startTab);
+  // Cada alta/edición nueva reinicia el formulario del simulador.
+  const [simulatorNonce, setSimulatorNonce] = React.useState(0);
+  const navKey = `${startTab}|${initialPharmacyId ?? ''}|${editQuote?.id ?? ''}`;
+  const lastNavKey = React.useRef(navKey);
+  React.useEffect(() => {
+    if (lastNavKey.current === navKey) return;
+    lastNavKey.current = navKey;
+    setTab(startTab);
+    setSimulatorNonce((n) => n + 1);
+  }, [navKey, startTab]);
 
   function onConfigChange(next: CommercialTariffConfig) {
     setConfig(canViewInternalCosts ? next : withoutInternalCosts(next));
@@ -111,10 +145,16 @@ export function TarifasWorkspace({
         className="mt-0 focus-visible:outline-none"
       >
         <SimulatorPanel
+          key={`${editQuote?.id ?? 'new'}|${initialPharmacyId ?? ''}|${simulatorNonce}`}
           config={config}
           pharmacies={quotePharmacies}
           canSaveQuotes={canManageQuotes}
-          onQuoteSaved={() => setTab('presupuestos')}
+          initialPharmacyId={initialPharmacyId}
+          editQuote={editQuote}
+          onQuoteSaved={() => {
+            setTab('presupuestos');
+            setSimulatorNonce((n) => n + 1);
+          }}
         />
       </TabsContent>
       <TabsContent

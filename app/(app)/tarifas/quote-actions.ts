@@ -54,6 +54,11 @@ import {
   getCorporateEmailSendMode,
 } from '@/lib/email/send-config';
 import { assertCorporateEmailRecipientsAllowed } from '@/lib/email/send-recipient-allowlist';
+import { loadCurrentIssuerProfile } from '@/lib/issuer/platform-issuer';
+import type {
+  CommercialQuotePaymentMethod,
+  QuoteSnapshotPartyFiscal,
+} from '@/lib/commercial/quote-types';
 
 function vatFromNet(netCents: number, vatBps: number): number {
   return Math.round((Math.max(0, netCents) * vatBps) / 10_000);
@@ -126,7 +131,7 @@ export async function getCommercialEmailSendReadiness(): Promise<{
   };
 }
 
-export async function saveCommercialQuoteAction(input: {
+type SaveCommercialQuoteFields = {
   pharmacyId?: string | null;
   pharmacyName?: string | null;
   clientName: string;
@@ -139,7 +144,14 @@ export async function saveCommercialQuoteAction(input: {
   onsiteInstallIncluded: boolean;
   notes?: string | null;
   validUntil?: string | null;
-}): Promise<QuoteActionResult<{ quoteId: string; referenceCode: string }>> {
+  paymentMethod?: CommercialQuotePaymentMethod | '' | null;
+  billingPeriodicity?: BillingInterval | null;
+  recipientFiscal?: QuoteSnapshotPartyFiscal | null;
+};
+
+export async function saveCommercialQuoteAction(
+  input: SaveCommercialQuoteFields
+): Promise<QuoteActionResult<{ quoteId: string; referenceCode: string }>> {
   const perm = await requireQuotesManage();
   if (!perm.ok) return perm;
 
@@ -183,6 +195,8 @@ export async function saveCommercialQuoteAction(input: {
 
   const pharmacyName = input.pharmacyName?.trim() || null;
   const resolvedClientName = clientName || pharmacyName || 'Cliente';
+  const supabase = createClient();
+  const issuerRow = await loadCurrentIssuerProfile(supabase);
 
   const docInput = {
     config,
@@ -198,12 +212,23 @@ export async function saveCommercialQuoteAction(input: {
     onsiteInstallIncluded: input.onsiteInstallIncluded,
     notes: input.notes ?? null,
     validUntil: input.validUntil?.trim() || defaultValidUntilIso(),
+    paymentMethod: input.paymentMethod || null,
+    billingPeriodicity: input.billingPeriodicity ?? input.interval,
+    recipientFiscal: input.recipientFiscal ?? null,
+    issuer: issuerRow
+      ? {
+          commercialName: issuerRow.commercial_name,
+          legalName: issuerRow.legal_name,
+          taxId: issuerRow.tax_id,
+          fiscalAddress: issuerRow.fiscal_address,
+          billingEmail: issuerRow.billing_email,
+        }
+      : null,
   };
 
   const breakdown = buildQuoteBreakdown(docInput);
   const snapshot = buildCommercialQuoteSnapshot(docInput, breakdown);
   const referenceCode = makeReferenceCode();
-  const supabase = createClient();
 
   // Compensación de implantaciones ya abonadas (farmacia vinculada).
   let compensationAllocations: Array<{
@@ -942,4 +967,448 @@ export async function sendCommercialQuoteEmailAction(input: {
 
   revalidateQuotes();
   return { ok: true, emailStatus: 'sent', to };
+}
+
+async function invalidateQuotePdfCache(
+  supabase: ReturnType<typeof createClient>,
+  quoteId: string,
+  internalNotes: string | null,
+  actorId: string | null
+) {
+  const meta = parseQuoteInternalMeta(internalNotes);
+  if (meta.pdfDocument) {
+    meta.pdfDocument = null;
+    await supabase
+      .from('commercial_quotes')
+      .update({
+        internal_notes: serializeQuoteInternalMeta(meta),
+        updated_by: actorId,
+      })
+      .eq('id', quoteId);
+  }
+  await supabase
+    .from('commercial_quote_documents')
+    .delete()
+    .eq('quote_id', quoteId);
+}
+
+/**
+ * Actualiza un presupuesto en borrador conservando la referencia.
+ * Requiere migración 138 (inmutabilidad relajada en draft).
+ */
+export async function updateCommercialQuoteDraftAction(
+  input: SaveCommercialQuoteFields & { quoteId: string }
+): Promise<QuoteActionResult<{ quoteId: string; referenceCode: string }>> {
+  const perm = await requireQuotesManage();
+  if (!perm.ok) return perm;
+
+  const quoteId = input.quoteId?.trim();
+  if (!quoteId) return { ok: false, error: 'Falta el presupuesto.' };
+
+  const clientName = input.clientName.trim();
+  const contactName = input.contactName.trim();
+  const contactEmail = input.contactEmail.trim().toLowerCase();
+  const pharmacyId = input.pharmacyId?.trim() || null;
+
+  if (!clientName && !pharmacyId) {
+    return {
+      ok: false,
+      error: 'Indica una farmacia o el nombre del cliente potencial.',
+    };
+  }
+  if (!contactName) {
+    return { ok: false, error: 'Indica la persona de contacto.' };
+  }
+  if (!contactEmail || !isValidEmail(contactEmail)) {
+    return { ok: false, error: 'Indica un email de contacto válido.' };
+  }
+  if (input.planId === 'pilot') {
+    return {
+      ok: false,
+      error:
+        'El piloto de 15 días no se guarda como presupuesto de contratación.',
+    };
+  }
+
+  const profile = await getCurrentProfile();
+  const actorId = profile.profile?.id ?? null;
+  const tariffLoad = await loadTariffConfigForSession();
+  const config = tariffLoad.config;
+  const tariffVersionId = await resolveCurrentTariffVersionId();
+  if (!tariffVersionId) {
+    return {
+      ok: false,
+      error: 'No hay una versión de tarifa vigente para asociar el presupuesto.',
+    };
+  }
+
+  const supabase = createClient();
+  const { data: existing, error: loadError } = await supabase
+    .from('commercial_quotes')
+    .select('id, status, reference_code, internal_notes')
+    .eq('id', quoteId)
+    .maybeSingle();
+
+  if (loadError || !existing) {
+    return { ok: false, error: 'Presupuesto no encontrado.' };
+  }
+  if ((existing.status as string) !== 'draft') {
+    return {
+      ok: false,
+      error:
+        'Solo se pueden editar presupuestos en borrador. Crea una revisión si ya está enviado.',
+    };
+  }
+
+  const pharmacyName = input.pharmacyName?.trim() || null;
+  const resolvedClientName = clientName || pharmacyName || 'Cliente';
+  const issuerRow = await loadCurrentIssuerProfile(supabase);
+  const docInput = {
+    config,
+    clientName: resolvedClientName,
+    contactName,
+    contactEmail,
+    pharmacyId,
+    pharmacyName,
+    planId: input.planId,
+    interval: input.interval,
+    cohortPricing: input.cohortPricing,
+    kioskCount: input.kioskCount,
+    onsiteInstallIncluded: input.onsiteInstallIncluded,
+    notes: input.notes ?? null,
+    validUntil: input.validUntil?.trim() || defaultValidUntilIso(),
+    paymentMethod: input.paymentMethod || null,
+    billingPeriodicity: input.billingPeriodicity ?? input.interval,
+    recipientFiscal: input.recipientFiscal ?? null,
+    issuer: issuerRow
+      ? {
+          commercialName: issuerRow.commercial_name,
+          legalName: issuerRow.legal_name,
+          taxId: issuerRow.tax_id,
+          fiscalAddress: issuerRow.fiscal_address,
+          billingEmail: issuerRow.billing_email,
+        }
+      : null,
+  };
+
+  const breakdown = buildQuoteBreakdown(docInput);
+  const snapshot = buildCommercialQuoteSnapshot(docInput, breakdown);
+  const meta = appendStatusHistory(
+    parseQuoteInternalMeta(existing.internal_notes as string | null),
+    {
+      at: new Date().toISOString(),
+      from: 'draft',
+      to: 'draft',
+      by: actorId,
+      note: 'Borrador actualizado desde el simulador (PDF anterior invalidado)',
+    }
+  );
+  meta.pdfDocument = null;
+
+  const { error: updError } = await supabase
+    .from('commercial_quotes')
+    .update({
+      prospect_name: resolvedClientName,
+      pharmacy_id: pharmacyId,
+      commercial_sku_key: input.planId,
+      billing_interval: input.interval,
+      kiosk_count: breakdown.kioskCount,
+      tariff_version_id: tariffVersionId,
+      snapshot,
+      one_time_net_cents: snapshot.breakdown.oneTimeNetCents,
+      one_time_vat_cents: snapshot.breakdown.oneTimeVatCents,
+      one_time_gross_cents: snapshot.breakdown.oneTimeGrossCents,
+      recurring_net_cents: snapshot.breakdown.recurringNetCents,
+      recurring_vat_cents: snapshot.breakdown.recurringVatCents,
+      recurring_gross_cents: snapshot.breakdown.recurringGrossCents,
+      first_year_net_cents: snapshot.breakdown.firstYearNetCents,
+      first_year_vat_cents: snapshot.breakdown.firstYearVatCents,
+      first_year_gross_cents: snapshot.breakdown.firstYearGrossCents,
+      valid_until: snapshot.validUntil,
+      notes: snapshot.notes,
+      internal_notes: serializeQuoteInternalMeta(meta),
+      updated_by: actorId,
+    })
+    .eq('id', quoteId)
+    .eq('status', 'draft');
+
+  if (updError) {
+    console.error('[commercial-quotes] draft update', updError.code, updError.message);
+    return {
+      ok: false,
+      error:
+        updError.message?.includes('immutable') ||
+        updError.code === '23514'
+          ? 'No se pudo actualizar el borrador (¿migración 138 aplicada?).'
+          : 'No se ha podido actualizar el borrador.',
+    };
+  }
+
+  await supabase.from('commercial_quote_lines').delete().eq('quote_id', quoteId);
+  const lines = buildCommercialQuoteLines(snapshot);
+  if (lines.length > 0) {
+    await supabase.from('commercial_quote_lines').insert(
+      lines.map((l) => ({
+        quote_id: quoteId,
+        line_type: l.lineType,
+        description: l.description,
+        quantity: l.quantity,
+        unit_cents: l.unitCents,
+        line_net_cents: l.lineNetCents,
+        sort_order: l.sortOrder,
+        metadata: l.metadata ?? {},
+      }))
+    );
+  }
+  await invalidateQuotePdfCache(
+    supabase,
+    quoteId,
+    existing.internal_notes as string | null,
+    actorId
+  );
+
+  revalidateQuotes(quoteId);
+  return {
+    ok: true,
+    quoteId,
+    referenceCode: (existing.reference_code as string) || '',
+  };
+}
+
+export async function duplicateCommercialQuoteAction(input: {
+  quoteId: string;
+}): Promise<QuoteActionResult<{ quoteId: string; referenceCode: string }>> {
+  const perm = await requireQuotesManage();
+  if (!perm.ok) return perm;
+
+  const supabase = createClient();
+  const profile = await getCurrentProfile();
+  const actorId = profile.profile?.id ?? null;
+
+  const { data: row, error } = await supabase
+    .from('commercial_quotes')
+    .select('*')
+    .eq('id', input.quoteId)
+    .maybeSingle();
+  if (error || !row) {
+    return { ok: false, error: 'Presupuesto no encontrado.' };
+  }
+
+  const referenceCode = makeReferenceCode();
+  const snap = row.snapshot as CommercialQuoteSnapshot;
+  const meta = appendStatusHistory(
+    { v: 1, history: [], emailSends: [] },
+    {
+      at: new Date().toISOString(),
+      from: null,
+      to: 'draft',
+      by: actorId,
+      note: `Duplicado desde ${row.reference_code ?? input.quoteId}`,
+    }
+  );
+
+  const { data: inserted, error: insError } = await supabase
+    .from('commercial_quotes')
+    .insert({
+      reference_code: referenceCode,
+      status: 'draft',
+      prospect_name: row.prospect_name,
+      pharmacy_id: row.pharmacy_id,
+      commercial_sku_key: row.commercial_sku_key,
+      billing_interval: row.billing_interval,
+      kiosk_count: row.kiosk_count,
+      tariff_version_id: row.tariff_version_id,
+      snapshot: snap,
+      one_time_net_cents: row.one_time_net_cents,
+      one_time_vat_cents: row.one_time_vat_cents,
+      one_time_gross_cents: row.one_time_gross_cents,
+      recurring_net_cents: row.recurring_net_cents,
+      recurring_vat_cents: row.recurring_vat_cents,
+      recurring_gross_cents: row.recurring_gross_cents,
+      first_year_net_cents: row.first_year_net_cents,
+      first_year_vat_cents: row.first_year_vat_cents,
+      first_year_gross_cents: row.first_year_gross_cents,
+      currency: row.currency ?? 'EUR',
+      valid_until: snap?.validUntil ?? row.valid_until,
+      notes: row.notes,
+      internal_notes: serializeQuoteInternalMeta(meta),
+      revision_number: 1,
+      supersedes_quote_id: null,
+      created_by: actorId,
+      updated_by: actorId,
+    })
+    .select('id')
+    .maybeSingle();
+
+  if (insError || !inserted?.id) {
+    console.error('[commercial-quotes] duplicate', insError?.code, insError?.message);
+    return { ok: false, error: 'No se ha podido duplicar el presupuesto.' };
+  }
+
+  revalidateQuotes(inserted.id as string);
+  return {
+    ok: true,
+    quoteId: inserted.id as string,
+    referenceCode,
+  };
+}
+
+/**
+ * Crea una revisión trazable desde un presupuesto enviado (nuevo borrador).
+ * Conserva el original; no modifica aceptados.
+ */
+export async function createCommercialQuoteRevisionAction(input: {
+  quoteId: string;
+}): Promise<QuoteActionResult<{ quoteId: string; referenceCode: string }>> {
+  const perm = await requireQuotesManage();
+  if (!perm.ok) return perm;
+
+  const supabase = createClient();
+  const profile = await getCurrentProfile();
+  const actorId = profile.profile?.id ?? null;
+
+  const { data: row, error } = await supabase
+    .from('commercial_quotes')
+    .select('*')
+    .eq('id', input.quoteId)
+    .maybeSingle();
+  if (error || !row) {
+    return { ok: false, error: 'Presupuesto no encontrado.' };
+  }
+
+  const status = row.status as CommercialQuoteStatus;
+  if (status === 'accepted') {
+    return {
+      ok: false,
+      error: 'Un presupuesto aceptado no se revisa directamente. Duplica si necesitas una nueva oferta.',
+    };
+  }
+  if (status === 'draft') {
+    return {
+      ok: false,
+      error: 'El borrador se edita en el simulador; no hace falta una revisión.',
+    };
+  }
+  if (status !== 'sent') {
+    return {
+      ok: false,
+      error: `No se puede revisar un presupuesto en estado ${status}.`,
+    };
+  }
+
+  const referenceCode = makeReferenceCode();
+  const prevRev = Number(row.revision_number) || 1;
+  const snap = row.snapshot as CommercialQuoteSnapshot;
+  const meta = appendStatusHistory(
+    { v: 1, history: [], emailSends: [] },
+    {
+      at: new Date().toISOString(),
+      from: null,
+      to: 'draft',
+      by: actorId,
+      note: `Revisión ${prevRev + 1} de ${row.reference_code ?? input.quoteId}`,
+    }
+  );
+
+  const { data: inserted, error: insError } = await supabase
+    .from('commercial_quotes')
+    .insert({
+      reference_code: referenceCode,
+      status: 'draft',
+      prospect_name: row.prospect_name,
+      pharmacy_id: row.pharmacy_id,
+      commercial_sku_key: row.commercial_sku_key,
+      billing_interval: row.billing_interval,
+      kiosk_count: row.kiosk_count,
+      tariff_version_id: row.tariff_version_id,
+      snapshot: snap,
+      one_time_net_cents: row.one_time_net_cents,
+      one_time_vat_cents: row.one_time_vat_cents,
+      one_time_gross_cents: row.one_time_gross_cents,
+      recurring_net_cents: row.recurring_net_cents,
+      recurring_vat_cents: row.recurring_vat_cents,
+      recurring_gross_cents: row.recurring_gross_cents,
+      first_year_net_cents: row.first_year_net_cents,
+      first_year_vat_cents: row.first_year_vat_cents,
+      first_year_gross_cents: row.first_year_gross_cents,
+      currency: row.currency ?? 'EUR',
+      valid_until: snap?.validUntil ?? row.valid_until,
+      notes: row.notes,
+      internal_notes: serializeQuoteInternalMeta(meta),
+      revision_number: prevRev + 1,
+      supersedes_quote_id: row.id,
+      created_by: actorId,
+      updated_by: actorId,
+    })
+    .select('id')
+    .maybeSingle();
+
+  if (insError || !inserted?.id) {
+    console.error('[commercial-quotes] revision', insError?.code, insError?.message);
+    return {
+      ok: false,
+      error:
+        insError?.message?.includes('supersedes') ||
+        insError?.code === '42703'
+          ? 'No se pudo crear la revisión (¿migración 138 aplicada?).'
+          : 'No se ha podido crear la revisión.',
+    };
+  }
+
+  revalidateQuotes(inserted.id as string);
+  return {
+    ok: true,
+    quoteId: inserted.id as string,
+    referenceCode,
+  };
+}
+
+export async function deleteCommercialQuoteDraftAction(input: {
+  quoteId: string;
+}): Promise<QuoteActionResult> {
+  const perm = await requireQuotesManage();
+  if (!perm.ok) return perm;
+
+  const supabase = createClient();
+  const { data: row, error } = await supabase
+    .from('commercial_quotes')
+    .select('id, status, reference_code')
+    .eq('id', input.quoteId)
+    .maybeSingle();
+  if (error || !row) {
+    return { ok: false, error: 'Presupuesto no encontrado.' };
+  }
+  if ((row.status as string) !== 'draft') {
+    return {
+      ok: false,
+      error: 'Solo se pueden eliminar borradores sin dependencias.',
+    };
+  }
+
+  const { count: contractCount } = await supabase
+    .from('commercial_contracts')
+    .select('id', { count: 'exact', head: true })
+    .eq('quote_id', input.quoteId);
+  if ((contractCount ?? 0) > 0) {
+    return {
+      ok: false,
+      error: 'El borrador tiene contratos asociados; anúlalo en lugar de eliminarlo.',
+    };
+  }
+
+  await supabase.from('commercial_quote_lines').delete().eq('quote_id', input.quoteId);
+  await supabase.from('commercial_quote_documents').delete().eq('quote_id', input.quoteId);
+  const { error: delError } = await supabase
+    .from('commercial_quotes')
+    .delete()
+    .eq('id', input.quoteId)
+    .eq('status', 'draft');
+
+  if (delError) {
+    console.error('[commercial-quotes] delete', delError.code, delError.message);
+    return { ok: false, error: 'No se ha podido eliminar el borrador.' };
+  }
+
+  revalidateQuotes();
+  return { ok: true };
 }

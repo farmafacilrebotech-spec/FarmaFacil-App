@@ -98,8 +98,12 @@ export default async function PresupuestosPage({
         title="Presupuestos"
         description="Presupuestos comerciales guardados. Abre la ficha para descargar, imprimir, enviar o aceptar. Aceptar no firma contrato ni activa servicios."
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/tarifas">Nuevo desde el simulador</Link>
+          <Button
+            asChild
+            size="sm"
+            className="bg-teal-600 text-white hover:bg-teal-700"
+          >
+            <Link href="/tarifas?tab=simulador">+ Nuevo presupuesto</Link>
           </Button>
         }
       />

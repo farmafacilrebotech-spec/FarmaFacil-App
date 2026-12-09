@@ -5,11 +5,16 @@ import {
   CheckCircle2,
   Download,
   FileSignature,
+  Copy,
+  FilePen,
   Loader2,
   Mail,
   Printer,
+  Trash2,
+  XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import type { CommercialQuoteListItem } from '@/lib/commercial/quote-types';
@@ -31,6 +36,7 @@ import {
   sendCommercialQuoteEmailAction,
   updateCommercialQuoteStatusAction,
 } from '@/app/(app)/tarifas/quote-actions';
+import { getOptionalQuoteAction } from '@/components/tarifas/quote-optional-actions';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -78,6 +84,8 @@ export function QuoteDetailView({
   const [busy, setBusy] = React.useState(false);
   const [sendOpen, setSendOpen] = React.useState(false);
   const [acceptOpen, setAcceptOpen] = React.useState(false);
+  const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [previewHtml, setPreviewHtml] = React.useState<string | null>(null);
   const [previewError, setPreviewError] = React.useState<string | null>(null);
 
@@ -233,6 +241,80 @@ export function QuoteDetailView({
         description: 'No se ha firmado contrato ni activado ningún servicio.',
       });
       setAcceptOpen(false);
+      router.refresh();
+    });
+  }
+
+  const isDraft = quote.status === 'draft';
+  const isSent = quote.status === 'sent';
+  const canCancelQuote =
+    canManage && canTransitionQuoteStatus(quote.status, 'cancelled');
+  const duplicateAction = getOptionalQuoteAction(
+    'duplicateCommercialQuoteAction'
+  );
+  const deleteAction = getOptionalQuoteAction('deleteCommercialQuoteDraftAction');
+  const editHref = `/tarifas?tab=simulador&editQuoteId=${encodeURIComponent(quote.id)}`;
+
+  function duplicateQuote() {
+    if (!canManage) return;
+    if (!duplicateAction) {
+      toast.error('Duplicar no está disponible todavía.', {
+        description: 'Falta la acción del servidor. No se ha creado nada.',
+      });
+      return;
+    }
+    return withLock(async () => {
+      const result = await duplicateAction({ quoteId: quote.id });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        `Presupuesto duplicado${result.referenceCode ? ` (${result.referenceCode})` : ''}.`,
+        { description: 'Se ha creado como borrador editable.' }
+      );
+      if (result.quoteId) router.push(`/presupuestos/${result.quoteId}`);
+      else router.refresh();
+    });
+  }
+
+  function confirmCancelQuote() {
+    if (!canCancelQuote) return;
+    return withLock(async () => {
+      const result = await updateCommercialQuoteStatusAction({
+        quoteId: quote.id,
+        status: 'cancelled',
+        note: 'Anulado desde la ficha del presupuesto',
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success('Presupuesto anulado.', {
+        description: 'No se ha tocado ningún servicio ni cobro.',
+      });
+      setCancelOpen(false);
+      router.refresh();
+    });
+  }
+
+  function confirmDeleteDraft() {
+    if (!canManage || !isDraft) return;
+    if (!deleteAction) {
+      toast.error('Eliminar borrador no está disponible todavía.', {
+        description: 'Falta la acción del servidor. No se ha borrado nada.',
+      });
+      return;
+    }
+    return withLock(async () => {
+      const result = await deleteAction({ quoteId: quote.id });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success('Borrador eliminado.');
+      setDeleteOpen(false);
+      router.push('/presupuestos');
       router.refresh();
     });
   }
@@ -439,6 +521,79 @@ export function QuoteDetailView({
               Aceptar presupuesto
             </Button>
           ) : null}
+          {canManage && isDraft ? (
+            <Button
+              asChild
+              size="sm"
+              className="gap-1.5 bg-teal-600 text-white hover:bg-teal-700"
+            >
+              <Link href={editHref}>
+                <FilePen className="h-4 w-4" />
+                Editar presupuesto
+              </Link>
+            </Button>
+          ) : null}
+          {canManage && isSent ? (
+            <Button
+              asChild
+              size="sm"
+              className="gap-1.5 bg-teal-600 text-white hover:bg-teal-700"
+            >
+              <Link href={editHref}>
+                <FilePen className="h-4 w-4" />
+                Crear revisión
+              </Link>
+            </Button>
+          ) : null}
+          {canManage ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={busy || !duplicateAction}
+              title={
+                duplicateAction
+                  ? 'Crear un borrador nuevo con los mismos datos'
+                  : 'Acción de servidor no disponible todavía'
+              }
+              onClick={() => void duplicateQuote()}
+            >
+              <Copy className="h-4 w-4" />
+              Duplicar
+            </Button>
+          ) : null}
+          {canCancelQuote ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={busy}
+              onClick={() => setCancelOpen(true)}
+            >
+              <XCircle className="h-4 w-4" />
+              Anular presupuesto
+            </Button>
+          ) : null}
+          {canManage && isDraft ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 text-destructive hover:text-destructive"
+              disabled={busy || !deleteAction}
+              title={
+                deleteAction
+                  ? 'Eliminar este borrador'
+                  : 'Acción de servidor no disponible todavía'
+              }
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Eliminar borrador
+            </Button>
+          ) : null}
           {quote.status === 'accepted' ? (
             <Button
               type="button"
@@ -619,6 +774,81 @@ export function QuoteDetailView({
                 </>
               ) : (
                 'Confirmar aceptación'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Anular presupuesto</DialogTitle>
+            <DialogDescription>
+              El presupuesto pasará a «Anulado» y quedará en el historial. No
+              se borra ni afecta a servicios, contratos o cobros.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setCancelOpen(false)}
+            >
+              Volver
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={busy || !canCancelQuote}
+              onClick={() => void confirmCancelQuote()}
+            >
+              {busy ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Anulando…
+                </>
+              ) : (
+                'Confirmar anulación'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar borrador</DialogTitle>
+            <DialogDescription>
+              Se eliminará definitivamente este borrador (
+              {quote.referenceCode ?? quote.id.slice(0, 8)}). Solo se pueden
+              eliminar borradores; los enviados se anulan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setDeleteOpen(false)}
+            >
+              Volver
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={busy || !canManage || !isDraft || !deleteAction}
+              onClick={() => void confirmDeleteDraft()}
+            >
+              {busy ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Eliminando…
+                </>
+              ) : (
+                'Eliminar borrador'
               )}
             </Button>
           </DialogFooter>

@@ -46,4 +46,14 @@ describe('assertCorporateEmailRecipientsAllowed', () => {
     assert.equal(r.ok, false);
     if (!r.ok) assert.match(r.error, /restringido|No permitido/i);
   });
+
+  it('permite alias + de Gmail del buzón autorizado (Aurelia QA)', () => {
+    const r = assertCorporateEmailRecipientsAllowed(
+      ['pilar.reyesbononat+aurelia-qa@gmail.com'],
+      {
+        FF_CORPORATE_EMAIL_TEST_RECIPIENTS: 'pilar.reyesbononat@gmail.com',
+      }
+    );
+    assert.equal(r.ok, true);
+  });
 });

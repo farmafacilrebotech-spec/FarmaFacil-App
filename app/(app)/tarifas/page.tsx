@@ -16,12 +16,34 @@ import { canWriteMasterCatalog } from '@/lib/commercial/master-catalog-queries';
 import { loadTariffConfigForSession } from '@/lib/commercial/tariff-queries';
 import {
   canManageCommercialQuotes,
+  getCommercialQuoteById,
   listCommercialQuotes,
   listQuotePharmacyOptions,
 } from '@/lib/commercial/quote-queries';
+import type { CommercialQuoteListItem } from '@/lib/commercial/quote-types';
 import { getCommercialEmailSendReadiness } from '@/app/(app)/tarifas/quote-actions';
 
-export default async function TarifasPage() {
+type TarifasSearchParams = {
+  tab?: string;
+  pharmacyId?: string;
+  editQuoteId?: string;
+};
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function TarifasPage({
+  searchParams,
+}: {
+  searchParams?: TarifasSearchParams;
+}) {
+  const tabParam = (searchParams?.tab ?? '').trim();
+  const pharmacyIdParam = (searchParams?.pharmacyId ?? '').trim();
+  const editQuoteIdParam = (searchParams?.editQuoteId ?? '').trim();
+  const initialPharmacyId = UUID_RE.test(pharmacyIdParam)
+    ? pharmacyIdParam
+    : null;
+
   const [
     trialsPerm,
     canWriteMaster,
@@ -43,6 +65,20 @@ export default async function TarifasPage() {
     getCommercialEmailSendReadiness(),
     loadAvailableCommercialSkuKeys(),
   ]);
+
+  // Presupuesto a editar (borrador) o revisar (enviado): lectura con permiso.
+  let editQuote: CommercialQuoteListItem | null = null;
+  if (UUID_RE.test(editQuoteIdParam) && canManageQuotes) {
+    const fromList = quotesResult.ok
+      ? quotesResult.quotes.find((q) => q.id === editQuoteIdParam)
+      : null;
+    if (fromList) {
+      editQuote = fromList;
+    } else {
+      const one = await getCommercialQuoteById(editQuoteIdParam);
+      editQuote = one.ok ? one.quote : null;
+    }
+  }
 
   const pilots = pilotsResult.ok
     ? {
@@ -91,6 +127,9 @@ export default async function TarifasPage() {
         emailMissing={emailReadiness.missing}
         emailDryRun={emailReadiness.dryRun}
         availableSkuKeys={availableSkuKeys}
+        initialTab={tabParam || undefined}
+        initialPharmacyId={initialPharmacyId}
+        editQuote={editQuote}
       />
     </div>
   );

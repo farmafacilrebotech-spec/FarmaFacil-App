@@ -47,6 +47,7 @@ import {
 } from '@/lib/pharmacies/billing-profile-queries';
 import { mapBillingRow } from '@/lib/pharmacies/billing-profile';
 import { listInvoiceDraftsForPharmacy } from '@/lib/commercial/invoice-draft-queries';
+import { listCommercialQuotesForPharmacy } from '@/lib/commercial/quote-queries';
 import {
   issuerLegalCompleteness,
   loadCurrentIssuerProfile,
@@ -162,13 +163,21 @@ export default async function PharmacyDetailPage({
     host: headers().get('x-forwarded-host') ?? headers().get('host'),
   });
 
-  const [billingRes, billingAuditRes, draftsRes, billingWrite, issuerRow] =
+  const [
+    billingRes,
+    billingAuditRes,
+    draftsRes,
+    billingWrite,
+    issuerRow,
+    pharmacyQuotesRes,
+  ] =
     await Promise.all([
       getPharmacyBillingProfile(pharmacyId),
       listPharmacyBillingAudit(pharmacyId),
       listInvoiceDraftsForPharmacy(pharmacyId),
       canWritePharmacyBilling(),
       loadCurrentIssuerProfile(createClient()),
+      listCommercialQuotesForPharmacy(pharmacyId),
     ]);
 
   const billingProfile = billingRes.ok
@@ -179,6 +188,8 @@ export default async function PharmacyDetailPage({
     : false;
   const billingAudit = billingAuditRes.ok ? billingAuditRes.entries : [];
   const invoiceDrafts = draftsRes.ok ? draftsRes.drafts : [];
+  const pharmacyQuotes = pharmacyQuotesRes.ok ? pharmacyQuotesRes.quotes : [];
+  const pharmacyQuotesAvailable = pharmacyQuotesRes.ok;
   const issuerLegalComplete = issuerRow
     ? issuerLegalCompleteness(issuerRow).complete
     : false;
@@ -229,6 +240,8 @@ export default async function PharmacyDetailPage({
       billingAudit={billingAudit}
       invoiceDrafts={invoiceDrafts}
       issuerLegalComplete={issuerLegalComplete}
+      pharmacyQuotes={pharmacyQuotes}
+      pharmacyQuotesAvailable={pharmacyQuotesAvailable}
     />
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Loader2, Save } from 'lucide-react';
+import { Loader2, Save, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 
@@ -18,9 +18,20 @@ import {
   type CommercialTariffConfig,
   type SelectableCommercialOffer,
 } from '@/lib/tarifas';
-import type { QuotePharmacyOption } from '@/lib/commercial/quote-types';
+import type {
+  CommercialQuoteListItem,
+  CommercialQuotePaymentMethod,
+  QuotePharmacyOption,
+  QuoteSnapshotPartyFiscal,
+} from '@/lib/commercial/quote-types';
 import { defaultValidUntilIso } from '@/lib/commercial/quote-document';
+import {
+  filterQuotePharmacies,
+  resolveSuggestedValue,
+  suggestionsFromPharmacyOption,
+} from '@/lib/commercial/quote-suggestions';
 import { saveCommercialQuoteAction } from '@/app/(app)/tarifas/quote-actions';
+import { getOptionalQuoteAction } from '@/components/tarifas/quote-optional-actions';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,41 +44,120 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { SuggestedField } from '@/components/pharmacies/suggested-field';
+import {
+  SUGGESTED_CLASS,
+  SuggestedField,
+} from '@/components/pharmacies/suggested-field';
 import { cn } from '@/lib/utils';
 
+const PAYMENT_METHOD_OPTIONS: Array<{
+  value: CommercialQuotePaymentMethod;
+  label: string;
+}> = [
+  { value: 'transfer', label: 'Transferencia' },
+  { value: 'direct_debit', label: 'Domiciliación' },
+  { value: 'card', label: 'Tarjeta' },
+  { value: 'other', label: 'Otra' },
+];
+
+const MAX_PHARMACY_RESULTS = 40;
+
+function asPaymentMethod(v: string | null | undefined): string {
+  return PAYMENT_METHOD_OPTIONS.some((o) => o.value === v) ? (v as string) : '';
+}
+
+function asPeriodicity(v: string | null | undefined): '' | 'monthly' | 'annual' {
+  return v === 'monthly' || v === 'annual' ? v : '';
+}
+
+type TouchedKey =
+  | 'clientName'
+  | 'contactName'
+  | 'contactEmail'
+  | 'paymentMethod'
+  | 'billingPeriodicity';
+
+const NO_TOUCHED: Record<TouchedKey, boolean> = {
+  clientName: false,
+  contactName: false,
+  contactEmail: false,
+  paymentMethod: false,
+  billingPeriodicity: false,
+};
+
+/**
+ * Simulador + alta/edición de presupuesto.
+ *
+ * Los campos de cliente/contacto/pago se resuelven como
+ * manual (tocado) > guardado en el presupuesto > sugerido de la farmacia.
+ * Al cambiar de farmacia se descartan valores manuales y sugerencias de la
+ * anterior (no se arrastra «María» de otro presupuesto).
+ *
+ * El padre debe montar este componente con `key` distinto cuando cambien
+ * `initialPharmacyId` / `editQuote` para reiniciar el formulario.
+ */
 export function SimulatorPanel({
   config,
   pharmacies = [],
   canSaveQuotes = false,
   onQuoteSaved,
+  initialPharmacyId = null,
+  editQuote = null,
 }: {
   config: CommercialTariffConfig;
   pharmacies?: QuotePharmacyOption[];
   canSaveQuotes?: boolean;
   onQuoteSaved?: (quoteId: string) => void;
+  initialPharmacyId?: string | null;
+  editQuote?: CommercialQuoteListItem | null;
   /** @deprecated La rentabilidad interna ya no se muestra en esta pantalla. */
   canViewInternalCosts?: boolean;
 }) {
   const router = useRouter();
   const lock = React.useRef(false);
-  const [pharmacyId, setPharmacyId] = React.useState<string>('none');
-  const [clientName, setClientName] = React.useState('');
-  const [contactName, setContactName] = React.useState('');
-  const [contactEmail, setContactEmail] = React.useState('');
-  const [planId, setPlanId] = React.useState<CommercialPlanId>('general');
-  const [interval, setInterval] = React.useState<BillingInterval>('monthly');
-  const [offer, setOffer] =
-    React.useState<SelectableCommercialOffer>('normal');
-  const [kioskCount, setKioskCount] = React.useState(1);
-  const [onsiteIncluded, setOnsiteIncluded] = React.useState(false);
+  const editSnap = editQuote?.snapshot ?? null;
+  const isEditingDraft = editQuote?.status === 'draft';
+  const isRevisionOfSent = Boolean(editQuote) && !isEditingDraft;
+
+  const [pharmacyId, setPharmacyId] = React.useState<string>(() => {
+    const wanted = editQuote?.pharmacyId ?? initialPharmacyId ?? null;
+    return wanted && pharmacies.some((p) => p.id === wanted) ? wanted : 'none';
+  });
+  const [pharmacyQuery, setPharmacyQuery] = React.useState('');
+  const [pickerOpen, setPickerOpen] = React.useState(
+    () => !(editQuote?.pharmacyId ?? initialPharmacyId)
+  );
+
+  // Valores manuales + flag «tocado» (el usuario escribió o limpió el campo).
+  const [manual, setManual] = React.useState<Record<TouchedKey, string>>(() => ({
+    clientName: '',
+    contactName: '',
+    contactEmail: '',
+    paymentMethod: '',
+    billingPeriodicity: '',
+  }));
+  const [touched, setTouched] =
+    React.useState<Record<TouchedKey, boolean>>(NO_TOUCHED);
+
+  const [planId, setPlanId] = React.useState<CommercialPlanId>(
+    (editSnap?.planId as CommercialPlanId | undefined) ?? 'general'
+  );
+  const [interval, setInterval] = React.useState<BillingInterval>(
+    editSnap?.interval ?? 'monthly'
+  );
+  const [offer, setOffer] = React.useState<SelectableCommercialOffer>(
+    editSnap?.cohortPricing === 'launch_2027' ? 'launch_2027' : 'normal'
+  );
+  const [kioskCount, setKioskCount] = React.useState(editSnap?.kioskCount ?? 1);
+  const [onsiteIncluded, setOnsiteIncluded] = React.useState(
+    editSnap?.onsiteInstallIncluded ?? false
+  );
   const [serviceStart, setServiceStart] = React.useState('2027-01-01');
-  const [notes, setNotes] = React.useState('');
-  const [validUntil, setValidUntil] = React.useState(defaultValidUntilIso());
+  const [notes, setNotes] = React.useState(editSnap?.notes ?? '');
+  const [validUntil, setValidUntil] = React.useState(
+    editSnap?.validUntil ?? editQuote?.validUntil ?? defaultValidUntilIso()
+  );
   const [saving, setSaving] = React.useState(false);
-  const [suggestedClientName, setSuggestedClientName] = React.useState(false);
-  const [suggestedContactEmail, setSuggestedContactEmail] =
-    React.useState(false);
 
   const plan = getPlan(config, planId);
   const isPilot = planId === 'pilot';
@@ -76,6 +166,91 @@ export function SimulatorPanel({
       ? pharmacies.find((p) => p.id === pharmacyId) ?? null
       : null;
 
+  // Los valores guardados solo valen para la misma farmacia del presupuesto editado.
+  const savedApplies =
+    Boolean(editQuote) &&
+    (editQuote?.pharmacyId ?? null) === (selectedPharmacy?.id ?? null);
+
+  const suggestions = React.useMemo(
+    () => suggestionsFromPharmacyOption(selectedPharmacy),
+    [selectedPharmacy]
+  );
+
+  const clientField = resolveSuggestedValue({
+    saved: savedApplies ? editSnap?.clientName ?? '' : '',
+    suggestion: suggestions.clientName,
+    touched: touched.clientName,
+    manual: manual.clientName,
+  });
+  const contactNameField = resolveSuggestedValue({
+    saved: savedApplies ? editSnap?.contactName ?? '' : '',
+    suggestion: suggestions.contactName,
+    touched: touched.contactName,
+    manual: manual.contactName,
+  });
+  const contactEmailField = resolveSuggestedValue({
+    saved: savedApplies ? editSnap?.contactEmail ?? '' : '',
+    suggestion: suggestions.contactEmail,
+    touched: touched.contactEmail,
+    manual: manual.contactEmail,
+  });
+  const paymentMethodField = resolveSuggestedValue({
+    saved: savedApplies ? asPaymentMethod(editSnap?.paymentMethod) : '',
+    suggestion: suggestions.paymentMethod
+      ? {
+          ...suggestions.paymentMethod,
+          value: asPaymentMethod(suggestions.paymentMethod.value),
+        }
+      : undefined,
+    touched: touched.paymentMethod,
+    manual: manual.paymentMethod,
+  });
+  const periodicityField = resolveSuggestedValue({
+    saved: savedApplies ? asPeriodicity(editSnap?.billingPeriodicity) : '',
+    suggestion: suggestions.billingPeriodicity
+      ? {
+          ...suggestions.billingPeriodicity,
+          value: asPeriodicity(suggestions.billingPeriodicity.value),
+        }
+      : undefined,
+    touched: touched.billingPeriodicity,
+    manual: manual.billingPeriodicity,
+  });
+
+  const clientName = clientField.value;
+  const contactName = contactNameField.value;
+  const contactEmail = contactEmailField.value;
+  const paymentMethod = paymentMethodField.value;
+  /** '' = sigue la periodicidad SaaS elegida. */
+  const billingPeriodicity = periodicityField.value;
+
+  function setField(key: TouchedKey, value: string) {
+    setManual((m) => ({ ...m, [key]: value }));
+    setTouched((t) => ({ ...t, [key]: true }));
+  }
+
+  function selectPharmacy(nextId: string) {
+    if (nextId !== pharmacyId) {
+      // Reinicio de cliente/contacto/pago: nada de la farmacia anterior sobrevive.
+      setManual({
+        clientName: '',
+        contactName: '',
+        contactEmail: '',
+        paymentMethod: '',
+        billingPeriodicity: '',
+      });
+      setTouched(NO_TOUCHED);
+    }
+    setPharmacyId(nextId);
+    setPharmacyQuery('');
+    setPickerOpen(false);
+  }
+
+  const filteredPharmacies = React.useMemo(
+    () => filterQuotePharmacies(pharmacies, pharmacyQuery),
+    [pharmacies, pharmacyQuery]
+  );
+
   React.useEffect(() => {
     if (isPilot) {
       setKioskCount(0);
@@ -83,30 +258,6 @@ export function SimulatorPanel({
       setOffer('normal');
     }
   }, [isPilot]);
-
-  React.useEffect(() => {
-    if (!selectedPharmacy) {
-      setSuggestedClientName(false);
-      setSuggestedContactEmail(false);
-      return;
-    }
-    setClientName((prev) => {
-      if (prev.trim()) {
-        setSuggestedClientName(false);
-        return prev;
-      }
-      setSuggestedClientName(true);
-      return selectedPharmacy.name;
-    });
-    setContactEmail((prev) => {
-      if (prev.trim() || !selectedPharmacy.email) {
-        setSuggestedContactEmail(false);
-        return prev;
-      }
-      setSuggestedContactEmail(true);
-      return selectedPharmacy.email;
-    });
-  }, [selectedPharmacy]);
 
   /** Simular/guardar no reserva plaza: cohortPricing solo fija el año 1 mostrado. */
   const quote = React.useMemo(
@@ -159,12 +310,52 @@ export function SimulatorPanel({
 
   const periodLabel = interval === 'monthly' ? 'mes' : 'año';
 
+  const updateDraftAction = getOptionalQuoteAction(
+    'updateCommercialQuoteDraftAction'
+  );
+  const revisionAction = getOptionalQuoteAction(
+    'createCommercialQuoteRevisionAction'
+  );
+  // Borrador: solo se actualiza vía acción dedicada (nunca crear otro por error).
+  const draftUpdateUnavailable = isEditingDraft && !updateDraftAction;
+
+  const saveLabel = isEditingDraft
+    ? 'Actualizar borrador'
+    : isRevisionOfSent
+      ? revisionAction
+        ? 'Crear revisión'
+        : 'Guardar como nuevo presupuesto'
+      : 'Guardar presupuesto';
+
+  function buildRecipientFiscal(): QuoteSnapshotPartyFiscal | null {
+    if (selectedPharmacy) {
+      return {
+        legalName: selectedPharmacy.legalName || selectedPharmacy.name || null,
+        taxId: selectedPharmacy.taxId || selectedPharmacy.cif || null,
+        addressLine: selectedPharmacy.fiscalAddressLine,
+        postalCode: selectedPharmacy.fiscalPostalCode,
+        city: selectedPharmacy.fiscalCity,
+        province: selectedPharmacy.fiscalProvince,
+        country: selectedPharmacy.fiscalCountry,
+      };
+    }
+    return savedApplies ? editSnap?.recipientFiscal ?? null : null;
+  }
+
   async function onSave() {
     if (!canSaveQuotes || lock.current || isPilot) return;
+    if (draftUpdateUnavailable) {
+      toast.error('Edición de borrador no disponible todavía.', {
+        description:
+          'Falta la acción del servidor updateCommercialQuoteDraftAction. No se ha guardado nada.',
+      });
+      return;
+    }
     lock.current = true;
     setSaving(true);
     try {
-      const result = await saveCommercialQuoteAction({
+      // Emisor: lo resuelve el servidor desde el perfil vigente del emisor.
+      const payload = {
         pharmacyId: pharmacyId === 'none' ? null : pharmacyId,
         pharmacyName: selectedPharmacy?.name ?? null,
         clientName: clientName.trim() || selectedPharmacy?.name || '',
@@ -177,14 +368,47 @@ export function SimulatorPanel({
         onsiteInstallIncluded: onsiteIncluded,
         notes,
         validUntil,
-      });
+        paymentMethod: (paymentMethod || '') as CommercialQuotePaymentMethod | '',
+        billingPeriodicity: (billingPeriodicity || interval) as BillingInterval,
+        recipientFiscal: buildRecipientFiscal(),
+      };
+
+      let result: Awaited<ReturnType<typeof saveCommercialQuoteAction>>;
+      if (isEditingDraft && editQuote && updateDraftAction) {
+        result = (await updateDraftAction({
+          quoteId: editQuote.id,
+          ...payload,
+        })) as typeof result;
+      } else if (isRevisionOfSent && editQuote && revisionAction) {
+        result = (await revisionAction({
+          quoteId: editQuote.id,
+          ...payload,
+        })) as typeof result;
+      } else {
+        result = await saveCommercialQuoteAction(
+          payload as Parameters<typeof saveCommercialQuoteAction>[0]
+        );
+      }
+
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success(`Presupuesto ${result.referenceCode} guardado.`, {
-        description: 'Revísalo en la pestaña Presupuestos.',
-      });
+      toast.success(
+        isEditingDraft
+          ? `Borrador ${result.referenceCode ?? ''} actualizado.`.replace('  ', ' ')
+          : `Presupuesto ${result.referenceCode} guardado.`,
+        {
+          description: isEditingDraft
+            ? 'Cambios guardados en el borrador.'
+            : 'Revísalo en la pestaña Presupuestos.',
+        }
+      );
+      if (isEditingDraft && editQuote) {
+        router.push(`/presupuestos/${editQuote.id}`);
+        router.refresh();
+        return;
+      }
       onQuoteSaved?.(result.quoteId);
       router.refresh();
     } finally {
@@ -193,69 +417,166 @@ export function SimulatorPanel({
     }
   }
 
+  const periodicitySelectValue = billingPeriodicity || 'follow';
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <Card className="space-y-5 p-5 shadow-soft">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
-            Datos de la oferta
+            {isEditingDraft
+              ? `Editar borrador ${editQuote?.referenceCode ?? ''}`.trim()
+              : isRevisionOfSent
+                ? `Revisión de ${editQuote?.referenceCode ?? 'presupuesto'}`
+                : 'Datos de la oferta'}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Calcula en vivo y, si procede, guarda una propuesta asociada a
-            farmacia y contacto.
+            {isRevisionOfSent
+              ? 'El presupuesto original no se modifica. Los cambios generan uno nuevo.'
+              : 'Calcula en vivo y, si procede, guarda una propuesta asociada a farmacia y contacto.'}
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <Label>Farmacia (opcional)</Label>
-          <Select value={pharmacyId} onValueChange={setPharmacyId}>
-            <SelectTrigger>
-              <SelectValue placeholder="Seleccionar farmacia" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Cliente potencial (sin farmacia)</SelectItem>
-              {pharmacies.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label htmlFor="sim-pharmacy-search">Farmacia (opcional)</Label>
+          {selectedPharmacy && !pickerOpen ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="font-medium text-foreground">
+                  {selectedPharmacy.name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {[
+                    selectedPharmacy.taxId || selectedPharmacy.cif,
+                    selectedPharmacy.city,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setPickerOpen(true)}
+              >
+                Cambiar
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="sim-pharmacy-search"
+                  name="sim-pharmacy-search"
+                  autoComplete="off"
+                  className="pl-8"
+                  value={pharmacyQuery}
+                  onChange={(e) => setPharmacyQuery(e.target.value)}
+                  placeholder="Buscar por nombre, titular, NIF o localidad"
+                />
+              </div>
+              <ul
+                role="listbox"
+                aria-label="Farmacias"
+                className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-md border border-border bg-card"
+              >
+                <li>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={pharmacyId === 'none'}
+                    className={cn(
+                      'w-full px-3 py-2 text-left text-sm hover:bg-muted/50',
+                      pharmacyId === 'none' && 'bg-muted/40 font-medium'
+                    )}
+                    onClick={() => selectPharmacy('none')}
+                  >
+                    Cliente potencial (sin farmacia)
+                  </button>
+                </li>
+                {filteredPharmacies.slice(0, MAX_PHARMACY_RESULTS).map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={pharmacyId === p.id}
+                      className={cn(
+                        'w-full px-3 py-2 text-left text-sm hover:bg-muted/50',
+                        pharmacyId === p.id && 'bg-muted/40 font-medium'
+                      )}
+                      onClick={() => selectPharmacy(p.id)}
+                    >
+                      <span className="block text-foreground">{p.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {[p.titularName, p.taxId || p.cif, p.city]
+                          .filter(Boolean)
+                          .join(' · ') || '—'}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {filteredPharmacies.length === 0 ? (
+                  <li className="px-3 py-2 text-xs text-muted-foreground">
+                    Ninguna farmacia coincide con «{pharmacyQuery}».
+                  </li>
+                ) : null}
+              </ul>
+              {filteredPharmacies.length > MAX_PHARMACY_RESULTS ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Mostrando {MAX_PHARMACY_RESULTS} de{' '}
+                  {filteredPharmacies.length}. Afina la búsqueda para ver más.
+                </p>
+              ) : null}
+            </div>
+          )}
+          {!selectedPharmacy && !pickerOpen ? (
+            <p className="text-xs text-muted-foreground">
+              Cliente potencial (sin farmacia).{' '}
+              <button
+                type="button"
+                className="text-primary hover:underline"
+                onClick={() => setPickerOpen(true)}
+              >
+                Elegir farmacia
+              </button>
+            </p>
+          ) : null}
         </div>
 
         <SuggestedField
+          id="sim-client-name"
+          name="sim-client-name"
           label="Nombre comercial"
           value={clientName}
-          onChange={(v) => {
-            setClientName(v);
-            setSuggestedClientName(false);
-          }}
+          onChange={(v) => setField('clientName', v)}
           placeholder="Farmacia o cliente potencial"
-          suggested={suggestedClientName}
-          sourceLabel="Sugerido desde farmacia"
+          suggested={clientField.suggested}
+          sourceLabel={clientField.sourceLabel}
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="sim-contact">Persona de contacto</Label>
-            <Input
-              id="sim-contact"
-              value={contactName}
-              onChange={(e) => setContactName(e.target.value)}
-              placeholder="Nombre y apellidos"
-            />
-          </div>
           <SuggestedField
+            id="sim-contact-name"
+            name="sim-contact-name"
+            label="Persona de contacto (titular)"
+            value={contactName}
+            onChange={(v) => setField('contactName', v)}
+            placeholder="Nombre y apellidos"
+            suggested={contactNameField.suggested}
+            sourceLabel={contactNameField.sourceLabel}
+          />
+          <SuggestedField
+            id="sim-contact-email"
+            name="sim-contact-email"
             label="Email de contacto"
             type="email"
             value={contactEmail}
-            onChange={(v) => {
-              setContactEmail(v);
-              setSuggestedContactEmail(false);
-            }}
+            onChange={(v) => setField('contactEmail', v)}
             placeholder="contacto@farmacia.es"
-            suggested={suggestedContactEmail}
-            sourceLabel="Sugerido desde farmacia"
+            suggested={contactEmailField.suggested}
+            sourceLabel={contactEmailField.sourceLabel}
           />
         </div>
 
@@ -279,7 +600,7 @@ export function SimulatorPanel({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Facturación</Label>
+            <Label>Intervalo SaaS</Label>
             <Select
               value={interval}
               onValueChange={(v) => setInterval(v as BillingInterval)}
@@ -293,6 +614,74 @@ export function SimulatorPanel({
                 <SelectItem value="annual">
                   Anual SaaS (−{formatBpsPercent(config.saasAnnualDiscountBps)})
                 </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-1">
+              <Label>Forma de pago</Label>
+              {paymentMethodField.suggested && paymentMethodField.sourceLabel ? (
+                <span className="text-[10px] font-medium uppercase tracking-wide text-teal-700 dark:text-teal-300">
+                  {paymentMethodField.sourceLabel} · editable
+                </span>
+              ) : null}
+            </div>
+            <Select
+              value={paymentMethod || 'unset'}
+              onValueChange={(v) => setField('paymentMethod', v === 'unset' ? '' : v)}
+              disabled={isPilot}
+            >
+              <SelectTrigger
+                className={cn(paymentMethodField.suggested && SUGGESTED_CLASS)}
+                aria-label="Forma de pago"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unset">Sin indicar</SelectItem>
+                {PAYMENT_METHOD_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">
+              Independiente del intervalo SaaS. No genera cobros ni mandatos.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-1">
+              <Label>Periodicidad de facturación</Label>
+              {periodicityField.suggested && periodicityField.sourceLabel ? (
+                <span className="text-[10px] font-medium uppercase tracking-wide text-teal-700 dark:text-teal-300">
+                  {periodicityField.sourceLabel} · editable
+                </span>
+              ) : null}
+            </div>
+            <Select
+              value={periodicitySelectValue}
+              onValueChange={(v) =>
+                setField('billingPeriodicity', v === 'follow' ? '' : v)
+              }
+              disabled={isPilot}
+            >
+              <SelectTrigger
+                className={cn(periodicityField.suggested && SUGGESTED_CLASS)}
+                aria-label="Periodicidad de facturación"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="follow">
+                  Igual que el intervalo SaaS (
+                  {interval === 'monthly' ? 'mensual' : 'anual'})
+                </SelectItem>
+                <SelectItem value="monthly">Mensual</SelectItem>
+                <SelectItem value="annual">Anual</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -421,7 +810,9 @@ export function SimulatorPanel({
         <Button
           type="button"
           className="w-full gap-1.5 sm:w-auto"
-          disabled={!canSaveQuotes || saving || isPilot}
+          disabled={
+            !canSaveQuotes || saving || isPilot || draftUpdateUnavailable
+          }
           onClick={() => void onSave()}
         >
           {saving ? (
@@ -429,8 +820,15 @@ export function SimulatorPanel({
           ) : (
             <Save className="h-4 w-4" />
           )}
-          Guardar propuesta
+          {saveLabel}
         </Button>
+        {draftUpdateUnavailable ? (
+          <p className="text-[11px] text-amber-800 dark:text-amber-200">
+            La actualización de borradores aún no está disponible en el
+            servidor (updateCommercialQuoteDraftAction). No se guardará nada
+            hasta entonces.
+          </p>
+        ) : null}
         {!canSaveQuotes ? (
           <p className="text-[11px] text-muted-foreground">
             Necesitas permiso platform.commercial_quotes.manage para guardar.

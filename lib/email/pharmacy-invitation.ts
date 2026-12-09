@@ -2,6 +2,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { CANONICAL_PRODUCTION_APP_URL } from '@/lib/auth/app-url';
 import { buildInviteOpenUrl } from '@/lib/email/auth-callback-url';
 import { sendTransactionalEmail } from '@/lib/email/send';
+import { assertCorporateEmailRecipientsAllowed } from '@/lib/email/send-recipient-allowlist';
+import { applyStagingEmailSubjectPrefix } from '@/lib/email/send-config';
 
 export {
   buildAuthCallbackUrl,
@@ -205,9 +207,15 @@ async function sendInviteContent(input: {
     title: subject,
   });
 
+  const allow = assertCorporateEmailRecipientsAllowed([input.to]);
+  if (!allow.ok) {
+    return { ok: false, error: allow.error, code: 'not_configured' };
+  }
+
+  const finalSubject = applyStagingEmailSubjectPrefix(subject);
   const sent = await sendTransactionalEmail({
     to: input.to,
-    subject,
+    subject: finalSubject,
     html,
     text,
   });

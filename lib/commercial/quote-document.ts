@@ -18,7 +18,10 @@ import {
   DEFAULT_COMMERCIAL_CONDITIONS,
   DEFAULT_QUOTE_VALIDITY_DAYS,
   type CommercialQuoteLineInput,
+  type CommercialQuotePaymentMethod,
   type CommercialQuoteSnapshot,
+  type QuoteSnapshotIssuer,
+  type QuoteSnapshotPartyFiscal,
 } from '@/lib/commercial/quote-types';
 
 export type BuildQuoteDocumentInput = {
@@ -36,6 +39,10 @@ export type BuildQuoteDocumentInput = {
   notes?: string | null;
   validUntil?: string | null;
   validityDays?: number;
+  paymentMethod?: CommercialQuotePaymentMethod | '' | null;
+  billingPeriodicity?: BillingInterval | null;
+  recipientFiscal?: QuoteSnapshotPartyFiscal | null;
+  issuer?: QuoteSnapshotIssuer | null;
 };
 
 export function defaultValidUntilIso(
@@ -81,6 +88,10 @@ export function buildCommercialQuoteSnapshot(
     planId: plan.id,
     planName: commercialPlanLabel(plan.id) || plan.name,
     interval: quote.interval,
+    billingPeriodicity: input.billingPeriodicity ?? quote.interval,
+    paymentMethod: input.paymentMethod || null,
+    recipientFiscal: input.recipientFiscal ?? null,
+    issuer: input.issuer ?? null,
     cohortPricing: quote.cohortPricing,
     kioskCount: quote.kioskCount,
     onsiteInstallIncluded: quote.onsiteInstallIncluded,

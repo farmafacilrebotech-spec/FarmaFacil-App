@@ -112,6 +112,36 @@ export async function listCommercialQuotes(): Promise<
   return { ok: true, quotes: (data ?? []).map(mapQuoteRow) };
 }
 
+/** Presupuestos de una farmacia (más recientes primero). Solo lectura. */
+export async function listCommercialQuotesForPharmacy(
+  pharmacyId: string
+): Promise<
+  | { ok: true; quotes: CommercialQuoteListItem[] }
+  | { ok: false; error: string }
+> {
+  if (!(await canManageCommercialQuotes())) {
+    return {
+      ok: false,
+      error: 'Sin permiso para gestionar presupuestos comerciales.',
+    };
+  }
+
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('commercial_quotes')
+    .select(QUOTE_SELECT)
+    .eq('pharmacy_id', pharmacyId)
+    .order('created_at', { ascending: false })
+    .limit(20);
+
+  if (error) {
+    console.error('[commercial-quotes] list pharmacy', error.code, error.message);
+    return { ok: false, error: 'No se han podido cargar los presupuestos.' };
+  }
+
+  return { ok: true, quotes: (data ?? []).map(mapQuoteRow) };
+}
+
 /** Un presupuesto por id (mismo select que el listado). */
 export async function getCommercialQuoteById(
   id: string
@@ -145,22 +175,151 @@ export async function getCommercialQuoteById(
 
 export async function listQuotePharmacyOptions(): Promise<QuotePharmacyOption[]> {
   const supabase = createClient();
+  // Sin filtro comercial: incluye Registrada, piloto, suscripción, pendientes.
+  // Límite alto (no Cartera). Búsqueda se hace en cliente.
   const { data, error } = await supabase
     .from('pharmacies')
-    .select('id, name, email')
+    .select(
+      'id, name, legal_name, cif, email, city, province, address_line, postal_code, country'
+    )
     .order('name', { ascending: true })
-    .limit(300);
+    .limit(2000);
 
   if (error) {
     console.error('[commercial-quotes] pharmacies', error.code, error.message);
     return [];
   }
 
-  return (data ?? []).map((r) => ({
-    id: r.id as string,
-    name: r.name as string,
-    email: (r.email as string | null) ?? null,
-  }));
+  const pharmacyIds = (data ?? []).map((r) => r.id as string);
+  const billingByPharmacy = new Map<
+    string,
+    {
+      commercial_name: string | null;
+      legal_name: string | null;
+      tax_id: string | null;
+      representative_name: string | null;
+      admin_contact_name: string | null;
+      admin_email: string | null;
+      billing_email: string | null;
+      payment_method: string | null;
+      billing_periodicity: string | null;
+      fiscal_same_as_establishment: boolean | null;
+      fiscal_address_line: string | null;
+      fiscal_postal_code: string | null;
+      fiscal_city: string | null;
+      fiscal_province: string | null;
+      fiscal_country: string | null;
+      establishment_address_line: string | null;
+      establishment_postal_code: string | null;
+      establishment_city: string | null;
+      establishment_province: string | null;
+      establishment_country: string | null;
+    }
+  >();
+
+  if (pharmacyIds.length > 0) {
+    const { data: billingRows, error: billingError } = await supabase
+      .from('pharmacy_billing_profiles')
+      .select(
+        'pharmacy_id, commercial_name, legal_name, tax_id, representative_name, admin_contact_name, admin_email, billing_email, payment_method, billing_periodicity, fiscal_same_as_establishment, fiscal_address_line, fiscal_postal_code, fiscal_city, fiscal_province, fiscal_country, establishment_address_line, establishment_postal_code, establishment_city, establishment_province, establishment_country'
+      )
+      .in('pharmacy_id', pharmacyIds);
+    if (billingError) {
+      console.error(
+        '[commercial-quotes] billing profiles',
+        billingError.code,
+        billingError.message
+      );
+    }
+    for (const row of billingRows ?? []) {
+      billingByPharmacy.set(row.pharmacy_id as string, {
+        commercial_name: (row.commercial_name as string | null) ?? null,
+        legal_name: (row.legal_name as string | null) ?? null,
+        tax_id: (row.tax_id as string | null) ?? null,
+        representative_name: (row.representative_name as string | null) ?? null,
+        admin_contact_name: (row.admin_contact_name as string | null) ?? null,
+        admin_email: (row.admin_email as string | null) ?? null,
+        billing_email: (row.billing_email as string | null) ?? null,
+        payment_method: (row.payment_method as string | null) ?? null,
+        billing_periodicity: (row.billing_periodicity as string | null) ?? null,
+        fiscal_same_as_establishment:
+          (row.fiscal_same_as_establishment as boolean | null) ?? true,
+        fiscal_address_line: (row.fiscal_address_line as string | null) ?? null,
+        fiscal_postal_code: (row.fiscal_postal_code as string | null) ?? null,
+        fiscal_city: (row.fiscal_city as string | null) ?? null,
+        fiscal_province: (row.fiscal_province as string | null) ?? null,
+        fiscal_country: (row.fiscal_country as string | null) ?? null,
+        establishment_address_line:
+          (row.establishment_address_line as string | null) ?? null,
+        establishment_postal_code:
+          (row.establishment_postal_code as string | null) ?? null,
+        establishment_city: (row.establishment_city as string | null) ?? null,
+        establishment_province:
+          (row.establishment_province as string | null) ?? null,
+        establishment_country:
+          (row.establishment_country as string | null) ?? null,
+      });
+    }
+  }
+
+  return (data ?? []).map((r) => {
+    const id = r.id as string;
+    const billing = billingByPharmacy.get(id);
+    const fiscalSame = billing?.fiscal_same_as_establishment !== false;
+    const fiscalAddressLine = fiscalSame
+      ? billing?.establishment_address_line ??
+        (r.address_line as string | null) ??
+        null
+      : billing?.fiscal_address_line ?? null;
+    const fiscalPostalCode = fiscalSame
+      ? billing?.establishment_postal_code ??
+        (r.postal_code as string | null) ??
+        null
+      : billing?.fiscal_postal_code ?? null;
+    const fiscalCity = fiscalSame
+      ? billing?.establishment_city ?? (r.city as string | null) ?? null
+      : billing?.fiscal_city ?? null;
+    const fiscalProvince = fiscalSame
+      ? billing?.establishment_province ??
+        (r.province as string | null) ??
+        null
+      : billing?.fiscal_province ?? null;
+    const fiscalCountry = fiscalSame
+      ? billing?.establishment_country ??
+        (r.country as string | null) ??
+        'ES'
+      : billing?.fiscal_country ?? 'ES';
+
+    // Titular: representante de facturación. No usar admin_contact_name
+    // (puede ser dirección u otro dato residual, p. ej. «Maria»).
+    const titularName =
+      (billing?.representative_name ?? '').trim() ||
+      (billing?.legal_name ?? '').trim() ||
+      null;
+
+    return {
+      id,
+      name: r.name as string,
+      email: (r.email as string | null) ?? null,
+      legalName:
+        billing?.legal_name ?? (r.legal_name as string | null) ?? null,
+      cif: (r.cif as string | null) ?? null,
+      city: (r.city as string | null) ?? null,
+      province: (r.province as string | null) ?? null,
+      titularName,
+      contactEmail: (r.email as string | null) ?? null,
+      billingEmail: billing?.billing_email ?? null,
+      paymentMethod: billing?.payment_method ?? null,
+      billingPeriodicity: billing?.billing_periodicity ?? null,
+      fiscalAddressLine,
+      fiscalPostalCode,
+      fiscalCity,
+      fiscalProvince,
+      fiscalCountry,
+      taxId: billing?.tax_id ?? (r.cif as string | null) ?? null,
+      commercialName: billing?.commercial_name ?? (r.name as string),
+    };
+  });
 }
 
 export async function resolveCurrentTariffVersionId(): Promise<string | null> {

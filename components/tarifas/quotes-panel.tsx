@@ -7,6 +7,7 @@ import { COMMERCIAL_QUOTE_STATUS_LABELS } from '@/lib/commercial/quote-types';
 import { formatCentsEur } from '@/lib/tarifas';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 
 /**
  * Listado de presupuestos. El detalle y las acciones viven en
@@ -55,6 +56,13 @@ export function QuotesPanel({
               </p>
             ) : null}
           </div>
+          <Button
+            asChild
+            size="sm"
+            className="shrink-0 bg-teal-600 text-white hover:bg-teal-700"
+          >
+            <Link href="/tarifas?tab=simulador">+ Nuevo presupuesto</Link>
+          </Button>
         </Card>
       ) : null}
 

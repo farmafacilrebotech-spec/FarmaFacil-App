@@ -21,6 +21,9 @@ export function SuggestedField({
   sourceLabel,
   required,
   type = 'text',
+  autoComplete = 'off',
+  id,
+  name,
 }: {
   label: string;
   value: string;
@@ -32,11 +35,15 @@ export function SuggestedField({
   sourceLabel?: string;
   required?: boolean;
   type?: string;
+  /** Por defecto «off»: evita que el navegador rellene con datos de otra farmacia. */
+  autoComplete?: string;
+  id?: string;
+  name?: string;
 }) {
   return (
     <div className={cn('space-y-1.5', className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-1">
-        <Label>
+        <Label htmlFor={id}>
           {label}
           {required ? (
             <span className="text-destructive" aria-hidden>
@@ -52,6 +59,9 @@ export function SuggestedField({
         ) : null}
       </div>
       <Input
+        id={id}
+        name={name}
+        autoComplete={autoComplete}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}

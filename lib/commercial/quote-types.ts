@@ -79,7 +79,34 @@ export type QuoteInternalMeta = {
   } | null;
 };
 
-/** Snapshot inmutable comercial (sin costes internos). */
+/** Forma de pago comercial (misma taxonomía que Facturación y cobros). */
+export type CommercialQuotePaymentMethod =
+  | 'transfer'
+  | 'direct_debit'
+  | 'card'
+  | 'other';
+
+/** Datos fiscales del destinatario (farmacia) congelados en el snapshot. */
+export type QuoteSnapshotPartyFiscal = {
+  legalName: string | null;
+  taxId: string | null;
+  addressLine: string | null;
+  postalCode: string | null;
+  city: string | null;
+  province: string | null;
+  country: string | null;
+};
+
+/** Emisor FarmaFácil / ReBoTech congelado al guardar (sin IBAN completo). */
+export type QuoteSnapshotIssuer = {
+  commercialName: string | null;
+  legalName: string | null;
+  taxId: string | null;
+  fiscalAddress: string | null;
+  billingEmail: string | null;
+};
+
+/** Snapshot comercial (sin costes internos). Editable solo en borrador (mig 138). */
 export type CommercialQuoteSnapshot = {
   v: 1;
   clientName: string;
@@ -90,6 +117,12 @@ export type CommercialQuoteSnapshot = {
   planId: string;
   planName: string;
   interval: 'monthly' | 'annual';
+  /** Periodicidad de facturación acordada (puede coincidir con interval). */
+  billingPeriodicity?: 'monthly' | 'annual' | null;
+  /** Forma de pago acordada (independiente de la periodicidad). */
+  paymentMethod?: CommercialQuotePaymentMethod | '' | null;
+  recipientFiscal?: QuoteSnapshotPartyFiscal | null;
+  issuer?: QuoteSnapshotIssuer | null;
   cohortPricing: string;
   kioskCount: number;
   onsiteInstallIncluded: boolean;
@@ -181,6 +214,23 @@ export type QuotePharmacyOption = {
   id: string;
   name: string;
   email: string | null;
+  legalName: string | null;
+  cif: string | null;
+  city: string | null;
+  province: string | null;
+  /** Titular / representante sugerido (Facturación o legal_name). */
+  titularName: string | null;
+  contactEmail: string | null;
+  billingEmail: string | null;
+  paymentMethod: string | null;
+  billingPeriodicity: string | null;
+  fiscalAddressLine: string | null;
+  fiscalPostalCode: string | null;
+  fiscalCity: string | null;
+  fiscalProvince: string | null;
+  fiscalCountry: string | null;
+  taxId: string | null;
+  commercialName: string | null;
 };
 
 export const DEFAULT_QUOTE_VALIDITY_DAYS = 30;

@@ -46,6 +46,14 @@ export type QuoteTemplateData = {
   farmacia: string;
   contacto: string;
   email: string;
+  /** Razón social · NIF · domicilio fiscal del destinatario. */
+  destinatario_fiscal: string;
+  /** Identificación fiscal del emisor (sin IBAN). */
+  emisor_fiscal: string;
+  forma_pago: string;
+  periodicidad: string;
+  /** Banner STAGING / pruebas (vacío en producción). */
+  staging_banner: string;
   plan: string;
   modalidad: string;
   oferta: string;
@@ -139,6 +147,24 @@ function kioskPhrase(n: number): string {
   return n === 1 ? 'un kiosko' : `${n} kioskos`;
 }
 
+const PAYMENT_LABELS: Record<string, string> = {
+  transfer: 'Transferencia',
+  direct_debit: 'Domiciliación bancaria (sin activar cobro real en este documento)',
+  card: 'Tarjeta',
+  other: 'Otra forma de pago',
+};
+
+function paymentLabel(method: string | null | undefined): string {
+  if (!method) return 'Por acordar';
+  return PAYMENT_LABELS[method] ?? method;
+}
+
+function periodicityLabel(v: string | null | undefined): string {
+  if (v === 'annual') return 'Anual';
+  if (v === 'monthly') return 'Mensual';
+  return 'Por acordar';
+}
+
 function buildConditions(s: CommercialQuoteSnapshot): string[] {
   const vat = formatPercent(s.vatBps);
   const out = [
@@ -148,6 +174,8 @@ function buildConditions(s: CommercialQuoteSnapshot): string[] {
     s.onsiteInstallIncluded
       ? 'La instalación presencial incluida no añade importe.'
       : 'La instalación presencial no está incluida en este presupuesto.',
+    `Forma de pago acordada: ${paymentLabel(s.paymentMethod)}.`,
+    `Periodicidad de facturación: ${periodicityLabel(s.billingPeriodicity ?? s.interval)}.`,
     'Aceptar el presupuesto no firma el contrato ni activa el servicio.',
     'El piloto requiere activación expresa: 15 días, ampliables una vez por otros 15 días.',
   ];
@@ -315,6 +343,27 @@ export function mapCommercialQuoteToTemplateData(
     return parts.join(' · ');
   })();
 
+  const fiscal = s.recipientFiscal;
+  const fiscalParts = [
+    fiscal?.legalName,
+    fiscal?.taxId ? `NIF/CIF ${fiscal.taxId}` : null,
+    [fiscal?.addressLine, fiscal?.postalCode, fiscal?.city, fiscal?.province]
+      .filter(Boolean)
+      .join(', ') || null,
+  ].filter(Boolean);
+  const issuer = s.issuer;
+  const issuerParts = [
+    issuer?.legalName || issuer?.commercialName,
+    issuer?.taxId ? `NIF ${issuer.taxId}` : null,
+    issuer?.fiscalAddress,
+  ].filter(Boolean);
+  const isStaging =
+    (typeof process !== 'undefined' &&
+      (process.env.FF_SUPABASE_TARGET === 'staging' ||
+        process.env.FF_FORCE_STAGING_EMAIL_PREFIX === '1' ||
+        process.env.VERCEL_ENV === 'preview')) ||
+    false;
+
   return {
     referencia: input.referenceCode?.trim() || 'sin referencia',
     fecha: formatDateEs(input.createdAt),
@@ -322,6 +371,17 @@ export function mapCommercialQuoteToTemplateData(
     farmacia: s.clientName || s.pharmacyName || '—',
     contacto: s.contactName || '—',
     email: s.contactEmail || '—',
+    destinatario_fiscal: fiscalParts.length
+      ? fiscalParts.join(' · ')
+      : 'Datos fiscales del destinatario pendientes de completar en Facturación',
+    emisor_fiscal: issuerParts.length
+      ? issuerParts.join(' · ')
+      : 'Emisor: datos fiscales pendientes en platform_issuer_profile',
+    forma_pago: paymentLabel(s.paymentMethod),
+    periodicidad: periodicityLabel(s.billingPeriodicity ?? s.interval),
+    staging_banner: isStaging
+      ? 'DOCUMENTO DE PRUEBAS (STAGING) — Sin validez fiscal ni contractual'
+      : '',
     plan: s.planName,
     modalidad,
     oferta: offerLabel(s.cohortPricing),
@@ -535,19 +595,38 @@ export function loadCommercialQuoteLogoDataUri(): string | null {
     }
     const fs = proc.getBuiltinModule('node:fs') as typeof import('node:fs');
     const path = proc.getBuiltinModule('node:path') as typeof import('node:path');
-    const file = path.join(
-      proc.cwd(),
-      'public',
-      'images',
-      'logos',
-      QUOTE_LOGO_FILE_NAME
-    );
-    const raw = fs.readFileSync(file);
-    if (QUOTE_LOGO_FILE_NAME.endsWith('.svg')) {
-      logoCache = `data:image/svg+xml;base64,${raw.toString('base64')}`;
-    } else {
-      logoCache = `data:image/png;base64,${raw.toString('base64')}`;
+    const candidates = [
+      path.join(proc.cwd(), 'public', 'images', 'logos', QUOTE_LOGO_FILE_NAME),
+      path.join(
+        proc.cwd(),
+        '.next',
+        'standalone',
+        'public',
+        'images',
+        'logos',
+        QUOTE_LOGO_FILE_NAME
+      ),
+      path.join(proc.cwd(), 'public', 'images', 'logos', 'farmafacil-logo.jpeg'),
+      path.join(proc.cwd(), 'public', 'images', 'logos', 'farmafacil-mark.png'),
+    ];
+    for (const file of candidates) {
+      try {
+        if (!fs.existsSync(file)) continue;
+        const raw = fs.readFileSync(file);
+        const lower = file.toLowerCase();
+        if (lower.endsWith('.svg')) {
+          logoCache = `data:image/svg+xml;base64,${raw.toString('base64')}`;
+        } else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+          logoCache = `data:image/jpeg;base64,${raw.toString('base64')}`;
+        } else {
+          logoCache = `data:image/png;base64,${raw.toString('base64')}`;
+        }
+        return logoCache;
+      } catch {
+        // probar siguiente ruta
+      }
     }
+    logoCache = null;
   } catch {
     logoCache = null;
   }

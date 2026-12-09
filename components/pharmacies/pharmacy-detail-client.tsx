@@ -68,6 +68,8 @@ import type {
   LaunchSeatsSummary,
 } from '@/lib/pharmacies/launch-seats';
 import { PharmacyUsersPanel } from '@/components/pharmacies/pharmacy-users-panel';
+import { CommercialPlanCoherencePanel } from '@/components/pharmacies/commercial-plan-coherence-panel';
+import type { CommercialQuoteListItem } from '@/lib/commercial/quote-types';
 import { CatalogoTab } from '@/components/pharmacies/tabs/catalogo-tab';
 import { QrTab } from '@/components/pharmacies/tabs/qr-tab';
 import { resolvePharmacyDisplayName } from '@/lib/pharmacies/display-name';
@@ -259,6 +261,8 @@ export function PharmacyDetailClient({
   billingAudit = [],
   invoiceDrafts = [],
   issuerLegalComplete = false,
+  pharmacyQuotes = [],
+  pharmacyQuotesAvailable = false,
 }: {
   /** Tab inicial estable (SSR + cliente) — evita mismatch de hidratación. */
   initialTab?: string;
@@ -308,6 +312,9 @@ export function PharmacyDetailClient({
   billingAudit?: EnrichedBillingAuditEntry[];
   invoiceDrafts?: CommercialInvoiceDraftRow[];
   issuerLegalComplete?: boolean;
+  /** Presupuestos comerciales de esta farmacia (solo con permiso de presupuestos). */
+  pharmacyQuotes?: CommercialQuoteListItem[];
+  pharmacyQuotesAvailable?: boolean;
 }) {
   const router = useRouter();
   const [pharmacy, setPharmacy] = React.useState(initialPharmacy);
@@ -1318,6 +1325,13 @@ export function PharmacyDetailClient({
         {activeTab === 'usuarios' && (
           <PharmacyUsersPanel
             pharmacyId={pharmacy.id}
+            pharmacyName={pharmacy.name}
+            // Titular = representante de Facturación (nunca admin_contact_name).
+            suggestedFullName={billingProfile?.representativeName?.trim() ?? ''}
+            // Acceso sugerido = email de la farmacia (General); editable y distinto de facturación.
+            suggestedAccessEmail={pharmacy.email?.trim() ?? ''}
+            publicEmail={pharmacy.email ?? null}
+            billingEmail={billingProfile?.billingEmail ?? null}
             members={members}
             roles={roles}
             capabilities={usersCapabilities}
@@ -1401,6 +1415,13 @@ export function PharmacyDetailClient({
                 cobros.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
+                <Button asChild size="sm" className="bg-teal-600 text-white hover:bg-teal-700">
+                  <Link
+                    href={`/tarifas?tab=simulador&pharmacyId=${encodeURIComponent(pharmacy.id)}`}
+                  >
+                    + Nuevo presupuesto
+                  </Link>
+                </Button>
                 <Button asChild variant="outline" size="sm">
                   <Link href="/tarifas">Tarifas y simulador</Link>
                 </Button>
@@ -1409,6 +1430,17 @@ export function PharmacyDetailClient({
                 </Button>
               </div>
             </div>
+            <CommercialPlanCoherencePanel
+              pharmacyId={pharmacy.id}
+              pharmacyName={pharmacy.name}
+              activePlanLabel={pharmacyPlanDisplayLabel({
+                planKey: pharmacy.plan?.key ?? null,
+                planName: pharmacy.plan?.name ?? null,
+              })}
+              quotes={pharmacyQuotes}
+              quotesAvailable={pharmacyQuotesAvailable}
+              launchSeat={launchSeatDetail}
+            />
             {launchSeats ? (
               <LaunchPromoPharmacyBlock
                 pharmacyId={pharmacy.id}

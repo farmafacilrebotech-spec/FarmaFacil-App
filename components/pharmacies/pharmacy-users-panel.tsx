@@ -51,6 +51,7 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { InviteUserDialog } from '@/components/pharmacies/invite-user-dialog';
 import { EditPharmacyUserDialog } from '@/components/pharmacies/edit-pharmacy-user-dialog';
+import { OwnerInviteCard } from '@/components/pharmacies/owner-invite-card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -458,12 +459,25 @@ function MemberActionsCell({
 
 export function PharmacyUsersPanel({
   pharmacyId,
+  pharmacyName = '',
+  suggestedFullName = '',
+  suggestedAccessEmail = '',
+  publicEmail = null,
+  billingEmail = null,
   members: initialMembers,
   roles,
   capabilities,
   onSuccessMessage: _onSuccessMessage,
 }: {
   pharmacyId: string;
+  /** Nombre de la farmacia (tarjeta de titular). */
+  pharmacyName?: string;
+  /** Representante de Facturación (nunca admin_contact_name). */
+  suggestedFullName?: string;
+  /** Email de la farmacia sugerido como acceso; editable. */
+  suggestedAccessEmail?: string;
+  publicEmail?: string | null;
+  billingEmail?: string | null;
   members: PharmacyMember[];
   roles: PharmacyRoleOption[];
   capabilities: PharmacyUsersCapabilities;
@@ -478,6 +492,12 @@ export function PharmacyUsersPanel({
   React.useEffect(() => {
     setMembers(initialMembers);
   }, [initialMembers]);
+
+  // Propietario vigente (invitado/activo/suspendido). Revocado → se puede reinvitar.
+  const existingOwnerMember =
+    members.find(
+      (m) => m.role.key === 'PHARMACY_OWNER' && m.status !== 'revoked'
+    ) ?? null;
 
   const listCounts = summarizeMembershipList(members);
   const listSummary = formatMembershipListSummary(listCounts);
@@ -503,6 +523,22 @@ export function PharmacyUsersPanel({
 
   return (
     <div className="space-y-4">
+      <OwnerInviteCard
+        key={pharmacyId}
+        pharmacyId={pharmacyId}
+        pharmacyName={pharmacyName}
+        suggestedFullName={suggestedFullName}
+        suggestedAccessEmail={suggestedAccessEmail}
+        publicEmail={publicEmail}
+        billingEmail={billingEmail}
+        existingOwnerMember={existingOwnerMember}
+        canInvite={capabilities.canInvite}
+        roles={capabilities.assignableRoles}
+        onResult={handleActionResult}
+      />
+
+      <PanelFeedbackBanner feedback={feedback} />
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-base font-semibold text-foreground">
@@ -520,8 +556,6 @@ export function PharmacyUsersPanel({
           </Button>
         ) : null}
       </div>
-
-      <PanelFeedbackBanner feedback={feedback} />
 
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-soft">
         {members.length === 0 ? (
