@@ -220,7 +220,11 @@ export function CustomerAppShell({
       {withBottom ? (
         <CustomerAccountBottomNav
           publicId={publicId}
-          active={activeNav === 'none' ? 'cuenta' : activeNav}
+          active={
+            activeNav === 'catalogo' || activeNav === 'farmacias'
+              ? activeNav
+              : 'cuenta'
+          }
         />
       ) : null}
     </div>
