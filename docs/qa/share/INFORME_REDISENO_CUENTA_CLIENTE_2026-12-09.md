@@ -12,11 +12,16 @@
 
 ## Tests
 
-- Unit hub + cliente: **PASS** (pack customer)
+- Unit hub + cliente/órdenes: **240 PASS**
 
 ## Deploy
 
-_(tras alias)_
+| Campo | Valor |
+|-------|-------|
+| Commit | `9f6889b` |
+| Deploy | `dpl_Vo9tF7ioGZXhtSQMPvx731QSFDke` READY · **dub1** |
+| Alias | https://farmafacil-staging.vercel.app |
+| Capturas | `docs/qa/share/screenshots/cuenta-hub-mobile.png` · `cuenta-hub-desktop.png` |
 
 ## Checklist visual
 
