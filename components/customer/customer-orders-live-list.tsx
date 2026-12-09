@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { Volume2, VolumeX } from 'lucide-react';
 
 import { refreshCustomerOrdersAction } from '@/app/e/[publicId]/cuenta/pedidos/actions';
@@ -36,19 +37,25 @@ export function CustomerOrdersLiveList({
   pharmacyLabel,
   initialOrders,
   initialError,
+  initialHasMore = false,
 }: {
   publicId: string;
   pharmacyLabel: string | null;
   initialOrders: CustomerOrderSummary[];
   initialError: string | null;
+  initialHasMore?: boolean;
 }) {
   const [orders, setOrders] = React.useState(initialOrders);
   const [error, setError] = React.useState<string | null>(initialError);
+  const [hasMore, setHasMore] = React.useState(initialHasMore);
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [alerts, setAlerts] = React.useState<CustomerOrderAlert[]>([]);
   const [soundOn, setSoundOn] = React.useState(false);
   const [soundHint, setSoundHint] = React.useState<string | null>(null);
   const prevRef = React.useRef<CustomerOrderSummary[] | null>(null);
   const primedRef = React.useRef(false);
+  const ordersLenRef = React.useRef(initialOrders.length);
+  ordersLenRef.current = orders.length;
 
   React.useEffect(() => {
     try {
@@ -65,12 +72,16 @@ export function CustomerOrdersLiveList({
     ) {
       return;
     }
-    const result = await refreshCustomerOrdersAction(publicId);
+    const result = await refreshCustomerOrdersAction(publicId, {
+      limit: Math.max(50, ordersLenRef.current || 50),
+      offset: 0,
+    });
     if (!result.ok) {
       setError(result.error);
       return;
     }
     setError(null);
+    setHasMore(result.hasMore);
     const next = result.orders;
     if (primedRef.current) {
       const newAlerts = diffCustomerOrderAlerts({
@@ -109,7 +120,37 @@ export function CustomerOrdersLiveList({
   React.useEffect(() => {
     prevRef.current = initialOrders;
     primedRef.current = true;
-  }, [initialOrders]);
+    setHasMore(initialHasMore);
+  }, [initialOrders, initialHasMore]);
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const result = await refreshCustomerOrdersAction(publicId, {
+        limit: 50,
+        offset: orders.length,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setOrders((prev) => {
+        const seen = new Set(prev.map((o) => o.id));
+        const merged = [...prev];
+        for (const o of result.orders) {
+          if (!seen.has(o.id)) {
+            seen.add(o.id);
+            merged.push(o);
+          }
+        }
+        return merged;
+      });
+      setHasMore(result.hasMore);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   React.useEffect(() => {
     let cancelled = false;
@@ -262,69 +303,87 @@ export function CustomerOrdersLiveList({
             const highlightReady = o.status === 'ready';
             const highlightQuote = o.expressQuotePending === true;
             return (
-              <li
-                key={o.id}
-                className={cn(
-                  'min-w-0 rounded-2xl border bg-card p-4 shadow-soft',
-                  highlightReady
-                    ? 'border-emerald-300 ring-1 ring-emerald-200'
-                    : highlightQuote
-                      ? 'border-amber-300 ring-1 ring-amber-200'
-                      : 'border-border'
-                )}
-              >
-                <div className="flex items-start gap-3">
-                  {o.pharmacyLogoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={o.pharmacyLogoUrl}
-                      alt=""
-                      width={40}
-                      height={40}
-                      className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain ring-1 ring-slate-100"
-                    />
-                  ) : null}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">
-                          {o.pharmacyName || pharmacyLabel || 'Farmacia'}
-                        </p>
-                        <p className="font-semibold text-foreground">
-                          #{o.displayNumber}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatDate(o.createdAt)}
-                        </p>
-                      </div>
-                      <span
-                        className={cn(
-                          'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium',
-                          highlightReady
-                            ? 'bg-emerald-100 text-emerald-900'
-                            : highlightQuote
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-muted text-foreground'
-                        )}
-                      >
-                        {highlightQuote && o.status === 'request_pending'
-                          ? 'Presupuesto por aceptar'
-                          : statusLabel}
-                      </span>
-                    </div>
-                    {counts ? (
-                      <p className="mt-1 text-xs text-muted-foreground">{counts}</p>
+              <li key={o.id}>
+                <Link
+                  href={`/e/${publicId}/cuenta/pedidos/${o.id}`}
+                  className={cn(
+                    'block min-w-0 rounded-2xl border bg-card p-4 shadow-soft transition hover:border-[#1ABBB3]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1ABBB3]',
+                    highlightReady
+                      ? 'border-emerald-300 ring-1 ring-emerald-200'
+                      : highlightQuote
+                        ? 'border-amber-300 ring-1 ring-amber-200'
+                        : 'border-border'
+                  )}
+                >
+                  <div className="flex items-start gap-3">
+                    {o.pharmacyLogoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={o.pharmacyLogoUrl}
+                        alt=""
+                        width={40}
+                        height={40}
+                        className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain ring-1 ring-slate-100"
+                      />
                     ) : null}
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {amountLabel}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground">
+                            {o.pharmacyName || pharmacyLabel || 'Farmacia'}
+                          </p>
+                          <p className="font-semibold text-foreground">
+                            #{o.displayNumber}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatDate(o.createdAt)}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium',
+                            highlightReady
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : highlightQuote
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-muted text-foreground'
+                          )}
+                        >
+                          {highlightQuote && o.status === 'request_pending'
+                            ? 'Presupuesto por aceptar'
+                            : statusLabel}
+                        </span>
+                      </div>
+                      {counts ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {counts}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {amountLabel}
+                      </p>
+                      <p className="mt-2 text-xs font-medium text-[#0B6F6A]">
+                        Ver detalle →
+                      </p>
+                    </div>
                   </div>
-                </div>
+                </Link>
               </li>
             );
           })}
         </ul>
       )}
+
+      {hasMore ? (
+        <button
+          type="button"
+          onClick={() => void loadMore()}
+          disabled={loadingMore}
+          className="w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-soft disabled:opacity-60"
+        >
+          {loadingMore ? 'Cargando…' : 'Ver pedidos anteriores'}
+        </button>
+      ) : null}
     </div>
   );
 }

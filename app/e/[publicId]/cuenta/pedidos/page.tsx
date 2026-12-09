@@ -32,6 +32,7 @@ export default async function CustomerOrdersPage({
         pharmacyLabel={pharmacyLabel}
         initialOrders={orders.ok ? orders.orders : []}
         initialError={orders.ok ? null : orders.error}
+        initialHasMore={orders.ok ? orders.hasMore : false}
       />
     </CustomerShell>
   );

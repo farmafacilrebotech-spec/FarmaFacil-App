@@ -18,8 +18,9 @@
 | App | https://farmafacil-staging.vercel.app |
 | Proyecto Vercel | `farmafacil-staging` (`prj_lKBTzanBx9CVrzqQTvWhRXg2wYCj`) |
 | Rama worktree | `perf/global-optimization-2026-12-02` |
-| HEAD worktree (09/12) | `b132550` — notificaciones + Mis pedidos live + Toolbar |
-| Deploy READY notificaciones 09/12 | `dpl_6Sf5Gma7DeRBDo6QeSHp4BNrWATi` · SHA `b132550` · mig **131** → https://farmafacil-staging.vercel.app |
+| HEAD worktree (09/12) | tip rama perf — historial pedidos + Mis compras (mig **132**) |
+| Deploy READY notificaciones 09/12 | `dpl_6Sf5Gma7DeRBDo6QeSHp4BNrWATi` · SHA `b132550` · mig **131** |
+| Deploy READY historial 09/12 | _(tras alias)_ · mig **132** → https://farmafacil-staging.vercel.app |
 | Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` (histórico) |
 | Deploy READY P0 catálogo/pedidos 06/12 | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` · SHA `7649a09` · mig **126** aplicada |
 | Deploy READY P0 precios/nav/poll 07/12 | `dpl_7DExZLCFMHWJko95Rk9o6dQ8CLr7` · SHA `9d7fecd` · mig **127** aplicada |
@@ -28,8 +29,8 @@
 | Supabase | `dazfdcjscnpfvhcyjddt` (≠ producción) |
 | Protección | Deployment Protection puede devolver 403 sin bypass Vercel |
 
-**Migraciones en tip (archivos ≥105):** `105`–`108`, `119`–`131` (+ notes).  
-**Aplicadas en DB staging:** `123`–`131` (+ cadena pedidos/asistente; **131** expressQuotePending).  
+**Migraciones en tip (archivos ≥105):** `105`–`108`, `119`–`132` (+ notes).  
+**Aplicadas en DB staging:** `123`–`132` (+ cadena pedidos/asistente; **132** detalle + Mis compras).  
 **Pendiente / no aplicar aquí:** paquete CIMA 107–119 del worktree maestro (colisión HARD; ver matriz).
 
 ### 1.2 Producción
@@ -87,6 +88,8 @@ Leyenda: **S** superada con evidencia · **PM** pendiente manual · **PA** pendi
 | QA-139 | Campana farmacia + sonido nuevos pedidos | **S** / **PM** | Causa: sonido off + Autoplay. Fix on+resume+Probar+anti-dupe; `dpl_6Sf5Gma7…`. Validar #0214 |
 | QA-149 | Vercel Toolbar en STAGING | **S** | `VERCEL_PREVIEW_FEEDBACK_ENABLED=0` en farmafacil-staging (prod+preview+dev). Sin CSS. Prod sin flag/toolbar |
 | QA-150 | Aislamiento multifarmacia carrito/catálogo/pedidos | **PM** | Dos farmacias activas preparadas (§5) |
+| QA-151 | Pedidos históricos: detalle autenticado | **S** / **PM** | Tarjetas → `/cuenta/pedidos/[id]`; RPC `ff_get_my_customer_order_v1` (auth.uid, sin token `/o` ni teléfono). Mig **132**. Validar nov/antiguos |
+| QA-152 | Mis compras (historial global) | **S** / **PM** | `/cuenta/compras` entre pedidos y consultas; delivered+paid/waived/refunded; filtros; netos. Mig **132** |
 
 ### 2.2 Resto QA-01…QA-150 (resumen operativo)
 

@@ -142,3 +142,21 @@ export function customerOrderListPresentation(
     }),
   };
 }
+
+/** Etiquetas de cobro para detalle autenticado (histórico). */
+export function customerPaymentStatusLabel(status: string): string {
+  switch (status) {
+    case 'paid':
+      return 'Cobrado';
+    case 'waived':
+      return 'Exento';
+    case 'refunded':
+      return 'Reembolsado';
+    case 'pending_confirmation':
+      return 'Pago por confirmar';
+    case 'unpaid':
+      return 'Sin cobrar';
+    default:
+      return 'Pago desconocido';
+  }
+}
