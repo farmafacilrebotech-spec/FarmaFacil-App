@@ -99,30 +99,30 @@ export function CustomerShell({
   return (
     // overflow-x-clip (no hidden): hidden convierte el contenedor en scroll
     // container y rompe `position: sticky` de la cabecera.
-    <div className="min-h-screen overflow-x-clip bg-[#F7FAFA]">
+    <div className="min-h-screen overflow-x-clip bg-[#F7F9FA] dark:bg-[#0B0B0B]">
       <CustomerPwaRegister />
-      <CustomerStickyHeader>
+      <CustomerStickyHeader className="border-[#C5CCD3]/40 bg-[#F7F9FA]/95 dark:border-white/10 dark:bg-[#0B0B0B]/90">
         <div className="flex min-w-0 items-center justify-between gap-3">
           <BrandLogo size={36} />
           <div className="flex min-w-0 flex-col items-end text-right">
             {publicId ? (
               <CustomerAuthLink
                 href={catalogHref}
-                className="min-h-0 text-xs font-medium text-slate-600 hover:underline sm:text-sm"
+                className="min-h-0 text-xs font-medium text-slate-600 hover:underline dark:text-slate-300 sm:text-sm"
               >
                 Volver al catálogo
               </CustomerAuthLink>
             ) : null}
             <CustomerAuthLink
               href="/cuenta/mis-farmacias"
-              className="min-h-0 text-xs font-medium text-[#2EC4C7] hover:underline sm:text-sm"
+              className="min-h-0 text-xs font-medium text-[#1ABBB3] hover:underline sm:text-sm"
             >
               Mis farmacias
             </CustomerAuthLink>
           </div>
         </div>
         <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
-          <h1 className="min-w-0 truncate text-lg font-semibold text-[#0F2A2E] sm:text-2xl">
+          <h1 className="min-w-0 truncate text-lg font-semibold text-[#0B0B0B] dark:text-white sm:text-2xl">
             {title}
           </h1>
           {pharmacyLabel ? (
@@ -130,12 +130,12 @@ export function CustomerShell({
               <PharmacyLogo
                 name={pharmacyLabel}
                 logoUrl={pharmacyLogoUrl}
-                logoColor="#2EC4C7"
+                logoColor="#1ABBB3"
                 size={24}
                 rounded="lg"
-                className="bg-white ring-1 ring-slate-100"
+                className="bg-white ring-1 ring-slate-100 dark:bg-white/10 dark:ring-white/10"
               />
-              <p className="min-w-0 truncate text-xs font-medium text-slate-700 sm:text-sm">
+              <p className="min-w-0 truncate text-xs font-medium text-slate-700 dark:text-slate-300 sm:text-sm">
                 {pharmacyLabel}
               </p>
             </div>
@@ -143,25 +143,18 @@ export function CustomerShell({
         </div>
       </CustomerStickyHeader>
       <div className="mx-auto w-full min-w-0 max-w-lg px-4 pb-6 pt-4">
-        <header className="mb-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
-            FarmaFácil · Mi cuenta
+        {subtitle ? (
+          <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+            {subtitle}
           </p>
-          {subtitle ? (
-            <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
-          ) : null}
-          <p className="mt-2 text-xs text-slate-400">
-            Tu cuenta es global FarmaFácil. Visitar el QR no comparte tu perfil
-            con la farmacia ni la guarda automáticamente.
-          </p>
-        </header>
+        ) : null}
         {showInstallHint ? (
           <div className="mb-4">
-            <InstallPwaHint />
+            <InstallPwaHint compact />
           </div>
         ) : null}
         {children}
-        <p className={cn('mt-6 text-center text-xs text-slate-400')}>
+        <p className={cn('mt-6 text-center text-xs text-slate-400 dark:text-slate-500')}>
           <CustomerAuthLink href={cuentaBase} className="min-h-0 hover:underline">
             Mi cuenta
           </CustomerAuthLink>

@@ -1,6 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { X } from 'lucide-react';
+
+const DISMISS_KEY = 'ff:pwa-install-hint:dismissed';
 
 function detectPlatform(): 'ios' | 'android' | 'other' {
   if (typeof navigator === 'undefined') return 'other';
@@ -20,65 +23,90 @@ function isStandalone(): boolean {
 }
 
 /**
- * Instrucciones discretas para añadir FarmaFácil a la pantalla de inicio.
- * No se presenta como App Store / Google Play.
+ * Aviso discreto y descartable para añadir FarmaFácil a la pantalla de inicio.
  */
-export function InstallPwaHint() {
+export function InstallPwaHint({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
   const [open, setOpen] = React.useState(false);
   const [platform, setPlatform] = React.useState<'ios' | 'android' | 'other'>(
     'other'
   );
   const [standalone, setStandalone] = React.useState(true);
+  const [dismissed, setDismissed] = React.useState(true);
 
   React.useEffect(() => {
     setPlatform(detectPlatform());
     setStandalone(isStandalone());
+    try {
+      setDismissed(localStorage.getItem(DISMISS_KEY) === '1');
+    } catch {
+      setDismissed(false);
+    }
   }, []);
 
-  if (standalone) return null;
+  if (standalone || dismissed) return null;
+
+  function onDismiss() {
+    try {
+      localStorage.setItem(DISMISS_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+    setDismissed(true);
+  }
 
   return (
-    <div className="rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-3 text-sm text-slate-600">
+    <div
+      className={
+        compact
+          ? 'relative rounded-2xl border border-[#C5CCD3]/50 bg-white px-3 py-2.5 text-xs text-slate-600 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+          : 'relative rounded-2xl border border-dashed border-slate-200 bg-white/80 px-4 py-3 text-sm text-slate-600'
+      }
+    >
       <button
         type="button"
-        className="w-full text-left font-medium text-[#0F2A2E] hover:underline"
+        onClick={onDismiss}
+        className="absolute right-2 top-2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10"
+        aria-label="Descartar aviso de instalación"
+      >
+        <X className="h-3.5 w-3.5" aria-hidden />
+      </button>
+      <button
+        type="button"
+        className="w-full pr-6 text-left font-medium text-[#0B0B0B] hover:underline dark:text-white"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        Añadir FarmaFácil a la pantalla de inicio
-        <span className="ml-1 text-xs font-normal text-slate-400">
+        Añadir a pantalla de inicio
+        <span className="ml-1 text-[11px] font-normal text-slate-400">
           {open ? '· ocultar' : '· ver cómo'}
         </span>
       </button>
       {open ? (
-        <div className="mt-3 space-y-2 text-xs leading-relaxed text-slate-500">
+        <div className="mt-2 space-y-2 pr-4 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
           <p>
-            Así podrás abrir Mis farmacias sin escanear el QR cada vez. No es
-            una app de la App Store ni de Google Play: se instala desde el
-            navegador.
+            Acceso rápido a Mis farmacias desde el navegador (no es App Store
+            ni Google Play).
           </p>
           {platform === 'ios' ? (
             <ol className="list-decimal space-y-1 pl-4">
-              <li>Abre esta página en Safari.</li>
-              <li>
-                Pulsa el botón Compartir{' '}
-                <span aria-hidden="true">(□↑)</span>.
-              </li>
-              <li>Elige «Añadir a pantalla de inicio».</li>
-              <li>Confirma con «Añadir».</li>
+              <li>Safari → Compartir (□↑).</li>
+              <li>«Añadir a pantalla de inicio».</li>
             </ol>
           ) : null}
           {platform === 'android' ? (
             <ol className="list-decimal space-y-1 pl-4">
-              <li>Abre esta página en Chrome.</li>
-              <li>Menú ⋮ → «Instalar aplicación» o «Añadir a pantalla de inicio».</li>
-              <li>Confirma la instalación.</li>
+              <li>Chrome → menú ⋮.</li>
+              <li>«Instalar aplicación» o «Añadir a pantalla de inicio».</li>
             </ol>
           ) : null}
           {platform === 'other' ? (
             <p>
-              En el menú del navegador busca «Añadir a pantalla de inicio» o
-              «Instalar aplicación». En iPhone usa Safari; en Android, Chrome.
+              Busca «Añadir a pantalla de inicio» o «Instalar» en el menú del
+              navegador.
             </p>
           ) : null}
         </div>
