@@ -10,6 +10,7 @@ import {
   customerInitials,
 } from '@/lib/customer/account-hub';
 import type { CustomerProfile } from '@/lib/customer/queries';
+import { isStagingAppEnv } from '@/lib/env/staging-runtime-guard';
 import { cn } from '@/lib/utils';
 
 export type CustomerAppNavActive =
@@ -20,7 +21,11 @@ export type CustomerAppNavActive =
 
 /**
  * Chrome común del área cliente autenticada / contexto farmacia.
- * Cabecera corporativa + nav inferior (si hay publicId).
+ * Cabecera corporativa sticky + nav inferior.
+ *
+ * Sticky (no fixed): permanece en flujo y no tapa el contenido.
+ * `top` respeta el banner STAGING (`--ff-staging-offset`).
+ * Ancestros con `overflow-x-clip` (no `hidden`) para no romper sticky.
  */
 export function CustomerAppShell({
   publicId,
@@ -62,6 +67,7 @@ export function CustomerAppShell({
   const initials = profile ? customerInitials(profile) : null;
   const greeting = profile && showGreeting ? customerGreetingLabel(profile) : null;
   const withBottom = showBottomNav && activeNav !== 'none';
+  const staging = isStagingAppEnv();
 
   return (
     <div
@@ -73,8 +79,9 @@ export function CustomerAppShell({
       <CustomerPwaRegister />
 
       <header
-        className="relative overflow-hidden bg-[#0B0B0B] text-white"
-        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+        data-testid="customer-app-header"
+        className="sticky z-30 overflow-hidden border-b border-white/10 bg-[#0B0B0B] text-white"
+        style={{ top: 'var(--ff-staging-offset, 0px)' }}
       >
         <div
           aria-hidden
@@ -86,45 +93,50 @@ export function CustomerAppShell({
         />
         <div
           className={cn(
-            'relative mx-auto flex w-full items-center gap-3 px-4 pb-3.5 pt-2',
+            'relative mx-auto flex w-full items-center gap-2 px-3 pb-2 sm:gap-2.5 sm:px-4',
+            // STAGING: safe-area en la cinta naranja → cabecera compacta.
+            // Producción / sin cinta: padding con notch.
+            staging
+              ? 'pt-1'
+              : 'pt-[max(0.35rem,env(safe-area-inset-top))]',
             maxW
           )}
         >
-          <BrandLogo size={40} showTagline={false} className="shrink-0" />
+          <BrandLogo size={32} showTagline={false} className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#C5CCD3]/80">
+            <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#C5CCD3]/80 leading-none">
               FarmaFácil
             </p>
             {greeting ? (
-              <div className="mt-0.5 flex min-w-0 items-center gap-2">
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                 {initials ? (
                   <span
                     aria-hidden
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1ABBB3]/20 text-xs font-semibold text-[#1ABBB3] ring-1 ring-[#C5CCD3]/35"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1ABBB3]/20 text-[11px] font-semibold text-[#1ABBB3] ring-1 ring-[#C5CCD3]/35"
                   >
                     {initials}
                   </span>
                 ) : null}
                 <div className="min-w-0">
-                  <p className="truncate text-base font-semibold leading-tight">
+                  <p className="truncate text-sm font-semibold leading-tight">
                     {greeting}
                   </p>
                   {pharmacyLabel ? (
-                    <p className="truncate text-[11px] text-[#C5CCD3]/85">
+                    <p className="truncate text-[10px] leading-tight text-[#C5CCD3]/85">
                       {pharmacyLabel}
                     </p>
                   ) : null}
                 </div>
               </div>
             ) : (
-              <div className="mt-0.5 flex min-w-0 items-center gap-2">
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                 {pharmacyLabel ? (
                   <>
                     <PharmacyLogo
                       name={pharmacyLabel}
                       logoUrl={pharmacyLogoUrl}
                       logoColor="#1ABBB3"
-                      size={28}
+                      size={24}
                       rounded="lg"
                       className="bg-white/10 ring-1 ring-white/15"
                     />
@@ -133,55 +145,55 @@ export function CustomerAppShell({
                         {pharmacyLabel}
                       </p>
                       {title ? (
-                        <p className="truncate text-[11px] text-[#C5CCD3]/85">
+                        <p className="truncate text-[10px] leading-tight text-[#C5CCD3]/85">
                           {title}
                         </p>
                       ) : null}
                     </div>
                   </>
                 ) : (
-                  <p className="truncate text-base font-semibold leading-tight">
+                  <p className="truncate text-sm font-semibold leading-tight">
                     {title || 'Mi cuenta'}
                   </p>
                 )}
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {headerRight}
             {publicId ? (
               <>
                 <Link
                   href={`/e/${publicId}/cuenta/pedidos`}
-                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
+                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
                   aria-label={
                     notificationCount > 0
                       ? `${notificationCount} avisos de pedidos`
                       : 'Notificaciones de pedidos'
                   }
                 >
-                  <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                  <Bell className="h-4 w-4" aria-hidden />
                   {notificationCount > 0 ? (
-                    <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1ABBB3] px-1 text-[10px] font-bold text-[#0B0B0B]">
+                    <span className="absolute -right-0.5 -top-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#1ABBB3] px-0.5 text-[9px] font-bold text-[#0B0B0B]">
                       {notificationCount > 9 ? '9+' : notificationCount}
                     </span>
                   ) : null}
                 </Link>
                 <Link
                   href={`/e/${publicId}/cuenta/perfil`}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
                   aria-label="Ajustes / perfil"
                 >
-                  <Settings className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                  <Settings className="h-4 w-4" aria-hidden />
                 </Link>
               </>
             ) : (
               <Link
                 href="/cuenta"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10"
                 aria-label="Mi cuenta"
               >
-                <Settings className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                <Settings className="h-4 w-4" aria-hidden />
               </Link>
             )}
           </div>
