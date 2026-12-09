@@ -41,7 +41,15 @@
 
 | Campo | Valor |
 |-------|-------|
-| Commit | _(rellenar tras push)_ |
-| Deploy | _(rellenar)_ |
+| Commits | `4ca1894` (feat) · `9237ba1` (fix tipado) |
+| Deploy | `dpl_Gcw9x7STA9EWWjkLJuFMorUm8mxx` READY · preview → alias |
 | Alias | https://farmafacil-staging.vercel.app |
-| Capturas | `docs/qa/share/screenshots/cliente-unificado-*.png` |
+| Inspector | https://vercel.com/pilars-projects-4b376277/farmafacil-staging/Gcw9x7STA9EWWjkLJuFMorUm8mxx |
+| Mig | **133** aplicada en STAGING (`dazfdcj…`) |
+| Capturas | `cliente-unificado-cuenta-mobile.png` · `catalogo-mobile.png` · `compras-mobile.png` · `*-desktop.png` |
+
+## Tests ejecutados
+
+- Unit saludo/reorder: **4 PASS**
+- Typecheck post-fix: OK
+- Smoke visual STAGING (Playwright Chrome): cuenta / catálogo / compras móvil+desktop

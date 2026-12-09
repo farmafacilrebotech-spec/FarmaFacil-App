@@ -4,6 +4,7 @@ Registro vivo de publicaciones relevantes. Completar en cada deploy autorizado.
 
 | Fecha | Versión / tag | Commit `main` | PR | Resumen | Docs actualizadas |
 |-------|---------------|---------------|-----|---------|-------------------|
+| 2026-12-09 | STAGING `dpl_Gcw9x7STA9EWWjkLJuFMorUm8mxx` | `9237ba1` (rama perf, ≠ main) | — | Chrome cliente unificado + Mis compras + reorder (mig 133) | `INFORME_UNIFICACION_CLIENTE_REORDER_2026-12-09.md` · QA-153/154 |
 | 2026-12-09 | STAGING `dpl_Vo9tF7ioGZXhtSQMPvx731QSFDke` | `9f6889b` (rama perf, ≠ main) | — | Rediseño Mi cuenta (fichas, cabecera, nav inferior) | `INFORME_REDISENO_CUENTA_CLIENTE_2026-12-09.md` |
 | 2026-12-09 | STAGING `dpl_6LgH2VLtFFY9N8Vd4UNwqK5nuXyR` | `c810d6c` (rama perf, ≠ main) | — | Detalle pedidos históricos + Mis compras (mig 132) | `INFORME_HISTORIAL_COMPRAS_2026-12-09.md` · QA-151/152 |
 | 2026-12-09 | STAGING `dpl_6Sf5Gma7DeRBDo6QeSHp4BNrWATi` | `b132550` (rama perf, ≠ main) | — | Campana sonido + Mis pedidos live (mig 131) + Toolbar off | `INFORME_NOTIFICACIONES_PEDIDOS_2026-12-09.md` · QA-124/139/149 |
