@@ -44,9 +44,21 @@
 4. Borradores/simulación de facturas (sin emisión real).
 5. Tests E2E Lumea + farmacia nueva completa (checklist §12).
 
-## 5. Tests
+## 5. Tests / deploy
 
-- `lib/commercial/pharmacy-onboarding.test.ts`: **9 PASS**
+- Unit onboarding: **9 PASS**
+- Commit: `6a9a59a`
+- Deploy: `dpl_Dh8BR2KYdxsUvh5FRTMWffBX4JaD` → https://farmafacil-staging.vercel.app
+- Mig **134** aplicada en STAGING
+
+### QA Sheet (actualizar)
+
+| ID | Nota |
+|----|------|
+| QA-56 | Tarifas/alta: SKUs vigentes; alta ya no fuerza Starter como oferta; plan «Ninguno» en Registrada |
+| QA-134 | Alta registrada / sin contratación automática |
+| QA-141 | Separación piloto vs contratación (prep ≠ activate) |
+| QA-148 | Bloqueo servicios sin activación (operable + registered sin entitlements) |
 
 ## 6. Checklist manual Pilar (P0)
 

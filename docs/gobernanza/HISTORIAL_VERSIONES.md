@@ -4,7 +4,7 @@ Registro vivo de publicaciones relevantes. Completar en cada deploy autorizado.
 
 | Fecha | Versión / tag | Commit `main` | PR | Resumen | Docs actualizadas |
 |-------|---------------|---------------|-----|---------|-------------------|
-| 2026-12-09 | STAGING (mig **134**) | _(pendiente deploy)_ | — | Alta farmacia Registrada sin contratación (P0 ciclo comercial) | `INFORME_CICLO_COMERCIAL_ALTA_NEUTRA_2026-12-09.md` |
+| 2026-12-09 | STAGING `dpl_Dh8BR2KYdxsUvh5FRTMWffBX4JaD` · mig **134** | `6a9a59a` (rama perf, ≠ main) | — | Alta farmacia Registrada sin contratación (P0 ciclo comercial) | `INFORME_CICLO_COMERCIAL_ALTA_NEUTRA_2026-12-09.md` · QA-56/134/141/148 |
 | 2026-12-09 | STAGING `dpl_9JwjpDLmceEpzXFsMPJzQHskDfGc` | `de94de2` (rama perf, ≠ main) | — | Cabecera cliente sticky compacta (bajo banner STAGING) | Capturas `cliente-sticky-*-scrolled-*.png` |
 | 2026-12-09 | STAGING `dpl_Gcw9x7STA9EWWjkLJuFMorUm8mxx` | `9237ba1` (rama perf, ≠ main) | — | Chrome cliente unificado + Mis compras + reorder (mig 133) | `INFORME_UNIFICACION_CLIENTE_REORDER_2026-12-09.md` · QA-153/154 |
 | 2026-12-09 | STAGING `dpl_Vo9tF7ioGZXhtSQMPvx731QSFDke` | `9f6889b` (rama perf, ≠ main) | — | Rediseño Mi cuenta (fichas, cabecera, nav inferior) | `INFORME_REDISENO_CUENTA_CLIENTE_2026-12-09.md` |
