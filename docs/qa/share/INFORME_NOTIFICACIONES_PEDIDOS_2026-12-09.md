@@ -19,12 +19,23 @@
 
 ## Tests
 
-- Unit (58+ en órdenes/catálogo/cliente/kiosko): **PASS**
-- Mig 131 aplicada en `dazfdcjscnpfvhcyjddt`
+| Pack | Resultado |
+|------|-----------|
+| Órdenes / cliente / notificaciones / chime / mig 131 | **234 PASS** |
+| Seguridad / auth / WA notify | **29 PASS** (1 PDF Puppeteer local: launch browser — entorno, no regresión de código) |
+| `catalog-visibility` kiosko (preexistente) | 1 assert flaky/legacy fuera de este bloque |
+| Mig 131 | aplicada en `dazfdcjscnpfvhcyjddt` |
 
 ## Deploy / commits
 
-_(completar tras alias)_
+| Campo | Valor |
+|-------|-------|
+| Commit | `b132550` · `perf/global-optimization-2026-12-02` |
+| Preview | https://farmafacil-staging-jb8g00cgg-pilars-projects-4b376277.vercel.app |
+| Deploy | `dpl_6Sf5Gma7DeRBDo6QeSHp4BNrWATi` READY · región **dub1** |
+| Alias | https://farmafacil-staging.vercel.app → ese deploy (antes `dpl_EcgYoHfe…`) |
+| Toolbar env | `VERCEL_PREVIEW_FEEDBACK_ENABLED=0` (prod+preview+dev del proyecto staging) |
+| Prod app | sin `VERCEL_PREVIEW_FEEDBACK` / sin `@vercel/toolbar`; push solo generó **preview** `dpl_DWUu9Uui…` (target null; alias prod intacto) |
 
 ## Checklist Pilar
 

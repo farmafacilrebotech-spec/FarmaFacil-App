@@ -18,17 +18,18 @@
 | App | https://farmafacil-staging.vercel.app |
 | Proyecto Vercel | `farmafacil-staging` (`prj_lKBTzanBx9CVrzqQTvWhRXg2wYCj`) |
 | Rama worktree | `perf/global-optimization-2026-12-02` |
-| HEAD worktree (06/12) | `1dd9828` — fixes bloque cliente + plan |
+| HEAD worktree (09/12) | `b132550` — notificaciones + Mis pedidos live + Toolbar |
+| Deploy READY notificaciones 09/12 | `dpl_6Sf5Gma7DeRBDo6QeSHp4BNrWATi` · SHA `b132550` · mig **131** → https://farmafacil-staging.vercel.app |
 | Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` (histórico) |
 | Deploy READY P0 catálogo/pedidos 06/12 | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` · SHA `7649a09` · mig **126** aplicada |
-| Deploy READY P0 precios/nav/poll 07/12 | `dpl_7DExZLCFMHWJko95Rk9o6dQ8CLr7` · SHA `9d7fecd` · mig **127** aplicada → https://farmafacil-staging.vercel.app |
+| Deploy READY P0 precios/nav/poll 07/12 | `dpl_7DExZLCFMHWJko95Rk9o6dQ8CLr7` · SHA `9d7fecd` · mig **127** aplicada |
 | Deploy rendimiento 2 (previo) | `dpl_tsZof7uvWbqmX5MNKH3mYQNcVLKs` (`2fe6406`) |
 | Región | `dub1` (`vercel.json`) |
 | Supabase | `dazfdcjscnpfvhcyjddt` (≠ producción) |
 | Protección | Deployment Protection puede devolver 403 sin bypass Vercel |
 
-**Migraciones en tip (archivos ≥105):** `105`–`108`, `119`–`127` (+ notes).  
-**Aplicadas en DB staging:** `123`–`127` (+ cadena pedidos/asistente).  
+**Migraciones en tip (archivos ≥105):** `105`–`108`, `119`–`131` (+ notes).  
+**Aplicadas en DB staging:** `123`–`131` (+ cadena pedidos/asistente; **131** expressQuotePending).  
 **Pendiente / no aplicar aquí:** paquete CIMA 107–119 del worktree maestro (colisión HARD; ver matriz).
 
 ### 1.2 Producción
@@ -82,9 +83,9 @@ Leyenda: **S** superada con evidencia · **PM** pendiente manual · **PA** pendi
 | QA-121 | Estados técnicos no visibles al cliente | **S** (unit) / **PM** (UI) | `orderStatusLabel('request_pending')` → «Pendiente de confirmar»; tests 13+ |
 | QA-122 | Precios desconocidos ≠ Gratis/0 € | **S** (unit) / **PM** | `price-display` + `public_qr-display`: 0 sin confirmación = pendiente |
 | QA-123 | Seguimiento QR invitado `/o` | **PM** | Flujo implementado; smoke manual P1–P7 kit estabilización |
-| QA-124 | QR / Mis pedidos se actualizan tras cambios | **S** (unit) / **PM** | `/o` poll 4s; **09/12:** Mis pedidos poll 4s + avisos listo/presupuesto expreso. Validar PWA visible |
-| QA-139 | Campana farmacia + sonido nuevos pedidos | **S** (código) / **PM** | Causa: sonido off + Autoplay. Fix: preferencia on, `AudioContext.resume`, Probar, anti-duplicados, poll 10s |
-| QA-149 | Vercel Toolbar en STAGING | **S** | `VERCEL_PREVIEW_FEEDBACK_ENABLED=0` en farmafacil-staging (prod+preview). Sin CSS. Prod app sin toolbar inyectada |
+| QA-124 | QR / Mis pedidos se actualizan tras cambios | **S** / **PM** | `/o` + Mis pedidos poll 4s; avisos listo/expreso (mig 131); deploy `dpl_6Sf5Gma7…`. Validar PWA visible |
+| QA-139 | Campana farmacia + sonido nuevos pedidos | **S** / **PM** | Causa: sonido off + Autoplay. Fix on+resume+Probar+anti-dupe; `dpl_6Sf5Gma7…`. Validar #0214 |
+| QA-149 | Vercel Toolbar en STAGING | **S** | `VERCEL_PREVIEW_FEEDBACK_ENABLED=0` en farmafacil-staging (prod+preview+dev). Sin CSS. Prod sin flag/toolbar |
 | QA-150 | Aislamiento multifarmacia carrito/catálogo/pedidos | **PM** | Dos farmacias activas preparadas (§5) |
 
 ### 2.2 Resto QA-01…QA-150 (resumen operativo)
