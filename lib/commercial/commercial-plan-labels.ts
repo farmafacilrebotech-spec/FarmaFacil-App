@@ -22,6 +22,9 @@ export function commercialPlanLabel(planCode: string | null | undefined): string
   if (!planCode) return '—';
   const key = planCode.trim().toLowerCase();
   const map: Record<string, string> = {
+    registrada: 'Ninguno',
+    registered: 'Ninguno',
+    none: 'Ninguno',
     piloto: APPROVED_COMMERCIAL_PLAN_LABELS.piloto,
     pilot: APPROVED_COMMERCIAL_PLAN_LABELS.piloto,
     general: APPROVED_COMMERCIAL_PLAN_LABELS.general,

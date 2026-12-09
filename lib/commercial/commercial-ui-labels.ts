@@ -15,7 +15,7 @@ export const TRIAL_STATUS_LABELS: Record<string, string> = {
 };
 
 export const PHARMACY_STATUS_LABELS: Record<string, string> = {
-  pending_setup: 'En preparación',
+  pending_setup: 'Registrada / Pendiente de configuración',
   active: 'Activa',
   suspended: 'Suspendida',
   archived: 'Archivada',
@@ -70,14 +70,21 @@ export function pharmacyPlanDisplayLabel(input: {
   if (open && input.openTrialSku) {
     return `En prueba · ${commercialPlanLabel(input.openTrialSku)}`;
   }
+  if (
+    !input.planKey ||
+    input.planKey === 'registered' ||
+    /sin plan/i.test(String(input.planName || ''))
+  ) {
+    if (!open) return 'Ninguno';
+  }
   if (input.planKey) {
     const labeled = commercialPlanLabel(input.planKey);
     if (!/legacy interno/i.test(labeled)) return labeled;
   }
-  // Evitar Starter/Pro crudos en UI comercial
+  // Evitar Starter/Pro/Business/Enterprise en pantallas de usuario
   const raw = input.planName || input.planKey || '—';
   if (/^(starter|pro|business|enterprise)$/i.test(String(raw))) {
-    return `${raw} (legacy interno)`;
+    return 'Ninguno';
   }
   return String(raw);
 }

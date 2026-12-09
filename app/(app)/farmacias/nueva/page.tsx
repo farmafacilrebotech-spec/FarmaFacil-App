@@ -3,8 +3,8 @@ import { NewPharmacyForm } from '@/components/pharmacies/new-pharmacy-form';
 export const dynamic = 'force-dynamic';
 
 /**
- * Alta SuperAdmin unificada → preparación comercial Piloto
- * (ff_create_pharmacy_commercial_prep_v1). Sin trial legacy 30d.
+ * Alta SuperAdmin: Registrada (sin contratación) o preparación Piloto.
+ * Sin trial legacy 30d ni activación automática.
  */
 export default function NewPharmacyPage() {
   return <NewPharmacyForm />;

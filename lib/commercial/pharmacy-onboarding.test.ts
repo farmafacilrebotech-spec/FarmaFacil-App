@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { PLAN_CATALOG_EXPECTATIONS } from './plan-catalog-mode.ts';
 import {
   COMMERCIAL_ONBOARDING_PLAN_CODES,
   COMMERCIAL_PILOT_DURATION_DAYS,
   COMMERCIAL_PILOT_MASTER_CATALOG_COUNT,
   COMMERCIAL_PREP_RPC,
   LEGACY_CREATE_PHARMACY_RPC,
+  REGISTERED_CREATE_PHARMACY_RPC,
   buildLegacyToCommercialPilotConversionPlan,
   classifyPharmacyCommercialShape,
   expectedPrepOutcome,
+  expectedRegisteredOutcome,
   listOnboardingModalities,
   resolveCreatePharmacyRoute,
 } from './pharmacy-onboarding.ts';
@@ -20,6 +21,20 @@ import {
 } from '../pharmacies/membership-invite-state.ts';
 
 describe('alta comercial SuperAdmin', () => {
+  it('Registrada crea vía RPC 134 sin reloj ni catálogo', () => {
+    const route = resolveCreatePharmacyRoute('registrada');
+    assert.equal(route.ok, true);
+    if (!route.ok) return;
+    assert.equal(route.rpc, REGISTERED_CREATE_PHARMACY_RPC);
+    assert.equal(route.startsClock, false);
+
+    const reg = expectedRegisteredOutcome();
+    assert.equal(reg.planLabel, 'Ninguno');
+    assert.equal(reg.subscriptionId, null);
+    assert.equal(reg.trialStatus, null);
+    assert.equal(reg.entitlements, 'none');
+  });
+
   it('Piloto crea vía prep sin iniciar reloj', () => {
     const route = resolveCreatePharmacyRoute('piloto');
     assert.equal(route.ok, true);
@@ -40,37 +55,26 @@ describe('alta comercial SuperAdmin', () => {
     assert.equal(expectedPrepOutcome().pilotDaysAfterActivate, 15);
   });
 
-  it('catálogo genérico esperado = 100', () => {
-    assert.equal(COMMERCIAL_PILOT_MASTER_CATALOG_COUNT, 100);
-    const piloto = listOnboardingModalities().find((m) => m.planCode === 'piloto');
-    assert.ok(piloto?.creatable);
-    if (piloto?.creatable) {
-      assert.equal(piloto.expectedCatalogCount, 100);
-      assert.equal(piloto.attachesMasterCatalog, true);
-    }
-  });
-
-  it('piloto se crea vía prep; G/P/IA se asignan (no alta directa)', () => {
+  it('modalidades: Registrada y Piloto creatables; G/P/IA no', () => {
     const modalities = listOnboardingModalities();
-    assert.equal(modalities.length, 4);
-    assert.deepEqual(
-      COMMERCIAL_ONBOARDING_PLAN_CODES,
-      PLAN_CATALOG_EXPECTATIONS.map((p) => p.planCode)
-    );
+    assert.equal(modalities.length, 5);
+    assert.deepEqual(COMMERCIAL_ONBOARDING_PLAN_CODES[0], 'registrada');
     assert.deepEqual(
       modalities.filter((m) => m.creatable).map((m) => m.planCode),
-      ['piloto']
+      ['registrada', 'piloto']
     );
-    for (const m of modalities.filter((x) => x.planCode !== 'piloto')) {
+    for (const m of modalities.filter(
+      (x) => x.planCode !== 'piloto' && x.planCode !== 'registrada'
+    )) {
       assert.equal(m.creatable, false);
     }
     for (const m of modalities) {
       assert.doesNotMatch(m.summary, /ff_assign|ff_create|\bready\b|readiness/i);
+      assert.doesNotMatch(m.label, /Starter|Business|Enterprise/i);
     }
+  });
 
-    const piloto = resolveCreatePharmacyRoute('piloto');
-    assert.equal(piloto.ok, true);
-
+  it('G/P/IA no son alta directa', () => {
     for (const code of [
       'general',
       'personalizado',
@@ -80,12 +84,24 @@ describe('alta comercial SuperAdmin', () => {
       assert.equal(r.ok, false);
       if (!r.ok) {
         assert.equal(r.code, 'use_assign_not_create');
-        assert.match(r.error, /asign|Contrataci/i);
+        assert.match(r.error, /asign|Contrataci|Registra/i);
       }
     }
   });
 
-  it('compatibilidad: distingue legacy 30d de prep comercial', () => {
+  it('compatibilidad: distingue registered, legacy 30d y prep comercial', () => {
+    const registered = classifyPharmacyCommercialShape({
+      hasCommercialTrial: false,
+      commercialTrialStatus: null,
+      subscriptionStatus: null,
+      trialStart: null,
+      trialEnd: null,
+      genericProductCount: 0,
+      planKey: 'registered',
+    });
+    assert.equal(registered.shape, 'registered');
+    assert.equal(registered.clockStarted, false);
+
     const legacy = classifyPharmacyCommercialShape({
       hasCommercialTrial: false,
       commercialTrialStatus: null,

@@ -44,7 +44,7 @@ export function NewPharmacyForm() {
   const [country, setCountry] = React.useState('ES');
 
   const [commercialPlan, setCommercialPlan] =
-    React.useState<CommercialOnboardingPlan>('piloto');
+    React.useState<CommercialOnboardingPlan>('registrada');
 
   const [visibleName, setVisibleName] = React.useState('');
   const [primaryColor, setPrimaryColor] = React.useState(DEFAULT_PRIMARY_COLOR);
@@ -69,7 +69,7 @@ export function NewPharmacyForm() {
     if (!commercialPlan || submitting) return;
     if (!selectedModality?.creatable) {
       setError(
-        'Esta modalidad aún no está disponible en el alta. Elige Piloto; el resto de planes se asignan después desde la ficha de la farmacia.'
+        'Esta modalidad no está disponible en el alta. Elige Registrada o Piloto; General / Personalizado / IA se asignan después desde la ficha.'
       );
       return;
     }
@@ -128,9 +128,9 @@ export function NewPharmacyForm() {
           Nueva farmacia
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Alta comercial: el Piloto se prepara sin iniciar los 15 días. Catálogo
-          genérico (100) y QR listos; antes de activarlo hay que completar el
-          acceso del propietario.
+          Puedes registrar la farmacia sin contratar, o preparar un piloto sin
+          iniciar los 15 días. La activación comercial y los cobros son siempre
+          acciones expresas posteriores.
         </p>
       </div>
 

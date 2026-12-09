@@ -1,7 +1,7 @@
 /**
  * Alta comercial SuperAdmin — reglas de negocio (sin I/O).
  *
- * - Alta limpia → ff_create_pharmacy_v1 (091: sin trial).
+ * - Registrada → ff_create_pharmacy_registered_v1 (134: sin plan/piloto/entitlements).
  * - Piloto → prep comercial + activate con plan G/P/IA (095).
  * - Contratación → ff_assign_commercial_plan_v1 (083), sin plaza automática (093).
  */
@@ -15,18 +15,23 @@ export const COMMERCIAL_PREP_RPC = 'ff_create_pharmacy_commercial_prep_v1' as co
 
 export const CLEAN_CREATE_PHARMACY_RPC = 'ff_create_pharmacy_v1' as const;
 
+export const REGISTERED_CREATE_PHARMACY_RPC =
+  'ff_create_pharmacy_registered_v1' as const;
+
 /** @deprecated alias histórico */
 export const LEGACY_CREATE_PHARMACY_RPC = CLEAN_CREATE_PHARMACY_RPC;
 
 export const PLAN_ASSIGN_RPC = 'ff_assign_commercial_plan_v1' as const;
 
 export type CommercialOnboardingPlanCode =
+  | 'registrada'
   | 'piloto'
   | 'general'
   | 'personalizado'
   | 'asistente_ia_personalizado';
 
 export const COMMERCIAL_ONBOARDING_PLAN_CODES: CommercialOnboardingPlanCode[] = [
+  'registrada',
   'piloto',
   'general',
   'personalizado',
@@ -34,6 +39,7 @@ export const COMMERCIAL_ONBOARDING_PLAN_CODES: CommercialOnboardingPlanCode[] = 
 ];
 
 const LABELS: Record<CommercialOnboardingPlanCode, string> = {
+  registrada: 'Registrada (sin contratación)',
   piloto: 'Piloto (acceso temporal)',
   general: 'General',
   personalizado: 'Personalizado',
@@ -41,6 +47,16 @@ const LABELS: Record<CommercialOnboardingPlanCode, string> = {
 };
 
 export type OnboardingModalityAvailability =
+  | {
+      planCode: 'registrada';
+      label: string;
+      creatable: true;
+      createVia: typeof REGISTERED_CREATE_PHARMACY_RPC;
+      startsClock: false;
+      attachesMasterCatalog: false;
+      expectedCatalogCount: 0;
+      summary: string;
+    }
   | {
       planCode: 'piloto';
       label: string;
@@ -52,7 +68,7 @@ export type OnboardingModalityAvailability =
       summary: string;
     }
   | {
-      planCode: Exclude<CommercialOnboardingPlanCode, 'piloto'>;
+      planCode: Exclude<CommercialOnboardingPlanCode, 'registrada' | 'piloto'>;
       label: string;
       /** Aún no disponible en el alta inicial (se asigna después desde la ficha). */
       creatable: false;
@@ -71,6 +87,19 @@ export function modalityAvailability(
   planCode: CommercialOnboardingPlanCode
 ): OnboardingModalityAvailability {
   const label = LABELS[planCode];
+  if (planCode === 'registrada') {
+    return {
+      planCode: 'registrada',
+      label,
+      creatable: true,
+      createVia: REGISTERED_CREATE_PHARMACY_RPC,
+      startsClock: false,
+      attachesMasterCatalog: false,
+      expectedCatalogCount: 0,
+      summary:
+        'Alta administrativa sin plan, piloto, suscripción ni servicios públicos. SuperAdmin puede configurar después; el propietario no opera hasta activación expresa.',
+    };
+  }
   if (planCode === 'piloto') {
     return {
       planCode: 'piloto',
@@ -91,7 +120,7 @@ export function modalityAvailability(
     creatable: false,
     startsClock: false,
     attachesMasterCatalog: planCode === 'general',
-    summary: `${label}: próximamente en el alta inicial. Por ahora se asigna después desde la ficha de la farmacia, sin reservar plaza ni finalizar pilotos sin confirmación.`,
+    summary: `${label}: se asigna después desde la ficha / Contratación, sin activar cobros ni plazas automáticamente.`,
   };
 }
 
@@ -100,7 +129,7 @@ export function resolveCreatePharmacyRoute(
 ):
   | {
       ok: true;
-      rpc: typeof COMMERCIAL_PREP_RPC;
+      rpc: typeof REGISTERED_CREATE_PHARMACY_RPC | typeof COMMERCIAL_PREP_RPC;
       startsClock: false;
     }
   | {
@@ -108,6 +137,13 @@ export function resolveCreatePharmacyRoute(
       error: string;
       code: 'use_assign_not_create';
     } {
+  if (planCode === 'registrada') {
+    return {
+      ok: true,
+      rpc: REGISTERED_CREATE_PHARMACY_RPC,
+      startsClock: false,
+    };
+  }
   if (planCode === 'piloto') {
     return {
       ok: true,
@@ -117,7 +153,7 @@ export function resolveCreatePharmacyRoute(
   }
   return {
     ok: false,
-    error: `«${LABELS[planCode]}» no se crea como alta piloto. Crea la farmacia (alta limpia o piloto) y asigna el plan en Contratación / ficha.`,
+    error: `«${LABELS[planCode]}» no se crea en el alta. Registra la farmacia o prepara un piloto y asigna el plan en Contratación / ficha.`,
     code: 'use_assign_not_create',
   };
 }
@@ -142,6 +178,26 @@ export function expectedPrepOutcome(): {
   };
 }
 
+export function expectedRegisteredOutcome(): {
+  trialStatus: null;
+  subscriptionId: null;
+  pharmacyStatus: 'pending_setup';
+  planKey: 'registered';
+  planLabel: 'Ninguno';
+  clockStarted: false;
+  entitlements: 'none';
+} {
+  return {
+    trialStatus: null,
+    subscriptionId: null,
+    pharmacyStatus: 'pending_setup',
+    planKey: 'registered',
+    planLabel: 'Ninguno',
+    clockStarted: false,
+    entitlements: 'none',
+  };
+}
+
 export function classifyPharmacyCommercialShape(input: {
   hasCommercialTrial: boolean;
   commercialTrialStatus: string | null;
@@ -149,8 +205,10 @@ export function classifyPharmacyCommercialShape(input: {
   trialStart: string | null;
   trialEnd: string | null;
   genericProductCount: number;
+  planKey?: string | null;
 }): {
   shape:
+    | 'registered'
     | 'commercial_prep'
     | 'commercial_active'
     | 'legacy_trial_30d'
@@ -166,6 +224,18 @@ export function classifyPharmacyCommercialShape(input: {
       input.subscriptionStatus === 'cancelled' ||
       input.subscriptionStatus === 'expired')
   ) {
+    if (
+      !input.planKey ||
+      input.planKey === 'registered' ||
+      input.genericProductCount === 0
+    ) {
+      return {
+        shape: 'registered',
+        clockStarted: false,
+        notes:
+          'Registrada / pendiente de configuración. Sin piloto ni suscripción.',
+      };
+    }
     return {
       shape: 'clean_pending',
       clockStarted: false,

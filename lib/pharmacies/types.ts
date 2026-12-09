@@ -135,10 +135,11 @@ export interface PharmacyDetail {
 }
 
 /**
- * Modalidad comercial del alta SuperAdmin.
- * Solo `piloto` crea hoy (prep comercial). El resto queda bloqueado hasta 056.
+ * Modalidad del alta SuperAdmin.
+ * `registrada` = sin contratación; `piloto` = prep comercial; G/P/IA se asignan después.
  */
 export type CommercialOnboardingPlan =
+  | 'registrada'
   | 'piloto'
   | 'general'
   | 'personalizado'

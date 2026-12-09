@@ -4,10 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { hasPlatformPermission } from '@/lib/auth/platform';
 import { mapCommercialRpcError } from '@/lib/commercial/rpc-errors';
-import {
-  COMMERCIAL_PREP_RPC,
-  resolveCreatePharmacyRoute,
-} from '@/lib/commercial/pharmacy-onboarding';
+import { resolveCreatePharmacyRoute } from '@/lib/commercial/pharmacy-onboarding';
 import { getPharmacyHomeEntrypoint } from '@/lib/pharmacies/pharmacy-home-entrypoint';
 import type {
   CreatePharmacyInput,
@@ -83,9 +80,9 @@ function isHexColor(value: string): boolean {
 
 /**
  * Alta SuperAdmin unificada.
+ * - Registrada → ff_create_pharmacy_registered_v1 (sin piloto/plan/entitlements).
  * - Piloto → ff_create_pharmacy_commercial_prep_v1 (sin trial 30d, sin reloj).
- * - General / Personalizado / IA → asignación vía ff_assign_commercial_plan_v1 (no alta directa).
- * - Ya no llama a ff_create_pharmacy_v1.
+ * - General / Personalizado / IA → asignación vía ff_assign_commercial_plan_v1.
  */
 export async function createPharmacyAction(
   input: CreatePharmacyInput
@@ -100,7 +97,7 @@ export async function createPharmacyAction(
     return {
       ok: false,
       error:
-        'Selecciona una modalidad comercial (Piloto). El alta con plan legacy ya no está disponible.',
+        'Selecciona una modalidad (Registrada o Piloto). Los planes comerciales se asignan después.',
     };
   }
 
@@ -137,7 +134,7 @@ export async function createPharmacyAction(
     return { ok: false, error: 'Debes iniciar sesión para crear una farmacia.' };
   }
 
-  const { data, error } = await supabase.rpc(COMMERCIAL_PREP_RPC, {
+  const rpcArgs = {
     p_name: name,
     p_legal_name: input.legal_name?.trim() || null,
     p_cif: cif || null,
@@ -158,11 +155,14 @@ export async function createPharmacyAction(
     p_settings_phone: input.settings_phone?.trim() || input.phone?.trim() || null,
     p_whatsapp: input.whatsapp?.trim() || null,
     p_settings_email: input.settings_email?.trim() || email || null,
-  });
+  };
+
+  const { data, error } = await supabase.rpc(route.rpc, rpcArgs);
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('[pharmacies] commercial_prep_create', {
+      console.error('[pharmacies] create', {
+        rpc: route.rpc,
         message: error.message,
         code: error.code,
         details: error.details,
@@ -179,7 +179,10 @@ export async function createPharmacyAction(
   if (!payload || payload.status !== 'ok') {
     return {
       ok: false,
-      error: 'No se ha podido preparar la farmacia comercial. Inténtalo de nuevo.',
+      error:
+        commercialPlan === 'registrada'
+          ? 'No se ha podido registrar la farmacia. Inténtalo de nuevo.'
+          : 'No se ha podido preparar la farmacia comercial. Inténtalo de nuevo.',
     };
   }
 
@@ -199,12 +202,17 @@ export async function createPharmacyAction(
   revalidatePath(`/farmacias/${pharmacyId}`);
   revalidatePath('/tarifas');
 
+  const isRegistered = commercialPlan === 'registrada';
   return {
     ok: true,
     pharmacyId,
     trialId: trialId || undefined,
-    trialStatus: String(payload.trial_status ?? 'ready'),
-    catalogMode: String(payload.catalog_mode ?? 'generic'),
+    trialStatus: isRegistered
+      ? undefined
+      : String(payload.trial_status ?? 'ready'),
+    catalogMode: isRegistered
+      ? undefined
+      : String(payload.catalog_mode ?? 'generic'),
     publicUrl,
     clockStarted: false,
   };
