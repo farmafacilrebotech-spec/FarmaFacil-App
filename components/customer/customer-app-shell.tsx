@@ -72,7 +72,9 @@ export function CustomerAppShell({
   return (
     <div
       className={cn(
-        'min-h-[100dvh] min-h-screen overflow-x-clip bg-[#F7F9FA] dark:bg-[#0B0B0B]',
+        // Sin overflow en el ancestro: overflow-x-* convierte overflow-y en auto
+        // y rompe position:sticky respecto al viewport (p. ej. catálogo largo).
+        'min-h-[100dvh] min-h-screen bg-[#F7F9FA] dark:bg-[#0B0B0B]',
         className
       )}
     >
@@ -80,7 +82,7 @@ export function CustomerAppShell({
 
       <header
         data-testid="customer-app-header"
-        className="sticky z-30 overflow-hidden border-b border-white/10 bg-[#0B0B0B] text-white"
+        className="sticky z-30 border-b border-white/10 bg-[#0B0B0B] text-white"
         style={{ top: 'var(--ff-staging-offset, 0px)' }}
       >
         <div
@@ -202,7 +204,7 @@ export function CustomerAppShell({
 
       <main
         className={cn(
-          'mx-auto w-full min-w-0 px-4 pt-3 sm:pt-4',
+          'mx-auto w-full min-w-0 overflow-x-clip px-4 pt-3 sm:pt-4',
           maxW,
           withBottom
             ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'
