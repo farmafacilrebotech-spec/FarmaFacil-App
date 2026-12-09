@@ -119,6 +119,7 @@ export default async function CustomerAccountHubPage({
       publicId={publicId}
       profile={customer.profile}
       pharmacyLabel={pharmacyLabel}
+      pharmacyLogoUrl={pharmacyLogoUrl}
       pharmacySaved={saved}
       showSavePharmacy={entry.ok}
       orders={orders}

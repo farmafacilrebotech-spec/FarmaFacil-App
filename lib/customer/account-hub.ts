@@ -3,18 +3,36 @@
  * Sin I/O; apto para unit tests.
  */
 
+export function customerGreetingName(input: {
+  firstName?: string | null;
+  fullName?: string | null;
+}): string | null {
+  const first = (input.firstName ?? '').trim();
+  if (first) return first; // respeta compuestos («María José»)
+
+  const full = (input.fullName ?? '').trim();
+  if (!full) return null;
+  const parts = full.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0]!;
+  // Nombre(+compuesto) sin el último token (apellido).
+  return parts.slice(0, -1).join(' ');
+}
+
+/** @deprecated Preferir customerGreetingName / customerGreetingLabel. */
 export function customerDisplayFirstName(input: {
   firstName?: string | null;
   fullName?: string | null;
   email?: string | null;
 }): string {
-  const first = (input.firstName ?? '').trim();
-  if (first) return first;
-  const full = (input.fullName ?? '').trim();
-  if (full) return full.split(/\s+/)[0] ?? full;
-  const email = (input.email ?? '').trim();
-  if (email.includes('@')) return email.split('@')[0] ?? 'cliente';
-  return 'cliente';
+  return customerGreetingName(input) ?? 'cliente';
+}
+
+export function customerGreetingLabel(input: {
+  firstName?: string | null;
+  fullName?: string | null;
+}): string {
+  const name = customerGreetingName(input);
+  return name ? `Hola, ${name}` : '¡Hola!';
 }
 
 export function customerInitials(input: {
@@ -26,7 +44,12 @@ export function customerInitials(input: {
   const first = (input.firstName ?? '').trim();
   const last = (input.lastName ?? '').trim();
   if (first || last) {
-    return `${first.charAt(0)}${last.charAt(0) || first.charAt(1) || ''}`.toUpperCase();
+    const firstParts = first.split(/\s+/).filter(Boolean);
+    const a = firstParts[0]?.charAt(0) ?? '';
+    const b =
+      last.charAt(0) ||
+      (firstParts.length > 1 ? firstParts[1]!.charAt(0) : firstParts[0]?.charAt(1) ?? '');
+    return `${a}${b}`.toUpperCase();
   }
   const full = (input.fullName ?? '').trim();
   if (full) {

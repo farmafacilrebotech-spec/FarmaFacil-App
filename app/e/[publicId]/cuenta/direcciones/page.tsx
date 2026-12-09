@@ -24,7 +24,7 @@ export default async function CustomerAddressesPage({
       publicId={publicId}
       pharmacyLabel={pharmacyLabel}
       pharmacyLogoUrl={pharmacyLogoUrl}
-      title="Direcciones"
+      title="Mis direcciones"
       showInstallHint={false}
     >
       {!addresses.ok ? (

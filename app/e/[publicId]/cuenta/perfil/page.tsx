@@ -21,7 +21,9 @@ export default async function CustomerProfilePage({
       publicId={publicId}
       pharmacyLabel={pharmacyLabel}
       pharmacyLogoUrl={pharmacyLogoUrl}
-      title="Perfil"
+      title="Mi perfil"
+      profile={profile}
+      showGreeting
       showInstallHint={false}
     >
       <CustomerProfileForm publicId={publicId} profile={profile} />

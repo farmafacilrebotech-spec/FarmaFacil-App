@@ -1,28 +1,20 @@
 import Link from 'next/link';
 import {
-  Bell,
   Building2,
   ClipboardList,
   LogOut,
   MapPin,
   MessageCircle,
   Package,
-  Settings,
   ShoppingBag,
 } from 'lucide-react';
 
-import { BrandLogo } from '@/components/brand';
-import { CustomerAccountBottomNav } from '@/components/customer/customer-account-bottom-nav';
-import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
+import { CustomerAppShell } from '@/components/customer/customer-app-shell';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
 import { PendingPharmacyBanner } from '@/components/customer/pending-pharmacy-banner';
 import { SavePharmacyButton } from '@/components/customer/save-pharmacy-button';
 import { customerSignOutAction } from '@/app/e/[publicId]/cuenta/sign-out-action';
-import {
-  collectHubOrderNotices,
-  customerDisplayFirstName,
-  customerInitials,
-} from '@/lib/customer/account-hub';
+import { collectHubOrderNotices } from '@/lib/customer/account-hub';
 import type { CustomerOrderSummary, CustomerProfile } from '@/lib/customer/queries';
 import { cn } from '@/lib/utils';
 
@@ -49,7 +41,7 @@ function HubTile({ tile }: { tile: Tile }) {
     >
       <div className="flex items-start justify-between gap-2">
         <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#1ABBB3]/12 text-[#1ABBB3]">
-          <Icon className="h-4.5 w-4.5 h-[1.125rem] w-[1.125rem]" aria-hidden />
+          <Icon className="h-[1.125rem] w-[1.125rem]" aria-hidden />
         </span>
         {tile.count != null && tile.count > 0 ? (
           <span className="rounded-full bg-[#0B0B0B] px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-[#1ABBB3] dark:text-[#0B0B0B]">
@@ -73,6 +65,7 @@ export function CustomerAccountHub({
   publicId,
   profile,
   pharmacyLabel,
+  pharmacyLogoUrl,
   pharmacySaved,
   showSavePharmacy,
   orders,
@@ -81,6 +74,7 @@ export function CustomerAccountHub({
   publicId: string;
   profile: CustomerProfile;
   pharmacyLabel: string | null;
+  pharmacyLogoUrl?: string | null;
   pharmacySaved: boolean;
   showSavePharmacy: boolean;
   orders: CustomerOrderSummary[];
@@ -91,8 +85,6 @@ export function CustomerAccountHub({
     addresses: number;
   };
 }) {
-  const firstName = customerDisplayFirstName(profile);
-  const initials = customerInitials(profile);
   const notices = collectHubOrderNotices(orders);
   const notifCount = notices.ready.length + notices.expressPending.length;
 
@@ -142,75 +134,17 @@ export function CustomerAccountHub({
   ];
 
   return (
-    <div className="min-h-[100dvh] min-h-screen overflow-x-clip bg-[#F7F9FA] dark:bg-[#0B0B0B]">
-      <CustomerPwaRegister />
-
-      <header
-        className="relative overflow-hidden bg-[#0B0B0B] text-white"
-        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
-      >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-80"
-          style={{
-            background:
-              'radial-gradient(ellipse 80% 60% at 10% -10%, rgba(26,187,179,0.35), transparent 55%), radial-gradient(ellipse 50% 40% at 95% 20%, rgba(197,204,211,0.18), transparent 50%)',
-          }}
-        />
-        <div className="relative mx-auto flex w-full max-w-lg items-center gap-3 px-4 pb-4 pt-2">
-          <BrandLogo size={44} showTagline={false} className="shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#C5CCD3]/80">
-              FarmaFácil
-            </p>
-            <div className="mt-0.5 flex min-w-0 items-center gap-2">
-              <span
-                aria-hidden
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1ABBB3]/20 text-xs font-semibold text-[#1ABBB3] ring-1 ring-[#C5CCD3]/35"
-              >
-                {initials}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold leading-tight">
-                  Hola, {firstName}
-                </p>
-                {pharmacyLabel ? (
-                  <p className="truncate text-[11px] text-[#C5CCD3]/85">
-                    {pharmacyLabel}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Link
-              href={`/e/${publicId}/cuenta/pedidos`}
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
-              aria-label={
-                notifCount > 0
-                  ? `${notifCount} avisos de pedidos`
-                  : 'Notificaciones de pedidos'
-              }
-            >
-              <Bell className="h-4.5 w-4.5 h-[1.125rem] w-[1.125rem]" aria-hidden />
-              {notifCount > 0 ? (
-                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1ABBB3] px-1 text-[10px] font-bold text-[#0B0B0B]">
-                  {notifCount > 9 ? '9+' : notifCount}
-                </span>
-              ) : null}
-            </Link>
-            <Link
-              href={`/e/${publicId}/cuenta/perfil`}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
-              aria-label="Configuración personal"
-            >
-              <Settings className="h-4.5 w-4.5 h-[1.125rem] w-[1.125rem]" aria-hidden />
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full min-w-0 max-w-lg space-y-3 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-3 sm:pt-4">
+    <CustomerAppShell
+      publicId={publicId}
+      profile={profile}
+      showGreeting
+      pharmacyLabel={pharmacyLabel}
+      pharmacyLogoUrl={pharmacyLogoUrl}
+      notificationCount={notifCount}
+      activeNav="cuenta"
+      showInstallHint={false}
+    >
+      <div className="space-y-3">
         <PendingPharmacyBanner />
 
         {notices.ready.length > 0 || notices.expressPending.length > 0 ? (
@@ -315,9 +249,7 @@ export function CustomerAccountHub({
             </>
           ) : null}
         </p>
-      </main>
-
-      <CustomerAccountBottomNav publicId={publicId} active="cuenta" />
-    </div>
+      </div>
+    </CustomerAppShell>
   );
 }

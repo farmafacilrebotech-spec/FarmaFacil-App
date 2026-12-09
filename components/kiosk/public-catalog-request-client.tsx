@@ -80,6 +80,11 @@ type Props = {
    * No se muestran PII hasta esa elección.
    */
   authenticatedPrefill?: PublicQrCheckoutPrefill | null;
+  /**
+   * Cuando el catálogo usa la barra inferior del área cliente,
+   * el acceso al carrito se eleva para no solapar la navegación.
+   */
+  elevateCartAboveBottomNav?: boolean;
 };
 
 function availabilityLabel(status: string): string {
@@ -101,8 +106,19 @@ export function PublicCatalogRequestClient({
   initialNextOffset,
   initialQuery = '',
   authenticatedPrefill = null,
+  elevateCartAboveBottomNav = false,
 }: Props) {
   const isAuthenticatedCustomer = Boolean(authenticatedPrefill);
+  const cartBarBottomStyle = elevateCartAboveBottomNav
+    ? {
+        bottom: 'calc(3.75rem + env(safe-area-inset-bottom))',
+        paddingBottom: '0.75rem',
+      }
+    : {
+        bottom: 0,
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+      };
+  const listPadClass = elevateCartAboveBottomNav ? 'pb-36' : 'pb-28';
   const [cart, setCart] = React.useState<PublicQrCartState>(() =>
     emptyPublicQrCart(publicId)
   );
@@ -609,7 +625,9 @@ export function PublicCatalogRequestClient({
   }
 
   return (
-    <div className="relative min-w-0 max-w-full overflow-x-hidden pb-28">
+    <div
+      className={`relative min-w-0 max-w-full overflow-x-hidden ${listPadClass}`}
+    >
       <div className="mb-4 min-w-0">
         <label htmlFor="public-catalog-search" className="sr-only">
           Buscar producto o categoría
@@ -817,14 +835,12 @@ export function PublicCatalogRequestClient({
 
       {totalUnits > 0 ? (
         <div
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pt-3 backdrop-blur"
-          style={{
-            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-          }}
+          className="fixed inset-x-0 z-40 border-t border-[#C5CCD3]/50 bg-white/95 px-3 pt-3 backdrop-blur dark:border-white/10 dark:bg-[#0B0B0B]/95"
+          style={cartBarBottomStyle}
         >
           <div className="mx-auto flex max-w-6xl min-w-0 items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-700">
-              <ShoppingBag className="h-4 w-4 shrink-0" />
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+              <ShoppingBag className="h-4 w-4 shrink-0 text-[#1ABBB3]" />
               <span className="min-w-0 truncate">
                 {totalUnits} {totalUnits === 1 ? 'ud.' : 'uds.'} ·{' '}
                 {cart.lines.length}{' '}
@@ -833,7 +849,7 @@ export function PublicCatalogRequestClient({
             </div>
             <button
               type="button"
-              className="shrink-0 rounded-2xl bg-[#2EC4C7] px-4 py-3 text-sm font-semibold text-white"
+              className="shrink-0 rounded-2xl bg-[#1ABBB3] px-4 py-3 text-sm font-semibold text-white"
               onClick={() => setPanelOpen(true)}
             >
               Revisar

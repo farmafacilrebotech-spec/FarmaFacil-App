@@ -46,25 +46,48 @@ export default async function PublicQuotePage({
   const sessionKey = quote.ok ? computeQuoteSessionKey(token) : null;
 
   return (
-    <div className="min-h-screen bg-[#F7FAFA] px-4 py-8">
-      <div className="mx-auto mb-6 flex w-full max-w-lg items-center justify-between">
-        <BrandLogo size={48} />
-      </div>
-
-      {!quote.ok || !sessionKey ? (
-        <div className="mx-auto max-w-lg rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
-          <h1 className="text-xl font-semibold text-foreground">
-            Enlace no disponible
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {quote.ok
-              ? 'No se ha podido preparar la sesión del enlace.'
-              : quote.error}
-          </p>
+    <div className="min-h-screen bg-[#F7F9FA] pb-8">
+      <header
+        className="relative overflow-hidden bg-[#0B0B0B] text-white"
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+      >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-80"
+          style={{
+            background:
+              'radial-gradient(ellipse 80% 60% at 10% -10%, rgba(26,187,179,0.35), transparent 55%), radial-gradient(ellipse 50% 40% at 95% 20%, rgba(197,204,211,0.18), transparent 50%)',
+          }}
+        />
+        <div className="relative mx-auto flex w-full max-w-lg items-center gap-3 px-4 pb-3.5 pt-2">
+          <BrandLogo size={40} showTagline={false} className="shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#C5CCD3]/80">
+              FarmaFácil
+            </p>
+            <p className="truncate text-sm font-semibold leading-tight">
+              Presupuesto
+            </p>
+          </div>
         </div>
-      ) : (
-        <PublicQuoteClient initial={quote} sessionKey={sessionKey} />
-      )}
+      </header>
+
+      <div className="mx-auto w-full max-w-lg px-4 pt-4">
+        {!quote.ok || !sessionKey ? (
+          <div className="rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
+            <h1 className="text-xl font-semibold text-foreground">
+              Enlace no disponible
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {quote.ok
+                ? 'No se ha podido preparar la sesión del enlace.'
+                : quote.error}
+            </p>
+          </div>
+        ) : (
+          <PublicQuoteClient initial={quote} sessionKey={sessionKey} />
+        )}
+      </div>
     </div>
   );
 }

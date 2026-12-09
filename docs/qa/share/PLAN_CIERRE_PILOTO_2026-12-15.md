@@ -89,7 +89,9 @@ Leyenda: **S** superada con evidencia · **PM** pendiente manual · **PA** pendi
 | QA-149 | Vercel Toolbar en STAGING | **S** | `VERCEL_PREVIEW_FEEDBACK_ENABLED=0` en farmafacil-staging (prod+preview+dev). Sin CSS. Prod sin flag/toolbar |
 | QA-150 | Aislamiento multifarmacia carrito/catálogo/pedidos | **PM** | Dos farmacias activas preparadas (§5) |
 | QA-151 | Pedidos históricos: detalle autenticado | **S** / **PM** | Tarjetas → `/cuenta/pedidos/[id]`; RPC `ff_get_my_customer_order_v1` (auth.uid, sin token `/o` ni teléfono). Mig **132**. Validar nov/antiguos |
-| QA-152 | Mis compras (historial global) | **S** / **PM** | `/cuenta/compras` entre pedidos y consultas; delivered+paid/waived/refunded; filtros; netos. Mig **132** |
+| QA-152 | Mis compras (historial global) | **S** / **PM** | `/cuenta/compras` entre pedidos y consultas; delivered+paid/waived/refunded; filtros (periodo **Todo**); netos; tarjetas unificadas. Mig **132**+**133** |
+| QA-153 | Chrome unificado área cliente | **S** / **PM** | `CustomerAppShell` + nav inferior en catálogo/cuenta/farmacias/pedidos/compras/consultas/perfil/direcciones; `/o` `/q` solo visual. Informe unificación 09/12 |
+| QA-154 | Volver a solicitar (compra recurrente) | **S** / **PM** | Mis compras → elegibilidad RPC + carrito público; sin cobro/pedido/precio histórico; conflicto multifarmacia; mig **133** |
 
 ### 2.2 Resto QA-01…QA-150 (resumen operativo)
 

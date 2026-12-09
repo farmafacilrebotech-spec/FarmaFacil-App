@@ -1,9 +1,8 @@
 import Link from 'next/link';
 
-import { BrandLogo, PharmacyLogo } from '@/components/brand';
+import { BrandLogo } from '@/components/brand';
+import { CustomerAppShell } from '@/components/customer/customer-app-shell';
 import { CustomerAssistantSheet } from '@/components/customer/customer-assistant-sheet';
-import { CustomerStickyHeader } from '@/components/customer/customer-sticky-header';
-import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { SavePharmacyButton } from '@/components/customer/save-pharmacy-button';
 import { PublicCatalogRequestClient } from '@/components/kiosk/public-catalog-request-client';
 import {
@@ -79,84 +78,50 @@ export default async function PublicPharmacyCatalogPage({
   }
 
   return (
-    <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-[#F7FAFA]">
-      <CustomerPwaRegister />
-      {/* Cabecera sticky móvil: marca, accesos y nombre de farmacia siempre visibles. */}
-      <CustomerStickyHeader innerClassName="max-w-6xl">
-        <div className="flex min-w-0 items-center justify-between gap-3">
-          <BrandLogo size={36} />
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5">
-            <Link
-              href="/cuenta/mis-farmacias"
-              className="text-xs font-medium text-[#2EC4C7] hover:underline sm:text-sm"
-            >
-              Mis farmacias
-            </Link>
-            <Link
-              href={`/e/${params.publicId}/cuenta`}
-              className="text-xs font-semibold text-[#0F2A2E] hover:underline sm:text-sm"
-            >
-              Mi cuenta
-            </Link>
-            <Link
-              href={`/e/${params.publicId}`}
-              className="text-xs font-medium text-slate-600 hover:underline sm:text-sm"
-            >
-              Inicio farmacia
-            </Link>
-          </div>
-        </div>
-        <div className="mt-1 flex min-w-0 items-center gap-2">
-          <PharmacyLogo
-            name={pharmacyDisplayName}
-            logoUrl={pharmacyLogoUrl}
-            logoColor="#2EC4C7"
-            size={28}
-            rounded="lg"
-            className="bg-white ring-1 ring-slate-100"
-          />
-          <h1 className="min-w-0 truncate text-base font-semibold text-[#0F2A2E] sm:text-lg">
-            {pharmacyDisplayName}
-          </h1>
-          <span className="shrink-0 text-xs font-medium text-slate-400">
-            · Catálogo
-          </span>
-        </div>
-      </CustomerStickyHeader>
-      <div className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-8 pt-4">
-        <header className="mb-6">
-          <p className="text-xs text-slate-500">
-            Precio y disponibilidad a confirmar por tu farmacia.
-          </p>
-          <div className="mt-3 max-w-sm">
-            <SavePharmacyButton
-              publicId={params.publicId}
-              pharmacyName={pharmacyDisplayName}
-              initiallySaved={saved}
-              isAuthenticated={customer.ok}
-              variant="compact"
-            />
-          </div>
-        </header>
-
-        <PublicCatalogRequestClient
-          publicId={catalog.publicId}
-          pharmacyName={pharmacyDisplayName}
-          pharmacyLogoUrl={pharmacyLogoUrl}
-          catalogMode={catalog.catalogMode}
-          note={catalog.note}
-          items={catalog.items}
-          initialHasMore={catalog.hasMore}
-          initialNextOffset={catalog.nextOffset}
-          authenticatedPrefill={checkoutPrefill}
-        />
-        {isCustomerAssistantWebEnabled() ? (
-          <CustomerAssistantSheet
+    <CustomerAppShell
+      publicId={params.publicId}
+      pharmacyLabel={pharmacyDisplayName}
+      pharmacyLogoUrl={pharmacyLogoUrl}
+      title="Catálogo"
+      profile={customer.ok ? customer.profile : null}
+      activeNav="catalogo"
+      showInstallHint={false}
+      wide
+      className="bg-[#F7FAFA]"
+    >
+      <div className="mb-4 space-y-3">
+        <p className="text-xs text-slate-500">
+          Precio y disponibilidad a confirmar por tu farmacia.
+        </p>
+        <div className="max-w-sm">
+          <SavePharmacyButton
             publicId={params.publicId}
-            voiceEnabled={isAssistantVoiceDictationEnabled()}
+            pharmacyName={pharmacyDisplayName}
+            initiallySaved={saved}
+            isAuthenticated={customer.ok}
+            variant="compact"
           />
-        ) : null}
+        </div>
       </div>
-    </div>
+
+      <PublicCatalogRequestClient
+        publicId={catalog.publicId}
+        pharmacyName={pharmacyDisplayName}
+        pharmacyLogoUrl={pharmacyLogoUrl}
+        catalogMode={catalog.catalogMode}
+        note={catalog.note}
+        items={catalog.items}
+        initialHasMore={catalog.hasMore}
+        initialNextOffset={catalog.nextOffset}
+        authenticatedPrefill={checkoutPrefill}
+        elevateCartAboveBottomNav
+      />
+      {isCustomerAssistantWebEnabled() ? (
+        <CustomerAssistantSheet
+          publicId={params.publicId}
+          voiceEnabled={isAssistantVoiceDictationEnabled()}
+        />
+      ) : null}
+    </CustomerAppShell>
   );
 }

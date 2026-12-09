@@ -5,6 +5,8 @@ import {
   collectHubOrderNotices,
   countActiveCustomerOrders,
   customerDisplayFirstName,
+  customerGreetingLabel,
+  customerGreetingName,
   customerInitials,
   isActiveCustomerOrder,
 } from './account-hub.ts';
@@ -16,8 +18,22 @@ describe('account-hub presentation', () => {
       'Pilar'
     );
     assert.equal(
+      customerGreetingName({ firstName: 'María José' }),
+      'María José'
+    );
+    assert.equal(
+      customerGreetingName({ fullName: 'María José García Pérez' }),
+      'María José García'
+    );
+    assert.equal(customerGreetingLabel({ firstName: 'Pilar' }), 'Hola, Pilar');
+    assert.equal(customerGreetingLabel({}), '¡Hola!');
+    assert.equal(
       customerInitials({ firstName: 'Pilar', lastName: 'García' }),
       'PG'
+    );
+    assert.equal(
+      customerInitials({ firstName: 'María José', lastName: 'García' }),
+      'MG'
     );
     assert.equal(customerInitials({ fullName: 'Ana López' }), 'AL');
     assert.equal(customerInitials({ email: 'cliente@farmafacil.com' }), 'CL');

@@ -24,12 +24,18 @@ export default async function MisFarmaciasPage() {
   const saved = await listSavedPharmacies();
 
   return (
-    <CustomerShell title="Mis farmacias">
+    <CustomerShell
+      title="Mis farmacias"
+      profile={customer.profile}
+      showGreeting
+      activeNav="farmacias"
+      showInstallHint={false}
+    >
       <div className="space-y-4">
         <PendingPharmacyBanner />
         <p className="text-sm text-muted-foreground">
-          Hola{customer.profile.firstName ? `, ${customer.profile.firstName}` : ''}
-          . Elige una farmacia guardada para abrir su catálogo o cuenta.
+          Elige una farmacia guardada para abrir su catálogo o cuenta. No se
+          asocia automáticamente al escanear un QR.
         </p>
         {saved.ok ? (
           <SavedPharmaciesList items={saved.items} />

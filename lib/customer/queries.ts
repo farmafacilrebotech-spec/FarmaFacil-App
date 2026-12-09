@@ -409,6 +409,7 @@ export type CustomerPurchaseLine = {
   itemId: string;
   orderId: string;
   pharmacyId: string;
+  pharmacyPublicId: string | null;
   pharmacyName: string | null;
   displayNumber: string;
   purchasedAt: string;
@@ -418,6 +419,8 @@ export type CustomerPurchaseLine = {
   productId: string | null;
   productName: string;
   brand: string | null;
+  category: string | null;
+  subcategory: string | null;
   quantity: number;
   returnedQuantity: number;
   netQuantity: number;
@@ -429,6 +432,7 @@ export type CustomerPurchaseLine = {
 export type CustomerPurchasePharmacyOption = {
   pharmacyId: string;
   pharmacyName: string;
+  pharmacyPublicId: string | null;
 };
 
 export async function listCustomerPurchases(opts?: {
@@ -507,6 +511,10 @@ export async function listCustomerPurchases(opts?: {
         itemId: String(r.itemId ?? ''),
         orderId: String(r.orderId ?? ''),
         pharmacyId: String(r.pharmacyId ?? ''),
+        pharmacyPublicId:
+          r.pharmacyPublicId != null && String(r.pharmacyPublicId).trim() !== ''
+            ? String(r.pharmacyPublicId).trim().toLowerCase()
+            : null,
         pharmacyName:
           r.pharmacyName != null && String(r.pharmacyName).trim() !== ''
             ? String(r.pharmacyName)
@@ -521,9 +529,22 @@ export async function listCustomerPurchases(opts?: {
             ? String(r.productId)
             : null,
         productName: String(r.productName ?? ''),
-        brand:
-          r.brand != null && String(r.brand).trim() !== ''
-            ? String(r.brand)
+        brand: (() => {
+          const b =
+            r.brand != null && String(r.brand).trim() !== ''
+              ? String(r.brand).trim()
+              : '';
+          // Evitar valores técnicos vacíos («0») en lugar de marca.
+          if (!b || b === '0' || b.toLowerCase() === 'null') return null;
+          return b;
+        })(),
+        category:
+          r.category != null && String(r.category).trim() !== ''
+            ? String(r.category)
+            : null,
+        subcategory:
+          r.subcategory != null && String(r.subcategory).trim() !== ''
+            ? String(r.subcategory)
             : null,
         quantity: Number(r.quantity ?? 0),
         returnedQuantity: Number(r.returnedQuantity ?? 0),
@@ -540,6 +561,10 @@ export async function listCustomerPurchases(opts?: {
   ).map((r) => ({
     pharmacyId: String(r.pharmacyId ?? ''),
     pharmacyName: String(r.pharmacyName ?? 'Farmacia'),
+    pharmacyPublicId:
+      r.pharmacyPublicId != null && String(r.pharmacyPublicId).trim() !== ''
+        ? String(r.pharmacyPublicId).trim().toLowerCase()
+        : null,
   }));
 
   const total =

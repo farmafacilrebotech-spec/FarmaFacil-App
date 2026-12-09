@@ -6,23 +6,29 @@ import { Building2, ShoppingBag, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
- * Navegación inferior del área personal (móvil/PWA).
- * Conserva los tres accesos habituales: catálogo, farmacias, cuenta.
+ * Navegación inferior persistente del área cliente (móvil/PWA).
  */
 export function CustomerAccountBottomNav({
   publicId,
   active = 'cuenta',
 }: {
-  publicId: string;
+  publicId?: string | null;
   active?: 'catalogo' | 'farmacias' | 'cuenta';
 }) {
   const items = [
-    {
-      key: 'catalogo' as const,
-      href: `/e/${publicId}/catalogo`,
-      label: 'Catálogo',
-      Icon: ShoppingBag,
-    },
+    publicId
+      ? {
+          key: 'catalogo' as const,
+          href: `/e/${publicId}/catalogo`,
+          label: 'Catálogo',
+          Icon: ShoppingBag,
+        }
+      : {
+          key: 'catalogo' as const,
+          href: '/cuenta/mis-farmacias',
+          label: 'Catálogo',
+          Icon: ShoppingBag,
+        },
     {
       key: 'farmacias' as const,
       href: '/cuenta/mis-farmacias',
@@ -31,7 +37,7 @@ export function CustomerAccountBottomNav({
     },
     {
       key: 'cuenta' as const,
-      href: `/e/${publicId}/cuenta`,
+      href: publicId ? `/e/${publicId}/cuenta` : '/cuenta',
       label: 'Cuenta',
       Icon: UserRound,
     },
@@ -43,7 +49,7 @@ export function CustomerAccountBottomNav({
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#C5CCD3]/40 bg-white/95 backdrop-blur dark:border-white/10 dark:bg-[#0B0B0B]/95"
       style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
     >
-      <div className="mx-auto flex max-w-lg items-stretch justify-around px-2 pt-1.5">
+      <div className="mx-auto flex max-w-lg items-stretch justify-around px-2 pt-1.5 sm:max-w-3xl">
         {items.map(({ key, href, label, Icon }) => {
           const isActive = active === key;
           return (
