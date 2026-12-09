@@ -18,9 +18,9 @@
 | App | https://farmafacil-staging.vercel.app |
 | Proyecto Vercel | `farmafacil-staging` (`prj_lKBTzanBx9CVrzqQTvWhRXg2wYCj`) |
 | Rama worktree | `perf/global-optimization-2026-12-02` |
-| HEAD worktree (09/12) | tip rama perf — historial pedidos + Mis compras (mig **132**) |
+| HEAD worktree (09/12) | `c810d6c` — historial pedidos + Mis compras (mig **132**) |
 | Deploy READY notificaciones 09/12 | `dpl_6Sf5Gma7DeRBDo6QeSHp4BNrWATi` · SHA `b132550` · mig **131** |
-| Deploy READY historial 09/12 | _(tras alias)_ · mig **132** → https://farmafacil-staging.vercel.app |
+| Deploy READY historial 09/12 | `dpl_6LgH2VLtFFY9N8Vd4UNwqK5nuXyR` · SHA `c810d6c` · mig **132** → https://farmafacil-staging.vercel.app |
 | Deploy READY con fixes bloque 1 | `dpl_FhpzqFuxbYZRq6Jco17d27USZkVa` (histórico) |
 | Deploy READY P0 catálogo/pedidos 06/12 | `dpl_8dHaNZ2qKSK8szrPVZo21TwqMUDv` · SHA `7649a09` · mig **126** aplicada |
 | Deploy READY P0 precios/nav/poll 07/12 | `dpl_7DExZLCFMHWJko95Rk9o6dQ8CLr7` · SHA `9d7fecd` · mig **127** aplicada |

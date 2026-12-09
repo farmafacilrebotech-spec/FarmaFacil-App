@@ -23,7 +23,13 @@
 
 ## Deploy / commits
 
-_(completar tras alias)_
+| Campo | Valor |
+|-------|-------|
+| Commit | `c810d6c` |
+| Deploy | `dpl_6LgH2VLtFFY9N8Vd4UNwqK5nuXyR` READY · **dub1** |
+| Preview | https://farmafacil-staging-d3z8giu7n-pilars-projects-4b376277.vercel.app |
+| Alias | https://farmafacil-staging.vercel.app |
+| Mig | **132** aplicada en staging |
 
 ## Checklist Pilar
 
