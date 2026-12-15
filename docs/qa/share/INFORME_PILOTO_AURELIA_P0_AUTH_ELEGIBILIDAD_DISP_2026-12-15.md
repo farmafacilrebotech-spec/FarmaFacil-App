@@ -90,7 +90,11 @@ npm run test:stock-policy
 ## Despliegue
 
 - URL: https://farmafacil-staging.vercel.app  
-- Deploy: *(tras redeploy)*  
+- Deploy: `dpl_FwHbpo5Ze5Z9PXoi3BAyWxbitdAz`  
+- Preview: https://farmafacil-staging-m68xncpd4-pilars-projects-4b376277.vercel.app  
+- Commit: `687e052`  
 - Migración: **142** (STAGING aplicada)  
 - Confirm import / corrección masiva stock: **no**  
 - Producción / Maestro/CIMA: **no**  
+- Pendiente operativo: pegar plantillas Auth ES en panel Supabase STAGING (`OPS_SUPABASE_AUTH_TEMPLATES_STAGING_2026-12-15.md`)  
+
