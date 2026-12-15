@@ -20,6 +20,7 @@
     "test:pharmacy-onboarding": "node --experimental-strip-types --test lib/commercial/pharmacy-onboarding.test.ts",
     "test:product-import": "node --experimental-strip-types --test lib/pharmacies/product-import-validate.test.ts lib/pharmacies/product-import.test.ts lib/pharmacies/product-import-batch.test.ts lib/import/csv-encoding.test.ts",
     "test:public-catalog-eligibility": "node --experimental-strip-types --test lib/catalog/public-catalog-eligibility.test.ts",
+    "test:kiosk-create-order-143": "node --experimental-strip-types --test lib/kiosk/kiosk-create-order-migration-143.test.ts",
     "test:customer-auth-templates": "node --experimental-strip-types --test lib/email/customer-auth-templates.test.ts",
     "test:taxonomy": "node --experimental-strip-types --test lib/catalog/taxonomy.test.ts",
     "bench:catalog-import": "node scripts/catalog-import-perf-bench.mjs",

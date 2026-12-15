@@ -1,3 +1,4 @@
+import { isProductExcludedFromPublicCatalog } from '@/lib/catalog/public-catalog-eligibility';
 import { createClient } from '@/lib/supabase/server';
 import { sha256Hex } from '@/lib/kiosk/crypto';
 import {
@@ -146,14 +147,21 @@ export async function searchKioskCatalog(input: {
     if (!id) continue;
     // Defensa en profundidad: no aceptar filas sin is_active true
     if (row.is_active === false) continue;
-    // Pendientes de clasificar no son comerciales.
-    const catLabel =
+    const name = String(row.name ?? 'Producto');
+    const category =
       row.category == null || row.category === ''
-        ? ''
-        : String(row.category).toLowerCase();
+        ? null
+        : String(row.category);
+    // Pendientes de clasificar / Rx-like: espejo de elegibilidad pública.
     if (
-      catLabel === 'pendiente de clasificar' ||
-      catLabel === 'pending_classification'
+      isProductExcludedFromPublicCatalog({
+        name,
+        category,
+        classificationStatus:
+          row.classification_status == null || row.classification_status === ''
+            ? null
+            : String(row.classification_status),
+      })
     ) {
       continue;
     }
@@ -178,14 +186,11 @@ export async function searchKioskCatalog(input: {
     const priceNum = price != null && Number.isFinite(price) ? price : null;
     items.push({
       id,
-      name: String(row.name ?? 'Producto'),
+      name,
       brand: row.brand == null || row.brand === '' ? null : String(row.brand),
       sku: row.sku == null || row.sku === '' ? null : String(row.sku),
       ean: row.ean == null || row.ean === '' ? null : String(row.ean),
-      category:
-        row.category == null || row.category === ''
-          ? null
-          : String(row.category),
+      category,
       subcategory:
         row.subcategory == null || row.subcategory === ''
           ? null

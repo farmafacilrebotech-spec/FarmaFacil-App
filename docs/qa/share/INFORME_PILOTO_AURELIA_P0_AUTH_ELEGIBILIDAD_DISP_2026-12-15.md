@@ -37,6 +37,8 @@
 ### Correcciones
 - Migración **142** aplicada en STAGING (función Rx + eligible).
 - Espejo TS en `public-catalog-eligibility.ts`.
+- Migración **143**: `ff_kiosk_create_order_v1` rechaza no elegibles / `unavailable` / fuera de `catalog_mode` (agujero detectado: el listado ocultaba Rx pero el pedido kiosko no revalidaba).
+- Defensa app kiosko: `lib/kiosk/catalog.ts` filtra con `isProductExcludedFromPublicCatalog`.
 - Catálogo interno intacto; solo deja de salir en QR/kiosko/asistente/create_request vía eligible.
 - Informe: `docs/qa/share/AURELIA_REFS_EXCLUIDAS_CATALOGO_PUBLICO_2026-12-15.csv` (**127** refs; incluye ALOCARE EFG).
 

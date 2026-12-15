@@ -36,6 +36,10 @@ function mapRpcStatusToCode(status: string): CreateOrderErrorCode {
       return 'product_inactive';
     case 'product_not_found':
       return 'product_not_found';
+    case 'product_unavailable':
+      return 'product_unavailable';
+    case 'product_not_requestable':
+      return 'product_not_requestable';
     case 'product_wrong_pharmacy':
       return 'product_wrong_pharmacy';
     case 'duplicate_product_in_cart':

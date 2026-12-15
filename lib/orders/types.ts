@@ -174,6 +174,8 @@ export type CreateOrderErrorCode =
   | 'invalid_quantity'
   | 'product_inactive'
   | 'product_not_found'
+  | 'product_unavailable'
+  | 'product_not_requestable'
   | 'product_wrong_pharmacy'
   | 'price_mismatch'
   | 'duplicate_product_in_cart'

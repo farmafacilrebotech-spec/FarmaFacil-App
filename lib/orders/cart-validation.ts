@@ -194,6 +194,8 @@ export function createOrderErrorMessage(code: CreateOrderErrorCode): string {
       return 'Revisa las cantidades del carrito.';
     case 'product_inactive':
     case 'product_not_found':
+    case 'product_unavailable':
+    case 'product_not_requestable':
       return 'Algunos productos ya no están disponibles. Actualiza el carrito.';
     case 'product_wrong_pharmacy':
       return 'Hay productos que no pertenecen a esta farmacia.';
