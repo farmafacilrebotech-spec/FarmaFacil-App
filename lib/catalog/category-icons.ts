@@ -8,7 +8,15 @@
  * Taxonomía 26: ver resolveCatalogCategoryIcon en taxonomy.ts.
  */
 
+import {
+  listCommercialCategories,
+  resolveCategoryLabel,
+} from './taxonomy.ts';
+
 export const MASTER_CATALOG_CATEGORY_COUNT = 8;
+
+/** Cubo para productos sin categoría comercial FarmaFácil validada. */
+export const PUBLIC_CATALOG_OTROS_LABEL = 'Otros';
 
 export type MasterCategoryIcon = {
   /** Nombre exacto en _validated_master.json / pharmacy_products.category */
@@ -75,6 +83,47 @@ export function resolveMasterCategoryIcon(
 ): MasterCategoryIcon | null {
   if (!categoryName?.trim()) return null;
   return byName.get(categoryName.trim().toLowerCase()) ?? null;
+}
+
+/**
+ * Resuelve la etiqueta comercial FarmaFácil de un producto público.
+ * Marcas, familias de origen u OTROS crudos → null (cubo «Otros»).
+ */
+export function resolvePublicCatalogCategoryLabel(
+  category: string | null | undefined
+): string | null {
+  const resolved = resolveCategoryLabel(category);
+  if (!resolved || !resolved.isCommercial) return null;
+  return resolved.name;
+}
+
+/**
+ * Chips del catálogo público QR/PWA.
+ * - Solo taxonomía comercial validada (legacy 8 → 26).
+ * - «Otros» al final si hay productos sin categoría comercial.
+ * - Si no hay ninguna comercial aplicable → [] (no mostrar filtro redundante).
+ * - Incluye «Todas» como primer chip cuando hay comerciales.
+ */
+export function listPublicCatalogCategoryChips(
+  items: readonly { category: string | null }[]
+): string[] {
+  const commercialPresent = new Set<string>();
+  let hasOtros = false;
+  for (const item of items) {
+    const label = resolvePublicCatalogCategoryLabel(item.category);
+    if (label) commercialPresent.add(label);
+    else hasOtros = true;
+  }
+  if (commercialPresent.size === 0) {
+    // Sin categorías comerciales: no mostrar solo «Otros» / filtro vacío.
+    return [];
+  }
+  const ordered: string[] = ['Todas'];
+  for (const cat of listCommercialCategories()) {
+    if (commercialPresent.has(cat.name)) ordered.push(cat.name);
+  }
+  if (hasOtros) ordered.push(PUBLIC_CATALOG_OTROS_LABEL);
+  return ordered;
 }
 
 /** Categorías presentes en un listado (orden del maestro, luego extras). */

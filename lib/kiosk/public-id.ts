@@ -33,7 +33,7 @@ export function normalizePublicEntrypointId(
   return value;
 }
 
-/** Contrato 044 (+ logo_url opcional en staging): status + public_id + pharmacy_name. */
+/** Contrato 044 (+ logo_url / pharmacy_id en staging 144): status + public_id + pharmacy_name. */
 export function mapResolveEntrypointRpcPayload(
   data: unknown
 ):
@@ -41,6 +41,8 @@ export function mapResolveEntrypointRpcPayload(
       ok: true;
       publicId: string;
       pharmacyName: string;
+      /** UUID de farmacia (mig. 144+). null si el RPC aún no lo expone. */
+      pharmacyId: string | null;
       /** Logo público de pharmacy_branding; null si no hay. */
       logoUrl: string | null;
     }
@@ -65,6 +67,12 @@ export function mapResolveEntrypointRpcPayload(
     return { ok: false, reason: 'error' };
   }
 
+  const rawPharmacyId = payload.pharmacy_id;
+  const pharmacyId =
+    rawPharmacyId != null && String(rawPharmacyId).trim() !== ''
+      ? String(rawPharmacyId).trim()
+      : null;
+
   const rawLogo = payload.logo_url;
   const logoUrl =
     rawLogo != null && String(rawLogo).trim() !== ''
@@ -75,6 +83,7 @@ export function mapResolveEntrypointRpcPayload(
     ok: true,
     publicId,
     pharmacyName,
+    pharmacyId,
     logoUrl,
   };
 }

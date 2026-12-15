@@ -201,6 +201,11 @@ function mapCustomerOrderSummary(
 export async function listCustomerOrders(opts?: {
   limit?: number;
   offset?: number;
+  /**
+   * public_id de la farmacia activa (`/e/{publicId}/…`).
+   * Filtra pedidos operativos a esa farmacia (mig. 144). Obligatorio en área cliente.
+   */
+  publicId?: string | null;
 }): Promise<
   | {
       ok: true;
@@ -217,6 +222,9 @@ export async function listCustomerOrders(opts?: {
 
   const limit = Math.max(1, Math.min(opts?.limit ?? 50, 100));
   const offset = Math.max(0, opts?.offset ?? 0);
+  const publicId = opts?.publicId?.trim()
+    ? opts.publicId.trim().toLowerCase()
+    : null;
 
   const supabase = createClient();
   // Tras staff_hide, authenticated no puede filtrar por customer_profile_id
@@ -224,6 +232,7 @@ export async function listCustomerOrders(opts?: {
   const { data, error } = await supabase.rpc('ff_list_my_customer_orders_v1', {
     p_limit: limit,
     p_offset: offset,
+    p_public_id: publicId,
   });
 
   if (error) {

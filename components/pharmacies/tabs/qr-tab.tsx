@@ -499,7 +499,7 @@ export function QrTab({
               PNG y SVG del QR ya están disponibles.
             </p>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-3">
+            <div className="grid min-w-0 gap-6 lg:grid-cols-3 lg:items-start">
               <MaterialCard
                 testId="pharmacy-material-access"
                 title="Plantilla 1 · Cartel acceso mostrador A5"
@@ -567,16 +567,19 @@ export function QrTab({
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="gap-1.5"
+                    className="h-auto min-w-0 max-w-full gap-1.5 whitespace-normal px-2.5 py-1.5 text-left leading-snug"
                     disabled={busy !== null}
                     onClick={() => void onFlyerSheetDownload()}
+                    data-testid="pharmacy-material-flyer-sheet"
                   >
                     {busy === 'flyer-sheet' ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     ) : (
-                      <Layers className="h-3.5 w-3.5" />
+                      <Layers className="h-3.5 w-3.5 shrink-0" />
                     )}
-                    Descargar pliego de 4 flyers (A4)
+                    <span className="min-w-0 break-words">
+                      Descargar pliego de 4 flyers (A4)
+                    </span>
                   </Button>
                 }
               />
@@ -897,7 +900,7 @@ function MaterialCard({
   const selectId = `fmt-${testId}`;
   return (
     <div
-      className="space-y-4 rounded-lg border border-border bg-muted/20 p-4"
+      className="min-w-0 space-y-4 overflow-hidden rounded-lg border border-border bg-muted/20 p-4"
       data-testid={testId}
     >
       <div>
@@ -930,50 +933,52 @@ function MaterialCard({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5"
-          disabled={busy !== null}
-          onClick={onPreview}
-        >
-          {busy === busyPreview ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Eye className="h-3.5 w-3.5" />
-          )}
-          Vista previa
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5"
-          disabled={busy !== null}
-          onClick={onDownload}
-        >
-          {busy === busyPdf ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <FileText className="h-3.5 w-3.5" />
-          )}
-          Descargar PDF
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5"
-          disabled={busy !== null}
-          onClick={onPrint}
-        >
-          {busy === busyPrint ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Printer className="h-3.5 w-3.5" />
-          )}
-          Imprimir
-        </Button>
-        {extra}
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={busy !== null}
+            onClick={onPreview}
+          >
+            {busy === busyPreview ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Eye className="h-3.5 w-3.5" />
+            )}
+            Vista previa
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={busy !== null}
+            onClick={onDownload}
+          >
+            {busy === busyPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileText className="h-3.5 w-3.5" />
+            )}
+            Descargar PDF
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={busy !== null}
+            onClick={onPrint}
+          >
+            {busy === busyPrint ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Printer className="h-3.5 w-3.5" />
+            )}
+            Imprimir
+          </Button>
+        </div>
+        {extra ? <div className="min-w-0 max-w-full">{extra}</div> : null}
       </div>
     </div>
   );

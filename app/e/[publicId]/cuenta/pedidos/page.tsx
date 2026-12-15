@@ -17,7 +17,7 @@ export default async function CustomerOrdersPage({
   const pharmacyLogoUrl = entry.ok ? entry.logoUrl : null;
   await requireCustomerForPublicId(publicId);
 
-  const orders = await listCustomerOrders();
+  const orders = await listCustomerOrders({ publicId });
 
   return (
     <CustomerShell

@@ -6,8 +6,11 @@ import { join } from 'node:path';
 import {
   MASTER_CATALOG_CATEGORY_COUNT,
   MASTER_CATEGORY_ICONS,
+  PUBLIC_CATALOG_OTROS_LABEL,
   listCategoriesFromItems,
+  listPublicCatalogCategoryChips,
   resolveMasterCategoryIcon,
+  resolvePublicCatalogCategoryLabel,
 } from './category-icons.ts';
 import { resolveCatalogCategoryIcon } from './taxonomy.ts';
 import { getValidatedMasterRows } from './master-catalog.ts';
@@ -55,5 +58,34 @@ describe('master category icons', () => {
       'dermocosmetica'
     );
     assert.equal(resolveCatalogCategoryIcon('Inventada'), null);
+  });
+
+  it('chips públicos: Todas + comerciales + Otros; sin chips si solo OTROS/marcas', () => {
+    assert.equal(resolvePublicCatalogCategoryLabel('AVENE'), null);
+    assert.equal(resolvePublicCatalogCategoryLabel('OTROS'), null);
+    assert.equal(resolvePublicCatalogCategoryLabel(null), null);
+    assert.equal(
+      resolvePublicCatalogCategoryLabel('Protección solar'),
+      'Protección solar'
+    );
+
+    assert.deepEqual(
+      listPublicCatalogCategoryChips([
+        { category: null },
+        { category: 'AVENE' },
+        { category: 'OTROS' },
+      ]),
+      []
+    );
+
+    assert.deepEqual(
+      listPublicCatalogCategoryChips([
+        { category: 'Protección solar' },
+        { category: null },
+        { category: 'AVENE' },
+        { category: 'Cuidado facial' },
+      ]),
+      ['Todas', 'Dermocosmética', 'Protección solar', PUBLIC_CATALOG_OTROS_LABEL]
+    );
   });
 });

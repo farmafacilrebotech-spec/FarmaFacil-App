@@ -47,13 +47,13 @@ describe('mapResolveEntrypointRpcPayload — contrato mínimo 044', () => {
       assert.equal(result.pharmacyName, 'Farmacia Total PRO');
       assert.equal(result.publicId, 'abcdefghijklmnop');
       assert.equal(result.logoUrl, null);
-      assert.equal('pharmacyId' in result, false);
+      assert.equal(result.pharmacyId, null);
       assert.equal('internalRoute' in result, false);
       assert.equal('purpose' in result, false);
     }
   });
 
-  it('acepta logo_url público opcional sin exponer pharmacy_id', () => {
+  it('acepta logo_url y pharmacy_id (mig. 144) para ámbito de área cliente', () => {
     const result = mapResolveEntrypointRpcPayload({
       status: 'ok',
       public_id: 'abcdefghijklmnop',
@@ -64,7 +64,10 @@ describe('mapResolveEntrypointRpcPayload — contrato mínimo 044', () => {
     assert.equal(result.ok, true);
     if (result.ok) {
       assert.equal(result.logoUrl, 'https://example.com/logo.jpg');
-      assert.equal('pharmacyId' in result, false);
+      assert.equal(
+        result.pharmacyId,
+        '11111111-1111-4111-8111-111111111111'
+      );
     }
   });
 
@@ -82,9 +85,12 @@ describe('mapResolveEntrypointRpcPayload — contrato mínimo 044', () => {
       assert.deepEqual(Object.keys(result).sort(), [
         'logoUrl',
         'ok',
+        'pharmacyId',
         'pharmacyName',
         'publicId',
       ]);
+      assert.equal('internalRoute' in result, false);
+      assert.equal('purpose' in result, false);
     }
   });
 

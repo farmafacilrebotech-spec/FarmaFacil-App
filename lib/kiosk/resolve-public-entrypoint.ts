@@ -9,6 +9,8 @@ export type ResolvedPublicEntrypoint =
       ok: true;
       publicId: string;
       pharmacyName: string;
+      /** UUID farmacia (mig. 144+). null si el RPC aún no lo expone. */
+      pharmacyId: string | null;
       logoUrl: string | null;
     }
   | { ok: false; reason: 'not_found' | 'inactive' | 'error' };

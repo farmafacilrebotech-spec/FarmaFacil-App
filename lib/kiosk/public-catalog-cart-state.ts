@@ -3,6 +3,11 @@
  * Aislado por publicId: nunca mezcla farmacias/catálogos.
  */
 
+import {
+  PUBLIC_CATALOG_OTROS_LABEL,
+  resolvePublicCatalogCategoryLabel,
+} from '../catalog/category-icons.ts';
+
 export const PUBLIC_QR_CART_STORAGE_PREFIX = 'ff_public_qr_cart_v1:';
 
 export type PublicQrCartLine = {
@@ -146,9 +151,17 @@ export function filterPublicCatalogItems<T extends PublicCatalogFilterable>(
 ): T[] {
   const q = (input.query ?? '').trim().toLowerCase();
   const category = (input.category ?? '').trim();
-  const inCategory = items.filter(
-    (item) => !category || (item.category ?? '').trim() === category
-  );
+  const inCategory = items.filter((item) => {
+    if (!category || category === 'Todas') return true;
+    const commercial = resolvePublicCatalogCategoryLabel(item.category);
+    if (category === PUBLIC_CATALOG_OTROS_LABEL) {
+      return commercial === null;
+    }
+    // Etiqueta comercial oficial o coincidencia exacta legacy (tests / maestro 8).
+    return (
+      commercial === category || (item.category ?? '').trim() === category
+    );
+  });
   if (!q) return inCategory;
 
   const primary: T[] = [];

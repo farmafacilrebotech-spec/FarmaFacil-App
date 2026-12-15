@@ -42,7 +42,14 @@ export default async function CustomerComprasPage({
   await requireCustomerForPublicId(publicId);
 
   const q = String(searchParams?.q ?? '').trim();
-  const pharmacyId = String(searchParams?.pharmacy ?? '').trim();
+  // Ámbito por farmacia activa: query ?pharmacy= solo si coincide; si no, activa.
+  const requestedPharmacyId = String(searchParams?.pharmacy ?? '').trim();
+  const activePharmacyId = entry.ok ? entry.pharmacyId : null;
+  const pharmacyId =
+    requestedPharmacyId &&
+    (!activePharmacyId || requestedPharmacyId === activePharmacyId)
+      ? requestedPharmacyId
+      : activePharmacyId || requestedPharmacyId || '';
   const period = String(searchParams?.period ?? 'all').trim() || 'all';
   const range = periodToRange(period);
 

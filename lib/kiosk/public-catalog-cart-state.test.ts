@@ -71,6 +71,49 @@ describe('public QR cart persistence', () => {
     assert.equal(byCat.length, 1);
     assert.equal(byCat[0]?.name, 'Producto B');
     assert.equal(cart.lines.length, 2);
+
+    const byOtros = filterPublicCatalogItems(
+      [
+        {
+          name: 'Sin cat',
+          category: null,
+          subcategory: null,
+          sku: null,
+        },
+        {
+          name: 'Marca como cat',
+          category: 'AVENE',
+          subcategory: null,
+          sku: null,
+        },
+        {
+          name: 'Solar',
+          category: 'Protección solar',
+          subcategory: null,
+          sku: null,
+        },
+      ],
+      { category: 'Otros' }
+    );
+    assert.equal(byOtros.length, 2);
+    assert.deepEqual(
+      byOtros.map((i) => i.name).sort(),
+      ['Marca como cat', 'Sin cat']
+    );
+
+    const todas = filterPublicCatalogItems(
+      [
+        { name: 'A', category: null, subcategory: null, sku: null },
+        {
+          name: 'B',
+          category: 'Protección solar',
+          subcategory: null,
+          sku: null,
+        },
+      ],
+      { category: 'Todas' }
+    );
+    assert.equal(todas.length, 2);
   });
 
   it('no restaura carrito de otro publicId', () => {

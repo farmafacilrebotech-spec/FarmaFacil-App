@@ -36,7 +36,7 @@ import type {
   PublicQrCheckoutPrefill,
 } from '@/lib/kiosk/public-qr-customer-link';
 import {
-  listCategoriesFromItems,
+  listPublicCatalogCategoryChips,
   resolveMasterCategoryIcon,
 } from '@/lib/catalog/category-icons';
 import { resolveCatalogCategoryIcon } from '@/lib/catalog/taxonomy';
@@ -347,7 +347,7 @@ export function PublicCatalogRequestClient({
       : browseItems;
 
   const categories = React.useMemo(
-    () => listCategoriesFromItems(listItems),
+    () => listPublicCatalogCategoryChips(listItems),
     [listItems]
   );
 
@@ -652,18 +652,24 @@ export function PublicCatalogRequestClient({
       </div>
 
       {categories.length > 0 ? (
-        <div className="mb-5 flex min-w-0 gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          className="mb-5 flex min-w-0 gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          data-testid="public-catalog-category-chips"
+        >
           {categories.map((cat) => {
-            const icon =
-              resolveCatalogCategoryIcon(cat) ?? resolveMasterCategoryIcon(cat);
-            const active = categoryFilter === cat;
+            const isTodas = cat === 'Todas';
+            const icon = isTodas
+              ? null
+              : resolveCatalogCategoryIcon(cat) ??
+                resolveMasterCategoryIcon(cat);
+            const active = isTodas
+              ? categoryFilter == null
+              : categoryFilter === cat;
             return (
               <button
                 type="button"
                 key={cat}
-                onClick={() =>
-                  setCategoryFilter((prev) => (prev === cat ? null : cat))
-                }
+                onClick={() => setCategoryFilter(isTodas ? null : cat)}
                 title={cat}
                 className={
                   active

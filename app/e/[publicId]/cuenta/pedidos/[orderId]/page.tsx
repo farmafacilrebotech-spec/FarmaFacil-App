@@ -74,6 +74,14 @@ export default async function CustomerOrderDetailPage({
   }
 
   const order = result.order;
+  // Aislamiento: no mostrar pedido de otra farmacia bajo este publicId.
+  if (
+    entry.ok &&
+    entry.pharmacyId &&
+    order.pharmacyId !== entry.pharmacyId
+  ) {
+    notFound();
+  }
   const money = computePublicOrderMoneySummary({
     totalAmount: order.totalAmount,
     paymentStatus: order.paymentStatus,

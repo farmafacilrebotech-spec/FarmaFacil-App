@@ -96,11 +96,17 @@ export default async function CustomerAccountHubPage({
     );
   }
 
+  const activePharmacyId = entry.ok ? entry.pharmacyId : null;
+
   const [ordersRes, pharmaciesRes, purchasesRes, addressesRes, consultsRes] =
     await Promise.all([
-      listCustomerOrders({ limit: 50, offset: 0 }),
+      listCustomerOrders({ limit: 50, offset: 0, publicId }),
       listSavedPharmacies(),
-      listCustomerPurchases({ limit: 1, offset: 0 }),
+      listCustomerPurchases({
+        limit: 1,
+        offset: 0,
+        pharmacyId: activePharmacyId,
+      }),
       listCustomerAddresses(),
       listCustomerPharmacistConsults(publicId),
     ]);
