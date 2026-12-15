@@ -5,7 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, UserPlus } from 'lucide-react';
 
-import { registerCustomerAction } from '@/app/e/[publicId]/cuenta/actions';
+import {
+  registerCustomerAction,
+  resendCustomerConfirmationAction,
+} from '@/app/e/[publicId]/cuenta/actions';
 import { CustomerAuthLink } from '@/components/customer/customer-auth-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +38,10 @@ export function CustomerRegisterForm({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [success, setSuccess] = React.useState<string | null>(null);
+  const [pendingConfirmEmail, setPendingConfirmEmail] = React.useState<
+    string | null
+  >(null);
+  const [resendBusy, setResendBusy] = React.useState(false);
 
   const afterRegister =
     redirectTo ||
@@ -68,16 +75,39 @@ export function CustomerRegisterForm({
         return;
       }
       if (result.needsEmailConfirmation) {
+        setPendingConfirmEmail(result.email);
         setSuccess(
           `Cuenta creada. Te hemos enviado un email a ${result.email} para confirmarla. Hasta entonces no has iniciado sesión. Si ya tenías cuenta, inicia sesión y activa Cliente desde Mi cuenta.`
         );
         return;
       }
+      setPendingConfirmEmail(null);
       setSuccess('Cuenta creada e iniciada sesión.');
       router.push(afterRegister);
       router.refresh();
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onResendConfirmation() {
+    if (!pendingConfirmEmail || resendBusy) return;
+    setResendBusy(true);
+    setError(null);
+    try {
+      const result = await resendCustomerConfirmationAction({
+        email: pendingConfirmEmail,
+        publicId,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setSuccess(
+        `Hemos reenviado el correo de confirmación a ${result.email}. Revisa la bandeja de entrada y spam.`
+      );
+    } finally {
+      setResendBusy(false);
     }
   }
 
@@ -229,9 +259,21 @@ export function CustomerRegisterForm({
           </p>
         ) : null}
         {success ? (
-          <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-900">
-            {success}
-          </p>
+          <div className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-900">
+            <p>{success}</p>
+            {pendingConfirmEmail ? (
+              <button
+                type="button"
+                className="text-left text-sm font-medium text-primary underline disabled:opacity-60"
+                disabled={resendBusy}
+                onClick={() => void onResendConfirmation()}
+              >
+                {resendBusy
+                  ? 'Reenviando…'
+                  : 'Reenviar correo de confirmación'}
+              </button>
+            ) : null}
+          </div>
         ) : null}
 
         <Button

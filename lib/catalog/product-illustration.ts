@@ -98,6 +98,13 @@ const FORMAT_RULES: readonly FormatRule[] = [
       'colonia',
       'enjuague',
       'elixir',
+      // Formas líquidas farmacéuticas: no usar icono de pañal/biberón.
+      'jarabe',
+      'gotas orales',
+      'solucion oral',
+      'solución oral',
+      'suspension oral',
+      'suspensión oral',
     ],
   },
   {
@@ -117,14 +124,30 @@ const FORMAT_RULES: readonly FormatRule[] = [
     needles: ['pañal', 'panal', 'toallitas', 'caja', 'kit ', 'preservativo'],
   },
   {
+    // Solo productos de cuidado infantil inequívocos (no «jarabe infantil»).
     slug: 'cuidado-infantil',
-    needles: ['infantil', 'bebé', 'bebe', 'lactancia', 'chupete'],
+    needles: [
+      'lactancia',
+      'chupete',
+      'biberon',
+      'biberón',
+      'leche infantil',
+      'papilla',
+      'pañal',
+      'panal',
+      'toallitas bebe',
+      'toallitas bebé',
+    ],
   },
   {
     slug: 'aparato-cuidado',
     needles: ['aparato', 'nebulizador', 'inhalador', 'humidificador'],
   },
 ] as const;
+
+/** Formas farmacéuticas: nunca ilustrar con pañal/biberón aunque diga «infantil». */
+const PHARMA_FORM_BLOCK_INFANTIL_RE =
+  /\b(jarabe|gotas|comprimidos?|c[aá]psulas?|suspensi[oó]n|soluci[oó]n|inyectable|crema|pomada|gel|colirio)\b/i;
 
 function normalize(text: string): string {
   return text
@@ -144,7 +167,11 @@ function haystack(input: {
 }
 
 function matchFormatSlug(text: string): string | null {
+  const blocksInfantilArt = PHARMA_FORM_BLOCK_INFANTIL_RE.test(text);
   for (const rule of FORMAT_RULES) {
+    if (rule.slug === 'cuidado-infantil' && blocksInfantilArt) {
+      continue;
+    }
     for (const needle of rule.needles) {
       if (text.includes(normalize(needle))) {
         return rule.slug;

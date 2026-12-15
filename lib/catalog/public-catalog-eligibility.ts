@@ -33,7 +33,21 @@ const DOSED_OTC_ACTIVE_RE =
 /** Pauta farmacéutica «20 mg/g» + forma (crema, pomada, colirio...). */
 const STRENGTH_PER_UNIT_RE = /\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|ui)\s*\/\s*(?:g|ml)\b/i;
 const PHARMA_FORM_RE =
-  /\b(crema|pomada|gel|colirio|jarabe|suspensi[oó]n|comprimidos?|c[aá]psulas?|inyectable|solucion|soluci[oó]n)\b/i;
+  /\b(crema|pomada|gel|colirio|jarabe|suspensi[oó]n|comprimidos?|c[aá]psulas?|inyectable|solucion|soluci[oó]n|gotas)\b/i;
+
+/**
+ * Genéricos de medicamento (EFG) en nombre comercial español.
+ * Caso Aurelia: «ALOCARE EFG 1 mg 28 COMPRIMIDOS» no encaja en mg/g.
+ */
+const EFG_MEDICINE_RE = /\bEFG\b/i;
+
+/**
+ * Dosis oral sólida «1 mg … COMPRIMIDOS / CÁPSULAS» (sin exigir /g o /ml).
+ */
+const ORAL_SOLID_DOSE_RE =
+  /\b\d+(?:[.,]\d+)?\s*mg\b/i;
+const ORAL_SOLID_FORM_RE =
+  /\b(comprimidos?|c[aá]psulas?|bucodispersables?)\b/i;
 
 function norm(value: string | null | undefined): string {
   return (value ?? '').trim();
@@ -50,7 +64,9 @@ export function nameLooksLikeRxMedicine(name: string | null | undefined): boolea
   if (!n) return false;
   if (RX_ACTIVE_RE.test(n)) return true;
   if (DOSED_OTC_ACTIVE_RE.test(n)) return true;
+  if (EFG_MEDICINE_RE.test(n)) return true;
   if (STRENGTH_PER_UNIT_RE.test(n) && PHARMA_FORM_RE.test(n)) return true;
+  if (ORAL_SOLID_DOSE_RE.test(n) && ORAL_SOLID_FORM_RE.test(n)) return true;
   return false;
 }
 

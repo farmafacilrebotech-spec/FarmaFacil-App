@@ -1,4 +1,5 @@
 import { readSheet } from 'read-excel-file/node';
+import { decodeCsvBuffer } from '@/lib/import/csv-encoding';
 import {
   IMPORT_MAX_FILE_BYTES,
   IMPORT_MAX_ROWS,
@@ -55,7 +56,10 @@ export async function parseSpreadsheetFile(
 
   try {
     if (isCsv) {
-      const data = parseCsvText(await file.text());
+      // No usar file.text() (UTF-8 forzado): CSVs de farmacia suelen ser
+      // Mac Roman / Windows-1252 → «N�5» si se fuerza UTF-8.
+      const { text } = decodeCsvBuffer(await file.arrayBuffer());
+      const data = parseCsvText(text);
       if (!data.headers.length) {
         return { ok: false, error: 'No se han encontrado columnas en el CSV.' };
       }

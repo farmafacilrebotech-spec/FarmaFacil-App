@@ -2,7 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { getAppBaseUrl } from '@/lib/auth/app-url';
+import {
+  authAppEnvLabel,
+  getAppBaseUrl,
+  isLocalHost,
+  STAGING_APP_URL,
+  isStagingAppEnv,
+} from '@/lib/auth/app-url';
 import { createClient } from '@/lib/supabase/server';
 import { looksLikeObfuscatedExistingSignup } from '@/lib/customer/account-kind';
 import {
@@ -10,6 +16,21 @@ import {
   listCustomerAddresses,
 } from '@/lib/customer/queries';
 import { validateCustomerRegister } from '@/lib/customer/validation';
+
+/**
+ * Base para emails Auth del área cliente.
+ * Nunca omite el redirect (Site URL de Supabase suele ser localhost) ni
+ * envía localhost en STAGING.
+ */
+function customerAuthAppBase(): string | null {
+  const base = getAppBaseUrl();
+  if (isStagingAppEnv()) {
+    if (!base || isLocalHost(base)) return STAGING_APP_URL;
+    return base;
+  }
+  if (!base || isLocalHost(base)) return null;
+  return base;
+}
 
 export type CustomerActionResult<T = Record<string, unknown>> =
   | ({ ok: true } & T)
@@ -48,19 +69,25 @@ export async function registerCustomerAction(input: {
   }
 
   const supabase = createClient();
-  const appBase = getAppBaseUrl();
+  const appBase = customerAuthAppBase();
+  if (!appBase) {
+    return {
+      ok: false,
+      error:
+        'No se ha podido preparar el enlace de confirmación (URL de app no configurada).',
+      code: 'not_configured',
+    };
+  }
   const afterConfirm = input.publicId
     ? `/e/${input.publicId}/cuenta`
     : '/cuenta/mis-farmacias';
-  const emailRedirectTo = appBase
-    ? `${appBase}/auth/callback?next=${encodeURIComponent(afterConfirm)}`
-    : undefined;
+  const emailRedirectTo = `${appBase}/auth/callback?next=${encodeURIComponent(afterConfirm)}&app_env=${authAppEnvLabel()}`;
 
   const { data, error } = await supabase.auth.signUp({
     email: parsed.email,
     password: parsed.password,
     options: {
-      ...(emailRedirectTo ? { emailRedirectTo } : {}),
+      emailRedirectTo,
       data: {
         account_kind: 'customer',
         first_name: parsed.firstName,
@@ -127,6 +154,49 @@ export async function registerCustomerAction(input: {
     needsEmailConfirmation,
     email: parsed.email,
   };
+}
+
+/**
+ * Reenvío de correo de confirmación (cliente). Conserva contexto farmacia.
+ * No crea un segundo usuario si el email ya existe.
+ */
+export async function resendCustomerConfirmationAction(input: {
+  email: string;
+  publicId?: string;
+}): Promise<CustomerActionResult<{ email: string }>> {
+  const email = (input.email ?? '').trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, error: 'El email no es válido.', code: 'validation' };
+  }
+  const appBase = customerAuthAppBase();
+  if (!appBase) {
+    return {
+      ok: false,
+      error:
+        'No se ha podido preparar el enlace de confirmación (URL de app no configurada).',
+      code: 'not_configured',
+    };
+  }
+  const afterConfirm = input.publicId
+    ? `/e/${input.publicId}/cuenta`
+    : '/cuenta/mis-farmacias';
+  const emailRedirectTo = `${appBase}/auth/callback?next=${encodeURIComponent(afterConfirm)}&app_env=${authAppEnvLabel()}`;
+
+  const supabase = createClient();
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo },
+  });
+  if (error) {
+    console.error('[customer] resend confirmation', error.message);
+    return {
+      ok: false,
+      error:
+        'No se ha podido reenviar el correo. Si ya confirmaste, inicia sesión.',
+    };
+  }
+  return { ok: true, email };
 }
 
 /**

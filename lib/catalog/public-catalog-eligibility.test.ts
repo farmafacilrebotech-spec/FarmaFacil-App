@@ -116,6 +116,36 @@ describe('nameLooksLikeRxMedicine', () => {
     assert.equal(nameLooksLikeRxMedicine('Algo activo 10 mg/g'), false);
   });
 
+  it('EFG y sólidos orales con dosis (ALOCARE / CAT elegibilidad)', () => {
+    assert.equal(
+      nameLooksLikeRxMedicine('ALOCARE EFG 1 mg 28 COMPRIMIDOS RECUBIERTOS'),
+      true
+    );
+    assert.equal(
+      nameLooksLikeRxMedicine('ALOCARE EFG 1 mg 98 COMPRIMIDOS RECUBIERTOS'),
+      true
+    );
+    assert.equal(
+      nameLooksLikeRxMedicine(
+        'OLANZAPINA CANTABRIA EFG 5 mg 28 COMPRIMIDOS BUCODISPERSABLES'
+      ),
+      true
+    );
+    assert.equal(
+      isProductExcludedFromPublicCatalog({
+        name: 'ALOCARE EFG 1 mg 28 COMPRIMIDOS RECUBIERTOS',
+        category: null,
+        classificationStatus: null,
+      }),
+      true
+    );
+    // Parafarmacia con «mg» en nombre cosmético sin forma oral → no Rx.
+    assert.equal(
+      nameLooksLikeRxMedicine('Crema facial vitamina C 15 mg antioxidante'),
+      false
+    );
+  });
+
   it('vacío / null → false', () => {
     assert.equal(nameLooksLikeRxMedicine(''), false);
     assert.equal(nameLooksLikeRxMedicine(null), false);

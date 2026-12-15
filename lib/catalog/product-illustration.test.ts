@@ -73,6 +73,16 @@ describe('product illustration resolver', () => {
     assert.equal(unknown.src, PRODUCT_ILLUSTRATION_PLACEHOLDER);
   });
 
+  it('jarabe infantil no usa ilustración de pañal/biberón', () => {
+    const jarabe = resolve({
+      name: 'JARABE INFANTIL PARA LA TOS 120 ML',
+      category: 'Bebé y maternidad',
+      subcategory: null,
+    });
+    assert.notEqual(jarabe.slug, 'cuidado-infantil');
+    assert.equal(jarabe.slug, 'botella');
+  });
+
   it('archivos format y placeholder existen en public/', () => {
     const root = process.cwd();
     for (const slug of PRODUCT_FORMAT_SLUGS) {
