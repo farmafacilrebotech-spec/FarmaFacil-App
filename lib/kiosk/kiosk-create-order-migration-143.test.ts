@@ -19,6 +19,11 @@ describe('migración 143 kiosk create_order eligibility', () => {
     assert.match(sql, /product_not_requestable/);
     assert.match(sql, /product_unavailable/);
     assert.ok(!/\bDELETE\s+FROM\b/i.test(sql));
-    assert.ok(!/cima/i.test(sql));
+    // Comentario «Sin Maestro/CIMA» permitido; no debe haber integración CIMA.
+    const code = sql
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    assert.ok(!/\bcima\b/i.test(code));
   });
 });
