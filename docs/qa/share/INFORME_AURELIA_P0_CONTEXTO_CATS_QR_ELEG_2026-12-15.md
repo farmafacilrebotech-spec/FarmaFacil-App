@@ -105,5 +105,8 @@ node scripts/staging-eligibility-regression-check.mjs
 ## Despliegue
 
 - Migración **144** aplicada en STAGING.
-- App: alias https://farmafacil-staging.vercel.app (detalle en commit/deploy de esta entrega).
+- Commit: `f0ef8ad`
+- Deploy: `dpl_9pnkdGj8XqTEmbwY9eenP2C95fJ3` (READY)
+- Preview: https://farmafacil-staging-mfd4kg85x-pilars-projects-4b376277.vercel.app
+- Alias: https://farmafacil-staging.vercel.app
 - Producción: **sin cambios**.
