@@ -41,5 +41,8 @@ Casos cubiertos: mensual/anual × con/sin kiosko; launch vs tarifa normal; 2 pá
 
 ## Despliegue
 
-- Solo STAGING (`farmafacil-staging`).
-- Producción: sin cambios.
+- Commit: `7fdc959`
+- Deploy: `dpl_DjaHn7tvbRf5Ssz4Vbtz3cLBgzY9` (READY)
+- Preview: https://farmafacil-staging-2j318p96u-pilars-projects-4b376277.vercel.app
+- Alias: https://farmafacil-staging.vercel.app
+- Producción: **sin cambios**.
