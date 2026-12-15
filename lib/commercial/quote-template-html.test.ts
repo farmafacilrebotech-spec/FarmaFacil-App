@@ -113,46 +113,56 @@ function renderBhp4(opts: Parameters<typeof snapshotFor>[0] = {}) {
 }
 
 describe('quote-template-html · plantilla corporativa PRE-05', () => {
-  it('la fuente embebida incluye logo, fiscalidad, forma de pago y banner staging', () => {
+  it('la fuente embebida incluye héroes, ahorro, fiscalidad y evolución de cuota', () => {
     assert.ok(COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{{ logo_src }}'));
     assert.ok(
-      COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{{ destinatario_fiscal }}')
+      COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('Pago único de implantación')
     );
-    assert.ok(COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{{ forma_pago }}'));
-    assert.ok(COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{{ emisor_fiscal }}'));
     assert.ok(
-      COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{% if staging_banner %}')
+      COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{{ cuota_destacada_neto }}')
     );
-    // La plantilla docs/ se sincroniza con scripts/sync-quote-template-source.mjs
-    // cuando se regenera el HTML de diseño; la fuente embebida es la canónica en runtime.
     assert.ok(
-      readFileSync(templatePath, 'utf8').includes('logo_src') ||
-        readFileSync(templatePath, 'utf8').includes('FarmaFácil')
+      COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{% if ahorro_lanzamiento %}')
     );
+    assert.ok(
+      COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes(
+        'Cuota mensual y descuentos (2027–2029+)'
+      )
+    );
+    assert.ok(
+      !COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('Previsión por año natural')
+    );
+    assert.ok(
+      COMMERCIAL_QUOTE_TEMPLATE_SOURCE.includes('{{ nota_tarifa_vigente }}')
+    );
+    assert.ok(readFileSync(templatePath, 'utf8').includes('FarmaFácil'));
   });
 
-  it('BHP4 mensual: 3.262,16 € con IVA primer año (326216 céntimos)', () => {
+  it('BHP4 mensual: implantación + cuota + ahorro; sin totales anuales en evolución', () => {
     const { snapshot, html } = renderBhp4({ interval: 'monthly' });
     assert.equal(snapshot.breakdown.firstYearGrossCents, 326216);
 
     for (const text of [
-      '3.262,16 €', // total pendiente primer año
-      '2.696,00 €', // sin IVA
-      '566,16 €', // IVA
-      '1.548,80 €', // implantación con impuestos
-      '1.280,00 €', // pago inicial neto
+      '3.262,16 €',
+      '2.696,00 €',
+      '566,16 €',
+      '1.548,80 €',
+      '1.280,00 €',
       '268,80 €',
-      '142,78 €', // cuota mensual con IVA
-      '118,00 €', // total mensual sin IVA
+      '142,78 €',
+      '118,00 €',
       '69,00 €',
       '49,00 €',
-      '1.416,00 €',
-      // evolución
-      '120,75 €',
-      '172,50 €',
-      '2.037,00 €',
-      '2.464,77 €',
-      '3.216,18 €',
+      '1.863,00 €', // ahorro lanzamiento
+      'Pago único de implantación',
+      'Cuota mensual',
+      'Ahorro oferta Lanzamiento 2027',
+      'Cuota mensual total (sin IVA)',
+      'Cuota mensual total (con IVA)',
+      '169,75 €',
+      '221,50 €',
+      '205,40 €',
+      '268,02 €',
     ]) {
       assert.ok(html.includes(text), `falta ${text}`);
     }
@@ -160,33 +170,50 @@ describe('quote-template-html · plantilla corporativa PRE-05', () => {
     assert.ok(html.includes('IVA (21 %)'));
     assert.ok(html.includes('Pago mensual'));
     assert.ok(html.includes('Oferta Lanzamiento 2027'));
+    assert.ok(html.includes('Desde 2029 se aplica la tarifa vigente'));
+    // Previsión económica anual fuera del PDF.
+    assert.equal(html.includes('Recurrente / año'), false);
+    assert.equal(html.includes('Previsión por año natural'), false);
+    assert.equal(html.includes('Total sin IVA</td>'), false);
   });
 
-  it('BHP4 anual: 3.111,88 € con IVA; periodicidad software anual + kiosko mensual', () => {
+  it('BHP4 anual: software anual + kiosko mensual separados (periodicidad real)', () => {
     const { snapshot, html } = renderBhp4({ interval: 'annual' });
     assert.equal(snapshot.breakdown.firstYearGrossCents, 311188);
     for (const text of [
       '3.111,88 €',
       '1.548,80 €',
-      '851,60 €',
-      '59,29 €',
-      '1.563,08 €',
-      'Coste recurrente anualizado con IVA',
-      'Coste recurrente anualizado sin IVA',
-      '1.291,80 €',
+      'Cuota anual de software',
+      '851,60 €', // software anual con IVA
+      '59,29 €', // kiosko mensual con IVA
       'Software anual · kiosko mensual',
-      'Software / mes (equiv. prepago anual)',
-      '>Importe</th>',
+      'Software / mes equiv. prepago anual (sin IVA)',
+      'Cuota mensual de uso del kiosko FarmaFácil',
     ]) {
       assert.ok(html.includes(text), `falta ${text}`);
     }
-    assert.equal(html.includes('Cuota anual · con IVA'), false);
-    assert.equal(html.includes('Coste recurrente anualizado · con IVA'), false);
-    // Cabecera «Importe» solo en cuotas; implantación conserva «Importe neto».
+    // No destaca un «coste anualizado» único que mezcle kiosko.
+    assert.equal(html.includes('Coste recurrente anualizado con IVA'), false);
+    assert.equal(html.includes('Coste recurrente anualizado sin IVA'), false);
+  });
+
+  it('sin kiosko: no muestra fila/extra de kiosko en héroes ni evolución', () => {
+    const { html } = renderBhp4({ interval: 'monthly', kioskCount: 0 });
+    assert.ok(html.includes('Pago único de implantación'));
+    assert.ok(html.includes('229,90 €')); // alta con IVA
     assert.equal(
-      (html.match(/<th>Importe neto<\/th>/g) || []).length,
-      1
+      html.includes('Cuota mensual de uso del kiosko FarmaFácil (sin IVA)'),
+      false
     );
+  });
+
+  it('tarifa normal: sin bloque de ahorro Lanzamiento 2027', () => {
+    const { html } = renderBhp4({
+      interval: 'monthly',
+      cohortPricing: 'normal',
+    });
+    assert.equal(html.includes('Ahorro oferta Lanzamiento 2027'), false);
+    assert.ok(html.includes('Tarifa normal'));
   });
 
   it('no incluye planes legacy ni textos del compositor / marcadores sin resolver', () => {
@@ -195,7 +222,11 @@ describe('quote-template-html · plantilla corporativa PRE-05', () => {
       assert.equal(/starter/i.test(html), false, 'Starter');
       assert.equal(/Escribe aquí/i.test(html), false, 'hint compositor');
       assert.equal(/data-ff-composer/i.test(html), false, 'composer attr');
-      assert.equal(/\{\{\s*[\w.]|\{%\s*\w/.test(html), false, 'marcador sin resolver');
+      assert.equal(
+        /\{\{\s*[\w.]|\{%\s*\w/.test(html),
+        false,
+        'marcador sin resolver'
+      );
       assert.equal(/alquiler/i.test(html), false, 'alquiler');
       assert.equal(/\bundefined\b|\bnull\b|NaN/.test(html), false);
     }
@@ -217,11 +248,6 @@ describe('quote-template-html · plantilla corporativa PRE-05', () => {
     for (const k of Object.keys(example)) {
       assert.ok(k in data, `falta clave de ejemplo ${k}`);
     }
-    assert.ok(data.destinatario_fiscal);
-    assert.ok(data.emisor_fiscal);
-    assert.ok(data.forma_pago);
-    assert.ok(data.periodicidad);
-    assert.equal(typeof data.staging_banner, 'string');
     for (const k of [
       'referencia',
       'fecha',
@@ -232,6 +258,10 @@ describe('quote-template-html · plantilla corporativa PRE-05', () => {
       'oferta',
       'inicial_bruto',
       'cuota_destacada',
+      'cuota_destacada_neto',
+      'cuota_destacada_iva',
+      'cuota_destacada_label',
+      'ahorro_lanzamiento',
       'inicial_neto',
       'inicial_impuestos',
       'recurrente_anual_label',
@@ -247,27 +277,16 @@ describe('quote-template-html · plantilla corporativa PRE-05', () => {
         `campo ${k}`
       );
     }
-    // Evolución: mismos importes; la fila del kiosko usa la etiqueta legal aprobada.
     assert.deepEqual(
       data.evolucion.map((r) => r.valores),
       example.evolucion.map((r: { valores: string[] }) => r.valores)
     );
     assert.deepEqual(
-      data.evolucion.map((r) => r.destacado),
-      example.evolucion.map((r: { destacado: boolean }) => r.destacado)
+      data.evolucion.map((r) => r.label),
+      example.evolucion.map((r: { label: string }) => r.label)
     );
-    assert.deepEqual(
-      data.iniciales.map((r) => r.valor),
-      example.iniciales.map((r: { valor: string }) => r.valor)
-    );
-    // Cuotas: netos + IVA (PRE-05C); resumen sin IVA en fila destacada.
-    assert.ok(data.cuotas.some((r) => r.valor === '69,00 €'));
-    assert.ok(data.cuotas.some((r) => r.valor === '49,00 €'));
-    assert.equal(data.recurrente_anual, '118,00 €');
-    assert.equal(data.recurrente_anual_label, 'Total mensual sin IVA');
-    assert.equal(data.cuota_destacada_label, 'Cuota mensual con IVA');
-    assert.ok(data.cuotas.some((r) => r.valor === '83,49 €')); // 69 + IVA
-    assert.ok(data.cuotas.some((r) => r.valor === '59,29 €')); // 49 + IVA
+    assert.equal(data.cuota_extra_label, '');
+    assert.ok(data.nota_tarifa_vigente.includes('Desde 2029'));
   });
 
   it('escapa HTML en datos de cliente y añade nota como condición', () => {

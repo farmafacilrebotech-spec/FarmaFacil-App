@@ -121,14 +121,18 @@ describe('PRE-05D HTML corporativo → PDF', () => {
     assert.equal(snapshot.breakdown.firstYearGrossCents, 311188);
 
     const { html, pdf } = await pdfFor('FF-PRE-20261118-F0TQ', snapshot);
-    assert.match(html, /Coste recurrente anualizado sin IVA/);
-    assert.match(html, /Coste recurrente anualizado con IVA/);
+    assert.match(html, /Pago único de implantación/);
+    assert.match(html, /Cuota anual de software/);
+    assert.match(html, /Cuota mensual de uso del kiosko FarmaFácil/);
+    assert.match(html, /Software anual \+ kiosko \(12 meses\) sin IVA/);
     assert.match(html, /1\.291,80 €/);
-    assert.match(html, /1\.563,08 €/);
     assert.match(html, /1\.548,80 €/);
     assert.match(html, /851,60 €/);
     assert.match(html, /59,29 €/);
     assert.match(html, /3\.111,88 €/);
+    assert.match(html, /Ahorro oferta Lanzamiento 2027/);
+    assert.match(html, /Cuota mensual y descuentos/);
+    assert.equal(html.includes('Previsión por año natural'), false);
     assert.match(html, /data:image\/png;base64,/);
     assert.equal(html.includes('farmafacil-mark.svg'), false);
 

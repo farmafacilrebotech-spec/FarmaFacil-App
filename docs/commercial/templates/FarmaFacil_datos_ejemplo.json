@@ -9,9 +9,17 @@
   "modalidad": "Pago mensual",
   "oferta": "Oferta Lanzamiento 2027",
   "inicial_bruto": "1.548,80 €",
-  "cuota_destacada_label": "Cuota mensual con IVA",
+  "cuota_destacada_label": "Cuota mensual",
   "cuota_destacada": "142,78 €",
-  "cuota_destacada_nota": "Software + uso de un kiosko",
+  "cuota_destacada_neto": "118,00 €",
+  "cuota_destacada_iva": "24,78 €",
+  "cuota_destacada_nota": "Software + uso de un kiosko · cobro cada mes",
+  "cuota_extra_label": "",
+  "cuota_extra": "",
+  "cuota_extra_neto": "",
+  "cuota_extra_iva": "",
+  "ahorro_lanzamiento": "1.863,00 €",
+  "ahorro_lanzamiento_nota": "Ahorro de software frente a tarifa normal en 2027–2029 (sin IVA)",
   "iniciales": [
     {
       "label": "Alta de la aplicación",
@@ -31,100 +39,55 @@
   "inicial_impuestos": "268,80 €",
   "cuotas": [
     {
-      "label": "Software Personalizado / mes",
+      "label": "Software Personalizado / mes (neto)",
       "valor": "69,00 €"
     },
     {
-      "label": "Uso del kiosko / mes",
+      "label": "Software Personalizado / mes · con IVA",
+      "valor": "83,49 €"
+    },
+    {
+      "label": "Cuota mensual de uso del kiosko FarmaFácil / mes (neto)",
       "valor": "49,00 €"
     },
     {
-      "label": "Total mensual sin IVA",
-      "valor": "118,00 €"
+      "label": "Cuota mensual de uso del kiosko FarmaFácil / mes · con IVA",
+      "valor": "59,29 €"
     }
   ],
+  "recurrente_anual_label": "Total mensual sin IVA",
   "recurrente_anual": "118,00 €",
   "total_neto": "2.696,00 €",
   "total_impuestos": "566,16 €",
   "total_bruto": "3.262,16 €",
-  "nota_anualizacion": "Importes anualizados para 12 meses; no constituyen un calendario real de cobros.",
-  "nota_evolucion": "Descuentos de lanzamiento por año natural. Tarifas posteriores sujetas a revisión contractual.",
-  "anios": [
-    "2027",
-    "2028",
-    "2029+"
-  ],
+  "nota_anualizacion": "El total del primer año suma implantación + 12 cuotas mensuales (referencia; el cobro real es mes a mes).",
+  "nota_evolucion": "Evolución de la cuota mensual y del descuento de lanzamiento por año natural. No sustituye al calendario de cobros.",
+  "nota_tarifa_vigente": "Desde 2029 se aplica la tarifa vigente sin descuento de lanzamiento. Las tarifas podrán revisarse conforme al contrato. Los importes de este presupuesto se mantienen para el periodo indicado.",
+  "anios": ["2027", "2028", "2029+"],
   "evolucion": [
     {
       "label": "Descuento software",
-      "valores": [
-        "60 %",
-        "30 %",
-        "0 %"
-      ],
+      "valores": ["60 %", "30 %", "0 %"],
       "destacado": false
     },
     {
-      "label": "Software / mes",
-      "valores": [
-        "69,00 €",
-        "120,75 €",
-        "172,50 €"
-      ],
+      "label": "Software / mes (sin IVA)",
+      "valores": ["69,00 €", "120,75 €", "172,50 €"],
       "destacado": false
     },
     {
-      "label": "Uso kiosko / mes",
-      "valores": [
-        "49,00 €",
-        "49,00 €",
-        "49,00 €"
-      ],
+      "label": "Cuota mensual de uso del kiosko FarmaFácil (sin IVA)",
+      "valores": ["49,00 €", "49,00 €", "49,00 €"],
       "destacado": false
     },
     {
-      "label": "Recurrente / año",
-      "valores": [
-        "1.416,00 €",
-        "2.037,00 €",
-        "2.658,00 €"
-      ],
-      "destacado": false
-    },
-    {
-      "label": "Pagos iniciales",
-      "valores": [
-        "1.280,00 €",
-        "0,00 €",
-        "0,00 €"
-      ],
-      "destacado": false
-    },
-    {
-      "label": "Total sin IVA",
-      "valores": [
-        "2.696,00 €",
-        "2.037,00 €",
-        "2.658,00 €"
-      ],
+      "label": "Cuota mensual total (sin IVA)",
+      "valores": ["118,00 €", "169,75 €", "221,50 €"],
       "destacado": true
     },
     {
-      "label": "IVA",
-      "valores": [
-        "566,16 €",
-        "427,77 €",
-        "558,18 €"
-      ],
-      "destacado": false
-    },
-    {
-      "label": "Total con IVA",
-      "valores": [
-        "3.262,16 €",
-        "2.464,77 €",
-        "3.216,18 €"
-      ],
+      "label": "Cuota mensual total (con IVA)",
+      "valores": ["142,78 €", "205,40 €", "268,02 €"],
       "destacado": true
     }
   ],
@@ -135,6 +98,5 @@
     "La instalación presencial incluida no añade importe.",
     "Aceptar el presupuesto no firma el contrato ni activa el servicio.",
     "El piloto requiere activación expresa: 15 días, ampliables una vez por otros 15 días."
-  ],
-  "recurrente_anual_label": "Total mensual sin IVA"
+  ]
 }
