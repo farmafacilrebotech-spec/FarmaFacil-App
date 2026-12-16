@@ -7,6 +7,7 @@ import { CustomerIncomingAlertsHost } from '@/components/customer/customer-incom
 import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
 import { customerGreetingLabel } from '@/lib/customer/account-hub';
+import { shouldMountCustomerIncomingAlerts } from '@/lib/customer/incoming-alerts-gate';
 import type { CustomerProfile } from '@/lib/customer/queries';
 import { isStagingAppEnv } from '@/lib/env/staging-runtime-guard';
 import { cn } from '@/lib/utils';
@@ -221,7 +222,12 @@ export function CustomerAppShell({
             <InstallPwaHint compact />
           </div>
         ) : null}
-        {publicId ? <CustomerIncomingAlertsHost publicId={publicId} /> : null}
+        {shouldMountCustomerIncomingAlerts({
+          publicId,
+          hasCustomerProfile: profile != null,
+        }) && publicId ? (
+          <CustomerIncomingAlertsHost publicId={publicId} />
+        ) : null}
         {children}
         {!publicId ? (
           <p className="mt-6 text-center text-xs text-slate-400">
