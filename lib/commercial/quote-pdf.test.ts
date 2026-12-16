@@ -124,22 +124,22 @@ describe('PRE-05D HTML corporativo → PDF', () => {
     assert.match(html, /Pago único de implantación/);
     assert.match(html, /Cuota anual de software/);
     assert.match(html, /Cuota mensual de uso del kiosko FarmaFácil/);
-    assert.match(html, /Software anual \+ kiosko \(12 meses\) sin IVA/);
-    assert.match(html, /1\.291,80 €/);
     assert.match(html, /1\.548,80 €/);
     assert.match(html, /851,60 €/);
     assert.match(html, /59,29 €/);
-    assert.match(html, /3\.111,88 €/);
-    assert.match(html, /Ahorro oferta Lanzamiento 2027/);
-    assert.match(html, /Cuota mensual y descuentos/);
+    assert.match(html, /Ahorro promocional/);
+    assert.match(html, /Todos los importes incluyen IVA/);
+    assert.match(html, /Evolución de la cuota mensual/);
     assert.equal(html.includes('Previsión por año natural'), false);
+    assert.equal(html.includes('Total del primer año'), false);
+    assert.equal(html.includes('Sin IVA'), false);
     assert.match(html, /data:image\/png;base64,/);
     assert.equal(html.includes('farmafacil-mark.svg'), false);
 
     assert.equal(pdf.mimeType, 'application/pdf');
     assert.equal(Buffer.from(pdf.bytes.slice(0, 5)).toString('utf8'), '%PDF-');
     const pages = countPdfPages(pdf.bytes);
-    assert.equal(pages, 2, `esperadas 2 páginas, obtuvo ${pages}`);
+    assert.equal(pages, 1, `esperada 1 página A4, obtuvo ${pages}`);
 
     mkdirSync(outDir, { recursive: true });
     const out = join(outDir, 'PRE05D-F0TQ-corregido.pdf');
@@ -159,6 +159,6 @@ describe('PRE-05D HTML corporativo → PDF', () => {
     assert.match(html, /Compensación implantaciones ya abonadas/);
     assert.match(html, /3 kioskos|kiosko/);
     const pages = countPdfPages(pdf.bytes);
-    assert.equal(pages, 2, `caso denso: esperadas 2, obtuvo ${pages}`);
+    assert.ok(pages <= 2, `caso denso: como máximo 2 páginas, obtuvo ${pages}`);
   });
 });

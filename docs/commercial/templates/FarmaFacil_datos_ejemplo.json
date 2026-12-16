@@ -6,62 +6,43 @@
   "contacto": "Pablo",
   "email": "pruebas@farmafacil.solutions",
   "plan": "Personalizado",
-  "modalidad": "Pago mensual",
+  "modalidad": "Cobro mensual",
   "oferta": "Oferta Lanzamiento 2027",
   "inicial_bruto": "1.548,80 €",
   "cuota_destacada_label": "Cuota mensual",
   "cuota_destacada": "142,78 €",
-  "cuota_destacada_neto": "118,00 €",
-  "cuota_destacada_iva": "24,78 €",
-  "cuota_destacada_nota": "Software + uso de un kiosko · cobro cada mes",
+  "cuota_destacada_neto": "",
+  "cuota_destacada_iva": "",
+  "cuota_destacada_nota": "IVA incluido · software + uso de un kiosko",
   "cuota_extra_label": "",
   "cuota_extra": "",
   "cuota_extra_neto": "",
   "cuota_extra_iva": "",
-  "ahorro_lanzamiento": "1.863,00 €",
-  "ahorro_lanzamiento_nota": "Ahorro de software frente a tarifa normal en 2027–2029 (sin IVA)",
+  "ahorro_lanzamiento": "2.254,23 €",
+  "ahorro_lanzamiento_nota": "Oferta Lanzamiento 2027 · periodo 2027–2029 · base: tarifa normal de software (IVA incl.)",
+  "nota_iva": "Todos los importes incluyen IVA (21 %). El desglose fiscal neto/IVA está disponible en SuperAdmin.",
   "iniciales": [
-    {
-      "label": "Alta de la aplicación",
-      "valor": "190,00 €"
-    },
-    {
-      "label": "Personalización del kiosko (1 unidad)",
-      "valor": "1.090,00 €"
-    },
-    {
-      "label": "Instalación presencial incluida",
-      "valor": "0,00 €"
-    }
+    { "label": "Alta de la aplicación", "valor": "229,90 €" },
+    { "label": "Personalización del kiosko (1 unidad)", "valor": "1.318,90 €" },
+    { "label": "Instalación presencial incluida", "valor": "0,00 €" }
   ],
   "inicial_neto": "1.280,00 €",
   "impuestos_label": "IVA (21 %)",
   "inicial_impuestos": "268,80 €",
   "cuotas": [
+    { "label": "Software Personalizado / mes", "valor": "83,49 €" },
     {
-      "label": "Software Personalizado / mes (neto)",
-      "valor": "69,00 €"
-    },
-    {
-      "label": "Software Personalizado / mes · con IVA",
-      "valor": "83,49 €"
-    },
-    {
-      "label": "Cuota mensual de uso del kiosko FarmaFácil / mes (neto)",
-      "valor": "49,00 €"
-    },
-    {
-      "label": "Cuota mensual de uso del kiosko FarmaFácil / mes · con IVA",
+      "label": "Cuota mensual de uso del kiosko FarmaFácil / mes",
       "valor": "59,29 €"
     }
   ],
-  "recurrente_anual_label": "Total mensual sin IVA",
-  "recurrente_anual": "118,00 €",
+  "recurrente_anual_label": "",
+  "recurrente_anual": "",
   "total_neto": "2.696,00 €",
   "total_impuestos": "566,16 €",
   "total_bruto": "3.262,16 €",
-  "nota_anualizacion": "El total del primer año suma implantación + 12 cuotas mensuales (referencia; el cobro real es mes a mes).",
-  "nota_evolucion": "Evolución de la cuota mensual y del descuento de lanzamiento por año natural. No sustituye al calendario de cobros.",
+  "nota_anualizacion": "",
+  "nota_evolucion": "Evolución de la cuota mensual por año natural. No sustituye al calendario de cobros.",
   "nota_tarifa_vigente": "Desde 2029 se aplica la tarifa vigente sin descuento de lanzamiento. Las tarifas podrán revisarse conforme al contrato. Los importes de este presupuesto se mantienen para el periodo indicado.",
   "anios": ["2027", "2028", "2029+"],
   "evolucion": [
@@ -71,32 +52,26 @@
       "destacado": false
     },
     {
-      "label": "Software / mes (sin IVA)",
-      "valores": ["69,00 €", "120,75 €", "172,50 €"],
+      "label": "Software / mes",
+      "valores": ["83,49 €", "146,11 €", "208,73 €"],
       "destacado": false
     },
     {
-      "label": "Cuota mensual de uso del kiosko FarmaFácil (sin IVA)",
-      "valores": ["49,00 €", "49,00 €", "49,00 €"],
+      "label": "Cuota mensual de uso del kiosko FarmaFácil",
+      "valores": ["59,29 €", "59,29 €", "59,29 €"],
       "destacado": false
     },
     {
-      "label": "Cuota mensual total (sin IVA)",
-      "valores": ["118,00 €", "169,75 €", "221,50 €"],
-      "destacado": true
-    },
-    {
-      "label": "Cuota mensual total (con IVA)",
+      "label": "Cuota mensual total",
       "valores": ["142,78 €", "205,40 €", "268,02 €"],
       "destacado": true
     }
   ],
   "condiciones": [
-    "Precios en euros. IVA del 21 % aplicado a los importes netos indicados.",
     "El alta de la aplicación y la personalización del kiosko son pagos únicos.",
-    "La cuota mensual de uso del kiosko no se incluye en el descuento del software ni en su prepago anual.",
-    "La instalación presencial incluida no añade importe.",
-    "Aceptar el presupuesto no firma el contrato ni activa el servicio.",
-    "El piloto requiere activación expresa: 15 días, ampliables una vez por otros 15 días."
+    "La cuota de uso del kiosko se cobra mensualmente y no entra en el descuento de software.",
+    "La instalación presencial está incluida sin importe adicional.",
+    "Pago: Por acordar. Facturación: Mensual.",
+    "Aceptar el presupuesto no firma el contrato ni activa el servicio."
   ]
 }

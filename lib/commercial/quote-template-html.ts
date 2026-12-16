@@ -63,6 +63,7 @@ export type QuoteTemplateData = {
   cuota_destacada_label: string;
   /** Cuota recurrente principal con IVA (héroe). */
   cuota_destacada: string;
+  /** Compat: vacío (el PDF comercial ya no muestra neto/IVA por separado). */
   cuota_destacada_neto: string;
   cuota_destacada_iva: string;
   cuota_destacada_nota: string;
@@ -74,15 +75,17 @@ export type QuoteTemplateData = {
   cuota_extra: string;
   cuota_extra_neto: string;
   cuota_extra_iva: string;
-  /** Ahorro Lanzamiento 2027 (vacío si no hay oferta launch). */
+  /** Ahorro Lanzamiento 2027 con IVA (vacío si no hay oferta launch). */
   ahorro_lanzamiento: string;
   ahorro_lanzamiento_nota: string;
+  /** Nota única aclaratoria de IVA. */
+  nota_iva: string;
   iniciales: QuoteTemplateRow[];
   inicial_neto: string;
   impuestos_label: string;
   inicial_impuestos: string;
   cuotas: QuoteTemplateRow[];
-  /** Etiqueta de la fila resumen (sin IVA) bajo la tabla de cuotas. */
+  /** Compat: vacío en cobro mensual (sin totales anualizados en el PDF). */
   recurrente_anual_label: string;
   recurrente_anual: string;
   total_neto: string;
@@ -184,20 +187,15 @@ function periodicityLabel(v: string | null | undefined): string {
 }
 
 function buildConditions(s: CommercialQuoteSnapshot): string[] {
-  const vat = formatPercent(s.vatBps);
   const out = [
-    `Precios en euros. IVA del ${vat} aplicado a los importes netos indicados.`,
     'El alta de la aplicación y la personalización del kiosko son pagos únicos.',
-    'La cuota mensual de uso del kiosko no se incluye en el descuento del software ni en su prepago anual.',
+    'La cuota de uso del kiosko se cobra mensualmente y no entra en el descuento de software.',
     s.onsiteInstallIncluded
-      ? 'La instalación presencial incluida no añade importe.'
-      : 'La instalación presencial no está incluida en este presupuesto.',
-    `Forma de pago acordada: ${paymentLabel(s.paymentMethod)}.`,
-    `Periodicidad de facturación: ${periodicityLabel(s.billingPeriodicity ?? s.interval)}.`,
+      ? 'La instalación presencial está incluida sin importe adicional.'
+      : 'La instalación presencial no está incluida.',
+    `Pago: ${paymentLabel(s.paymentMethod)}. Facturación: ${periodicityLabel(s.billingPeriodicity ?? s.interval)}.`,
     'Aceptar el presupuesto no firma el contrato ni activa el servicio.',
-    'El piloto requiere activación expresa: 15 días, ampliables una vez por otros 15 días.',
   ];
-  // Condiciones personalizadas guardadas en el snapshot (se omiten las genéricas heredadas).
   const defaults = new Set<string>(DEFAULT_COMMERCIAL_CONDITIONS);
   for (const c of s.commercialConditions ?? []) {
     const t = c?.trim();
@@ -208,7 +206,7 @@ function buildConditions(s: CommercialQuoteSnapshot): string[] {
     s.implantationCompensation.compensatedCents > 0
   ) {
     out.push(
-      `Se compensan ${formatQuoteEur(s.implantationCompensation.compensatedCents)} de implantaciones ya abonadas (no es un descuento comercial).`
+      `Compensación de implantaciones ya abonadas: −${formatQuoteEur(s.implantationCompensation.compensatedCents)} (neto; no es descuento comercial).`
     );
   }
   if (s.notes?.trim()) out.push(`Nota: ${s.notes.trim()}`);
@@ -223,11 +221,16 @@ export function mapCommercialQuoteToTemplateData(
   const monthly = s.interval === 'monthly';
   const vatLabel = `IVA (${formatPercent(s.vatBps)})`;
 
+  const vatOn = (netCents: number) =>
+    Math.round((Math.max(0, netCents) * s.vatBps) / 10_000);
+  const withVat = (netCents: number) => netCents + vatOn(netCents);
+
+  // Desglose de implantación: solo importes con IVA (detalle neto en SuperAdmin).
   const iniciales: QuoteTemplateRow[] = [];
   if (s.appSignupFeeCents > 0) {
     iniciales.push({
       label: 'Alta de la aplicación',
-      valor: formatQuoteEur(s.appSignupFeeCents),
+      valor: formatQuoteEur(withVat(s.appSignupFeeCents)),
     });
   }
   if (s.hardwareCents > 0) {
@@ -235,7 +238,7 @@ export function mapCommercialQuoteToTemplateData(
       label: `Personalización del kiosko (${s.kioskCount} ${
         s.kioskCount === 1 ? 'unidad' : 'unidades'
       })`,
-      valor: formatQuoteEur(s.hardwareCents),
+      valor: formatQuoteEur(withVat(s.hardwareCents)),
     });
   }
   iniciales.push({
@@ -248,49 +251,34 @@ export function mapCommercialQuoteToTemplateData(
   if (compensation && compensation.compensatedCents > 0) {
     iniciales.push({
       label: 'Compensación implantaciones ya abonadas',
-      valor: `−${formatQuoteEur(compensation.compensatedCents)}`,
+      valor: `−${formatQuoteEur(withVat(compensation.compensatedCents))}`,
     });
   }
 
-  const vatOn = (netCents: number) =>
-    Math.round((Math.max(0, netCents) * s.vatBps) / 10_000);
-  const withVat = (netCents: number) => netCents + vatOn(netCents);
-
-  // Kiosko: cobro mensual conceptual (aunque el software sea prepago anual).
+  // Kiosko: cobro mensual real (aunque el software sea prepago anual).
   const kioskMonthlyNetCents =
     s.kioskCount > 0 ? s.kioskLicenseMonthlyCents * s.kioskCount : 0;
   const softwareRecurringNet = b.planRecurringCents;
   const softwareRecurringGross = withVat(softwareRecurringNet);
   const kioskMonthlyGross = withVat(kioskMonthlyNetCents);
 
+  // Solo filas con IVA; sin duplicar neto/IVA/total.
   const cuotas: QuoteTemplateRow[] = [
     {
       label: monthly
-        ? `Software ${s.planName} / mes (neto)`
-        : `Software ${s.planName} / año · prepago anual (neto)`,
-      valor: formatQuoteEur(softwareRecurringNet),
-    },
-    {
-      label: monthly
-        ? `Software ${s.planName} / mes · con IVA`
-        : `Software ${s.planName} / año · con IVA`,
+        ? `Software ${s.planName} / mes`
+        : `Software ${s.planName} / año (prepago)`,
       valor: formatQuoteEur(softwareRecurringGross),
     },
   ];
   if (s.kioskCount > 0) {
     cuotas.push({
-      label: `${KIOSK_USAGE_FEE_LABEL_ES} / mes (neto)`,
-      valor: formatQuoteEur(kioskMonthlyNetCents),
-    });
-    cuotas.push({
-      label: `${KIOSK_USAGE_FEE_LABEL_ES} / mes · con IVA`,
+      label: `${KIOSK_USAGE_FEE_LABEL_ES} / mes`,
       valor: formatQuoteEur(kioskMonthlyGross),
     });
   }
-  // El resumen sin IVA va solo en la fila destacada (recurrente_anual_label).
 
-  // Evolución de cuota 2027-2029+ (misma fuente que el motor; no toca calculateQuote).
-  // La previsión económica anual completa (totales por año) queda en el simulador.
+  // Evolución de cuota mensual 2027–2029+ (previsión anual → SuperAdmin).
   const baseConfig = input.config ?? DEFAULT_COMMERCIAL_TARIFF_CONFIG;
   const config: CommercialTariffConfig = {
     ...baseConfig,
@@ -325,32 +313,23 @@ export function mapCommercialQuoteToTemplateData(
       destacado,
     });
     const softwareMonthLabel = monthly
-      ? 'Software / mes (sin IVA)'
-      : 'Software / mes equiv. prepago anual (sin IVA)';
+      ? 'Software / mes'
+      : 'Software / mes (equiv. prepago anual)';
     evolucion = [
       row('Descuento software', (r) => formatPercent(r.saasDiscountBps)),
-      row(softwareMonthLabel, (r) => formatQuoteEur(r.saasMonthlyCents)),
+      row(softwareMonthLabel, (r) => formatQuoteEur(withVat(r.saasMonthlyCents))),
     ];
     if (s.kioskCount > 0) {
       evolucion.push(
-        row(
-          `${KIOSK_USAGE_FEE_LABEL_ES} (sin IVA)`,
-          (r) => formatQuoteEur(r.kioskMonthlyCents)
+        row(KIOSK_USAGE_FEE_LABEL_ES, (r) =>
+          formatQuoteEur(withVat(r.kioskMonthlyCents))
         )
       );
     }
     evolucion.push(
       row(
-        'Cuota mensual total (sin IVA)',
-        (r) => formatQuoteEur(r.recurringMonthlyCents),
-        true
-      ),
-      row(
-        'Cuota mensual total (con IVA)',
-        (r) =>
-          formatQuoteEur(
-            r.recurringMonthlyCents + vatOn(r.recurringMonthlyCents)
-          ),
+        'Cuota mensual total',
+        (r) => formatQuoteEur(withVat(r.recurringMonthlyCents)),
         true
       )
     );
@@ -363,41 +342,31 @@ export function mapCommercialQuoteToTemplateData(
 
   const launch = s.cohortPricing === 'launch_2027';
   const modalidad = monthly
-    ? 'Pago mensual'
+    ? 'Cobro mensual'
     : s.kioskCount > 0
       ? 'Software anual · kiosko mensual'
-      : 'Pago anual';
+      : 'Cobro anual';
 
-  // Héroes: respetan la periodicidad real de cobro (no anualizan el kiosko).
+  // Héroes: periodicidad real de cobro; importes solo con IVA.
   let cuotaDestacadaLabel: string;
-  let cuotaDestacadaNeto: number;
-  let cuotaDestacadaIva: number;
   let cuotaDestacadaBruto: number;
   let cuotaNota: string;
   let cuotaExtraLabel = '';
-  let cuotaExtraNeto = 0;
-  let cuotaExtraIva = 0;
   let cuotaExtraBruto = 0;
 
   if (monthly) {
     cuotaDestacadaLabel = 'Cuota mensual';
-    cuotaDestacadaNeto = b.recurringNetCents;
-    cuotaDestacadaIva = b.recurringVatCents;
     cuotaDestacadaBruto = b.recurringGrossCents;
     cuotaNota =
       s.kioskCount > 0
-        ? `Software + uso de ${kioskPhrase(s.kioskCount)} · cobro cada mes`
-        : 'Software · cobro cada mes';
+        ? `IVA incluido · software + uso de ${kioskPhrase(s.kioskCount)}`
+        : 'IVA incluido · software';
   } else {
     cuotaDestacadaLabel = 'Cuota anual de software';
-    cuotaDestacadaNeto = softwareRecurringNet;
-    cuotaDestacadaIva = vatOn(softwareRecurringNet);
     cuotaDestacadaBruto = softwareRecurringGross;
-    cuotaNota = 'Prepago anual del software · cobro una vez al año';
+    cuotaNota = 'IVA incluido · prepago anual';
     if (s.kioskCount > 0) {
       cuotaExtraLabel = KIOSK_USAGE_FEE_LABEL_ES;
-      cuotaExtraNeto = kioskMonthlyNetCents;
-      cuotaExtraIva = vatOn(kioskMonthlyNetCents);
       cuotaExtraBruto = kioskMonthlyGross;
     }
   }
@@ -447,45 +416,36 @@ export function mapCommercialQuoteToTemplateData(
     inicial_bruto: formatQuoteEur(b.oneTimeGrossCents),
     cuota_destacada_label: cuotaDestacadaLabel,
     cuota_destacada: formatQuoteEur(cuotaDestacadaBruto),
-    cuota_destacada_neto: formatQuoteEur(cuotaDestacadaNeto),
-    cuota_destacada_iva: formatQuoteEur(cuotaDestacadaIva),
+    cuota_destacada_neto: '',
+    cuota_destacada_iva: '',
     cuota_destacada_nota: cuotaNota,
     cuota_extra_label: cuotaExtraLabel,
     cuota_extra: cuotaExtraLabel ? formatQuoteEur(cuotaExtraBruto) : '',
-    cuota_extra_neto: cuotaExtraLabel ? formatQuoteEur(cuotaExtraNeto) : '',
-    cuota_extra_iva: cuotaExtraLabel ? formatQuoteEur(cuotaExtraIva) : '',
+    cuota_extra_neto: '',
+    cuota_extra_iva: '',
     ahorro_lanzamiento:
       launch && ahorroLanzamientoCents > 0
-        ? formatQuoteEur(ahorroLanzamientoCents)
+        ? formatQuoteEur(withVat(ahorroLanzamientoCents))
         : '',
     ahorro_lanzamiento_nota:
       launch && ahorroLanzamientoCents > 0
-        ? 'Ahorro de software frente a tarifa normal en 2027–2029 (sin IVA)'
+        ? 'Oferta Lanzamiento 2027 · periodo 2027–2029 · base: tarifa normal de software (IVA incl.)'
         : '',
+    nota_iva: `Todos los importes incluyen ${vatLabel}. El desglose fiscal neto/IVA está disponible en SuperAdmin.`,
     iniciales,
     inicial_neto: formatQuoteEur(b.oneTimeNetCents),
     impuestos_label: vatLabel,
     inicial_impuestos: formatQuoteEur(b.oneTimeVatCents),
     cuotas,
-    recurrente_anual_label: monthly
-      ? 'Total mensual sin IVA'
-      : s.kioskCount > 0
-        ? 'Software anual + kiosko (12 meses) sin IVA'
-        : 'Cuota anual de software sin IVA',
-    recurrente_anual: formatQuoteEur(
-      monthly ? b.recurringNetCents : b.firstYearSubscriptionCents
-    ),
+    // Sin totales anualizados en el PDF comercial (mensual u anual).
+    recurrente_anual_label: '',
+    recurrente_anual: '',
     total_neto: formatQuoteEur(b.firstYearNetCents),
     total_impuestos: formatQuoteEur(b.firstYearVatCents),
     total_bruto: formatQuoteEur(b.firstYearGrossCents),
-    nota_anualizacion: monthly
-      ? 'El total del primer año suma implantación + 12 cuotas mensuales (referencia; el cobro real es mes a mes).'
-      : s.kioskCount > 0
-        ? 'El software se cobra una vez al año; el kiosko, cada mes. El total del primer año suma implantación + cuota anual de software + 12 cuotas de kiosko.'
-        : 'El software se cobra una vez al año. El total del primer año suma implantación + cuota anual.',
-    nota_evolucion: launch
-      ? 'Evolución de la cuota mensual y del descuento de lanzamiento por año natural. No sustituye al calendario de cobros.'
-      : 'Evolución de la cuota mensual por año natural. No sustituye al calendario de cobros.',
+    nota_anualizacion: '',
+    nota_evolucion:
+      'Evolución de la cuota mensual por año natural. No sustituye al calendario de cobros.',
     nota_tarifa_vigente: launch
       ? `Desde 2029 se aplica la tarifa vigente sin descuento de lanzamiento. ${TARIFF_REVISION_NOTE_ES}`
       : TARIFF_REVISION_NOTE_ES,
@@ -675,6 +635,7 @@ export function loadCommercialQuoteLogoDataUri(): string | null {
     const path = proc.getBuiltinModule('node:path') as typeof import('node:path');
     const candidates = [
       path.join(proc.cwd(), 'public', 'images', 'logos', QUOTE_LOGO_FILE_NAME),
+      path.join(proc.cwd(), 'public', 'images', 'logos', 'farmafacil-logo.png'),
       path.join(
         proc.cwd(),
         '.next',
@@ -684,13 +645,23 @@ export function loadCommercialQuoteLogoDataUri(): string | null {
         'logos',
         QUOTE_LOGO_FILE_NAME
       ),
-      path.join(proc.cwd(), 'public', 'images', 'logos', 'farmafacil-logo.jpeg'),
+      path.join(
+        proc.cwd(),
+        '.next',
+        'standalone',
+        'public',
+        'images',
+        'logos',
+        'farmafacil-logo.png'
+      ),
       path.join(proc.cwd(), 'public', 'images', 'logos', 'farmafacil-mark.png'),
     ];
     for (const file of candidates) {
       try {
         if (!fs.existsSync(file)) continue;
         const raw = fs.readFileSync(file);
+        // Evitar JPEG/PNG corruptos o placeholders vacíos (< 1 KB).
+        if (!raw || raw.length < 1024) continue;
         const lower = file.toLowerCase();
         if (lower.endsWith('.svg')) {
           logoCache = `data:image/svg+xml;base64,${raw.toString('base64')}`;
