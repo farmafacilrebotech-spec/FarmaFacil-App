@@ -1,6 +1,8 @@
 /**
- * Plazas promoción lanzamiento 2027 — única fuente de verdad:
- * commercial_launch_cohort_counters + commercial_launch_seat_reservations (+ events 089).
+ * Plazas promoción lanzamiento 2027.
+ * Disponibles = max_slots − reservas activas (reservada o confirmada, una vez).
+ * La reserva nueva usa ese mismo recuento bajo bloqueo de la cohorte.
+ * Confirmar no ocupa otro hueco. El contador used_slots solo se alinea después.
  */
 
 import { createClient } from '@/lib/supabase/server';
@@ -10,6 +12,7 @@ import {
   type PaidCommercialSku,
 } from '@/lib/pharmacies/commercial-assign-pricing';
 import { commercialPlanLabel } from '@/lib/commercial/commercial-plan-labels';
+import { countLaunchSeatAvailability } from '@/lib/pharmacies/launch-seat-availability';
 
 export const LAUNCH_2027_COHORT = 'launch_2027' as const;
 
@@ -167,12 +170,11 @@ export async function getLaunch2027SeatsSummary(
   const supabase = createClient();
   const { data: counter } = await supabase
     .from('commercial_launch_cohort_counters')
-    .select('max_slots, used_slots')
+    .select('max_slots')
     .eq('cohort_key', LAUNCH_2027_COHORT)
     .maybeSingle();
 
   const maxSlots = counter?.max_slots ?? LAUNCH_2027_MAX_SLOTS;
-  const usedSlots = counter?.used_slots ?? 0;
 
   const { data: activeRows } = await supabase
     .from('commercial_launch_seat_reservations')
@@ -181,26 +183,29 @@ export async function getLaunch2027SeatsSummary(
     .eq('status', 'active');
 
   const actives = (activeRows as Record<string, unknown>[] | null) ?? [];
-  let reservedCount = 0;
-  let confirmedCount = 0;
   let pharmacyHasActiveSeat = false;
-
   for (const r of actives) {
-    const committed = Boolean(r.confirmed_at || r.commitment_kind);
-    if (committed) confirmedCount += 1;
-    else reservedCount += 1;
     if (pharmacyId && String(r.pharmacy_id) === pharmacyId) {
       pharmacyHasActiveSeat = true;
     }
   }
 
+  const counts = countLaunchSeatAvailability({
+    maxSlots,
+    activeSeats: actives.map((r) => ({
+      confirmedAt: typeof r.confirmed_at === 'string' ? r.confirmed_at : null,
+      commitmentKind:
+        typeof r.commitment_kind === 'string' ? r.commitment_kind : null,
+    })),
+  });
+
   return {
     cohortKey: LAUNCH_2027_COHORT,
-    maxSlots,
-    usedSlots,
-    remaining: Math.max(maxSlots - usedSlots, 0),
-    reservedCount,
-    confirmedCount,
+    maxSlots: counts.maxSlots,
+    usedSlots: counts.usedSlots,
+    remaining: counts.remaining,
+    reservedCount: counts.reservedCount,
+    confirmedCount: counts.confirmedCount,
     pharmacyHasActiveSeat,
   };
 }
