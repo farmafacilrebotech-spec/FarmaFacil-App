@@ -28,16 +28,19 @@ export async function updateSession(
 
   // Kiosko / tokens opacos: no pagan RTT a Auth (cookie de dispositivo o token URL).
   if (opts?.skipAuth) {
-    return { supabaseResponse, user: null };
+    return { supabaseResponse, user: null, sessionCheckUnavailable: false };
   }
 
   const env = readSupabasePublicEnv();
   if (!env) {
     // No tumbar Edge con throw: MIDDLEWARE_INVOCATION_FAILED.
+    // Tampoco tratar la petición como anónima: el servidor Node sí descifra
+    // estas variables. Si el Edge redirige a /login y Node ve la sesión,
+    // /login manda a /auth/continue y el Edge lo devuelve a /login.
     console.error(
       '[middleware] NEXT_PUBLIC_SUPABASE_URL / ANON_KEY ausentes o con formato inválido'
     );
-    return { supabaseResponse, user: null };
+    return { supabaseResponse, user: null, sessionCheckUnavailable: true };
   }
 
   try {
@@ -65,7 +68,7 @@ export async function updateSession(
       data: { user },
     } = await supabase.auth.getUser();
 
-    return { supabaseResponse, user };
+    return { supabaseResponse, user, sessionCheckUnavailable: false };
   } catch (err) {
     console.error(
       '[middleware] updateSession failed',
@@ -74,6 +77,7 @@ export async function updateSession(
     return {
       supabaseResponse: NextResponse.next({ request }),
       user: null,
+      sessionCheckUnavailable: true,
     };
   }
 }

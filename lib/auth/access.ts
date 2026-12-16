@@ -19,6 +19,7 @@ import {
   resolveLostPharmacyAccessRedirect,
   resolveTenantRouteDecision,
 } from '@/lib/pharmacies/pharmacy-access-routing';
+import { decidePharmacyMembership } from '@/lib/auth/pharmacy-membership-decision';
 
 export type { CurrentProfile, PendingPharmacyInvitation };
 
@@ -306,61 +307,21 @@ export const requireActivePharmacyMembership = cache(async function requireActiv
 
   const access = await resolveAppAccess();
 
-  if (access.status === 'unauthenticated') {
-    return { ok: false, reason: 'unauthenticated' };
-  }
-
-  if (access.status === 'error') {
-    return { ok: false, reason: 'error', message: access.message };
-  }
-
-  if (access.status === 'pharmacy') {
-    if (access.membership.pharmacyId !== pharmacyId) {
-      return { ok: false, reason: 'forbidden' };
-    }
-    return {
-      ok: true,
-      profile: access.profile,
-      membership: access.membership,
-    };
-  }
-
-  if (access.status === 'multiple_pharmacies') {
-    const membership = access.memberships.find(
-      (m) => m.pharmacyId === pharmacyId
-    );
-    if (!membership) {
-      return { ok: false, reason: 'forbidden' };
-    }
-    return {
-      ok: true,
-      profile: access.profile,
-      membership,
-    };
-  }
-
-  // SuperAdmin de plataforma puede además ser miembro de farmacias:
-  // el panel /dashboard queda separado; /f/:id exige membership active.
+  // SuperAdmin entra al panel sin farmacia. /f/:id sigue exigiendo
+  // membresía active de esa farmacia, no de otra.
   if (access.status === 'platform') {
-    const { memberships, error: memError } = await listActiveMemberships(
-      access.profile.id
-    );
-    if (memError) {
-      return { ok: false, reason: 'error', message: memError };
-    }
-    const membership = memberships.find((m) => m.pharmacyId === pharmacyId);
-    if (!membership) {
-      return { ok: false, reason: 'forbidden' };
-    }
-    return {
-      ok: true,
-      profile: access.profile,
-      membership,
-    };
+    const listed = await listActiveMemberships(access.profile.id);
+    return decidePharmacyMembership({
+      pharmacyId,
+      access,
+      platformMemberships: {
+        memberships: listed.memberships,
+        error: listed.error,
+      },
+    });
   }
 
-  // invited / forbidden → no acceso tenant operativo
-  return { ok: false, reason: 'forbidden' };
+  return decidePharmacyMembership({ pharmacyId, access });
 });
 
 /**

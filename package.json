@@ -51,6 +51,7 @@
     "test:shell-pharmacies": "node --experimental-strip-types --test lib/pharmacies/shell-pharmacies.test.ts",
     "test:pharmacy-access": "node --experimental-strip-types --test lib/pharmacies/pharmacy-access-routing.test.ts",
     "test:auth-login-recovery": "node --experimental-strip-types --test lib/auth/post-login-navigation.test.ts lib/auth/password-recovery-shared.test.ts",
+    "test:delegated-auth": "node --experimental-strip-types --test lib/auth/delegated-authorization.test.ts",
     "test:invite-auth": "node --experimental-strip-types --test lib/pharmacies/invite-auth.test.ts lib/pharmacies/invite-user-kind.test.ts lib/pharmacies/invite-membership-lookup.test.ts lib/pharmacies/membership-invite-state.test.ts lib/auth/app-url.test.ts lib/email/auth-callback-url.test.ts lib/auth/request-origin.test.ts lib/auth/relative-redirect.test.ts lib/email/pharmacy-invitation-brand.test.ts",
     "test:kiosk-crypto": "node --experimental-strip-types --test lib/kiosk/crypto.test.ts",
     "test:kiosk-pairing": "node --experimental-strip-types --test lib/kiosk/pairing-rules.test.ts lib/kiosk/commercial-gate.test.ts lib/kiosk/pairing-rate-limit.test.ts lib/kiosk/session-cookie-path.test.ts lib/kiosk/device-immutability.test.ts lib/kiosk/entitlement-status.test.ts lib/kiosk/device-status-display.test.ts lib/kiosk/device-session-map.test.ts",

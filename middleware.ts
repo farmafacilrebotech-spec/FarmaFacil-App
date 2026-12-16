@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 import { middlewareRedirect } from '@/lib/auth/middleware-redirect';
+import { middlewareShouldRedirectToLogin } from '@/lib/auth/middleware-gate';
 
 const AUTH_ROUTES = new Set([
   '/login',
@@ -60,7 +61,10 @@ export async function middleware(request: NextRequest) {
     isPublicOrderAccessRoute(pathname) ||
     isPublicBuildInfoRoute(pathname);
 
-  const { supabaseResponse, user } = await updateSession(request, { skipAuth });
+  const { supabaseResponse, user, sessionCheckUnavailable } = await updateSession(
+    request,
+    { skipAuth }
+  );
 
   const isPublicRoute =
     isAuthRoute ||
@@ -78,7 +82,15 @@ export async function middleware(request: NextRequest) {
   // __NEXT_NO_MIDDLEWARE_URL_NORMALIZE=1 (si no, Next reescribe 127.0.0.1→localhost
   // y las Server Actions fallan con Failed to fetch / CORS).
   // Location relativa no sirve en middleware Next 13.5 (Invalid URL en adapter).
-  if (!user && !isPublicRoute) {
+  // Si el Edge no puede leer la sesión, el layout de Node autoriza.
+  // Redirigir aquí con una sesión válida produce el bucle /login ↔ /auth/continue.
+  if (
+    middlewareShouldRedirectToLogin({
+      hasUser: user != null,
+      isPublicRoute,
+      sessionCheckUnavailable,
+    })
+  ) {
     const params = new URLSearchParams();
     // Nunca poner tokens (/q/...) ni secretos en ?next=
     // Tampoco devolver al área cliente vía ?next= del login de farmacia.
