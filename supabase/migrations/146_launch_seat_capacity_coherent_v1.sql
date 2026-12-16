@@ -135,8 +135,8 @@ BEGIN
   v_list := public.ff_list_monthly_cents_v1(v_sku);
   v_promo := public.ff_launch_promo_cents_v1(v_sku);
   IF v_list IS NULL OR v_promo IS NULL THEN
-    RAISE EXCEPTION 'launch_promo_invalid_sku'
-      USING MESSAGE = 'SKU no elegible para promoción de lanzamiento.';
+    RAISE EXCEPTION USING
+      MESSAGE = 'launch_promo_invalid_sku: SKU no elegible para promoción de lanzamiento.';
   END IF;
 
   v_expires := (v_now::date + v_ttl) + time '23:59:59';
@@ -157,8 +157,8 @@ BEGIN
 
   IF FOUND AND v_existing.status = 'active' THEN
     IF v_existing.confirmed_at IS NOT NULL OR v_existing.commitment_kind IS NOT NULL THEN
-      RAISE EXCEPTION 'launch_seat_already_confirmed'
-        USING MESSAGE = 'La plaza ya está confirmada; no se modifica por reserva ordinaria.';
+      RAISE EXCEPTION USING
+        MESSAGE = 'launch_seat_already_confirmed: La plaza ya está confirmada; no se modifica por reserva ordinaria.';
     END IF;
     UPDATE public.commercial_launch_seat_reservations
     SET commercial_sku_key = v_sku,
@@ -181,8 +181,8 @@ BEGIN
   END IF;
 
   IF v_active >= v_max THEN
-    RAISE EXCEPTION 'launch_slots_exhausted'
-      USING MESSAGE = 'No quedan plazas de lanzamiento 2027.';
+    RAISE EXCEPTION USING
+      MESSAGE = 'launch_slots_exhausted: No quedan plazas de lanzamiento 2027.';
   END IF;
 
   IF FOUND AND v_existing.status IN ('released', 'expired') THEN
@@ -284,15 +284,15 @@ BEGIN
     RAISE EXCEPTION 'pharmacy_id_required' USING ERRCODE = '23514';
   END IF;
   IF coalesce(p_ack_conditions, false) IS NOT TRUE THEN
-    RAISE EXCEPTION 'launch_holder_ack_required'
-      USING MESSAGE = 'Debe aceptar las condiciones y la fecha de caducidad de la reserva.';
+    RAISE EXCEPTION USING
+      MESSAGE = 'launch_holder_ack_required: Debe aceptar las condiciones y la fecha de caducidad de la reserva.';
   END IF;
 
   v_role := public.ff_actor_pharmacy_role_key(p_pharmacy_id);
   IF v_role IS DISTINCT FROM 'PHARMACY_OWNER' THEN
-    RAISE EXCEPTION 'forbidden_holder_reserve'
-      USING ERRCODE = '42501',
-            MESSAGE = 'Solo el titular (PHARMACY_OWNER) puede reservar la plaza promocional.';
+    RAISE EXCEPTION USING
+      ERRCODE = '42501',
+      MESSAGE = 'forbidden_holder_reserve: Solo el titular (PHARMACY_OWNER) puede reservar la plaza promocional.';
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM public.pharmacies WHERE id = p_pharmacy_id) THEN
@@ -302,8 +302,8 @@ BEGIN
   v_list := public.ff_list_monthly_cents_v1(v_sku);
   v_promo := public.ff_launch_promo_cents_v1(v_sku);
   IF v_list IS NULL OR v_promo IS NULL THEN
-    RAISE EXCEPTION 'launch_promo_invalid_sku'
-      USING MESSAGE = 'Plan promocional no elegible (General / Personalizado / Asistente IA).';
+    RAISE EXCEPTION USING
+      MESSAGE = 'launch_promo_invalid_sku: Plan promocional no elegible (General / Personalizado / Asistente IA).';
   END IF;
 
   v_expires := (v_now::date + v_ttl) + time '23:59:59';
@@ -336,8 +336,8 @@ BEGIN
   END IF;
 
   IF v_active >= v_max THEN
-    RAISE EXCEPTION 'launch_slots_exhausted'
-      USING MESSAGE = 'No quedan plazas de lanzamiento 2027.';
+    RAISE EXCEPTION USING
+      MESSAGE = 'launch_slots_exhausted: No quedan plazas de lanzamiento 2027.';
   END IF;
 
   IF FOUND AND v_existing.status IN ('released', 'expired') THEN
@@ -463,8 +463,8 @@ BEGIN
   END IF;
 
   IF v_reason IS NULL OR char_length(v_reason) < 3 THEN
-    RAISE EXCEPTION 'launch_release_reason_required'
-      USING MESSAGE = 'Indique un motivo de liberación (mín. 3 caracteres).';
+    RAISE EXCEPTION USING
+      MESSAGE = 'launch_release_reason_required: Indique un motivo de liberación (mín. 3 caracteres).';
   END IF;
 
   SELECT c.max_slots
@@ -498,9 +498,8 @@ BEGIN
         'confirmed_at', v_row.confirmed_at
       )
     );
-    RAISE EXCEPTION 'launch_seat_committed'
-      USING MESSAGE =
-        'Plaza comprometida (contrato/factura/descuento). No se puede liberar de forma simple. Proceda por el flujo jurídico/comercial.';
+    RAISE EXCEPTION USING
+      MESSAGE = 'launch_seat_committed: Plaza comprometida (contrato/factura/descuento). No se puede liberar de forma simple. Proceda por el flujo jurídico/comercial.';
   END IF;
 
   UPDATE public.commercial_launch_seat_reservations
