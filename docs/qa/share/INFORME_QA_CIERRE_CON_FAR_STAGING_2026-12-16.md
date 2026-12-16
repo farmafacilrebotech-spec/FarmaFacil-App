@@ -1,7 +1,7 @@
 # Informe de pruebas — Cierre QA CON/FAR 16/12/2026 (STAGING)
 
 **Entorno:** solo STAGING (`dazfdcj…` / `farmafacil-staging`). Producción intacta.  
-**Commit base previsto:** rama `perf/global-optimization-2026-12-02`.  
+**Commit: `6837909` · deploy `dpl_Dn426PLKc4E3BktW3Le364Q9ugwo`.
 **Conservado:** CLI-10 (avisos recogida) y CLI-15 (logo farmacia en saludo).
 
 ## Resumen
