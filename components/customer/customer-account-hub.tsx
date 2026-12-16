@@ -1,3 +1,6 @@
+'use client';
+
+import * as React from 'react';
 import Link from 'next/link';
 import {
   Building2,
@@ -9,13 +12,20 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 
+import { listCustomerPharmacistConsultsAction } from '@/app/e/[publicId]/asistente/consult-actions';
+import { refreshCustomerOrdersAction } from '@/app/e/[publicId]/cuenta/pedidos/actions';
+import { customerSignOutAction } from '@/app/e/[publicId]/cuenta/sign-out-action';
 import { CustomerAppShell } from '@/components/customer/customer-app-shell';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
 import { PendingPharmacyBanner } from '@/components/customer/pending-pharmacy-banner';
 import { SavePharmacyButton } from '@/components/customer/save-pharmacy-button';
-import { customerSignOutAction } from '@/app/e/[publicId]/cuenta/sign-out-action';
 import { collectHubOrderNotices } from '@/lib/customer/account-hub';
-import type { CustomerOrderSummary, CustomerProfile } from '@/lib/customer/queries';
+import type {
+  CustomerOrderSummary,
+  CustomerProfile,
+} from '@/lib/customer/queries';
+import { LIVE_REFRESH_INTERVALS } from '@/lib/ui/live-refresh';
+import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
 import { cn } from '@/lib/utils';
 
 type Tile = {
@@ -68,7 +78,7 @@ export function CustomerAccountHub({
   pharmacyLogoUrl,
   pharmacySaved,
   showSavePharmacy,
-  orders,
+  orders: initialOrders,
   counts,
 }: {
   publicId: string;
@@ -85,6 +95,33 @@ export function CustomerAccountHub({
     addresses: number;
   };
 }) {
+  const [orders, setOrders] = React.useState(initialOrders);
+  const [consultsPending, setConsultsPending] = React.useState(
+    counts.consultsPending
+  );
+
+  const onRefresh = React.useCallback(async () => {
+    const [ordersRes, consultsRes] = await Promise.all([
+      refreshCustomerOrdersAction(publicId, { limit: 50, offset: 0 }),
+      listCustomerPharmacistConsultsAction(publicId),
+    ]);
+    if (ordersRes.ok) setOrders(ordersRes.orders);
+    if (consultsRes.ok) {
+      setConsultsPending(
+        consultsRes.consults.filter(
+          (c) =>
+            c.status === 'pending' || (c.unreadCount ?? 0) > 0
+        ).length
+      );
+    }
+  }, [publicId]);
+
+  useLiveRefresh({
+    onRefresh,
+    intervalMs: LIVE_REFRESH_INTERVALS.customerConsults,
+    runOnMount: false,
+  });
+
   const notices = collectHubOrderNotices(orders);
   const notifCount = notices.ready.length + notices.expressPending.length;
 
@@ -114,9 +151,9 @@ export function CustomerAccountHub({
     {
       href: `/e/${publicId}/cuenta/consultas`,
       title: 'Mis consultas',
-      description: 'Preguntas al farmacéutico',
+      description: 'Conversación directa con el farmacéutico',
       Icon: MessageCircle,
-      count: counts.consultsPending,
+      count: consultsPending,
     },
     {
       href: `/e/${publicId}/cuenta/perfil`,

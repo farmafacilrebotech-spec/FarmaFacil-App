@@ -10,7 +10,14 @@ import type { SavedPharmacy } from '@/lib/customer/saved-pharmacies';
 import { PharmacyLogo } from '@/components/brand';
 import { Button } from '@/components/ui/button';
 
-export function SavedPharmaciesList({ items }: { items: SavedPharmacy[] }) {
+export function SavedPharmaciesList({
+  items,
+  preferAssistant,
+}: {
+  items: SavedPharmacy[];
+  /** Tras elegir farmacia, ir al catálogo con asistente (p. ej. ?next=asistente). */
+  preferAssistant?: boolean;
+}) {
   const router = useRouter();
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -83,7 +90,15 @@ export function SavedPharmaciesList({ items }: { items: SavedPharmacy[] }) {
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button asChild size="sm">
-                <Link href={`/e/${item.publicId}`}>Abrir farmacia</Link>
+                <Link
+                  href={
+                    preferAssistant
+                      ? `/e/${item.publicId}/catalogo?asistente=1`
+                      : `/e/${item.publicId}`
+                  }
+                >
+                  {preferAssistant ? 'Abrir asistente' : 'Abrir farmacia'}
+                </Link>
               </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href={`/e/${item.publicId}/catalogo`}>Catálogo</Link>

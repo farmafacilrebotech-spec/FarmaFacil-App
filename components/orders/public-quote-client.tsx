@@ -5,6 +5,7 @@ import * as React from 'react';
 import {
   decidePublicQuoteAction,
   establishPublicQuoteSessionAction,
+  refreshPublicQuoteAction,
 } from '@/app/q/[token]/actions';
 import {
   isExpressQuoteAwaitingDecision,
@@ -15,6 +16,7 @@ import {
 } from '@/lib/orders/public-quote-display';
 import type { PublicQuoteView } from '@/lib/orders/public-quote-map';
 import { orderStatusLabel } from '@/lib/orders/public-order-view';
+import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
 
 function formatEuro(amount: number, currency: string): string {
   try {
@@ -93,6 +95,20 @@ export function PublicQuoteClient({
       cancelled = true;
     };
   }, [sessionKey]);
+
+  const refreshQuote = React.useCallback(async () => {
+    if (!sessionReady || busy) return;
+    const result = await refreshPublicQuoteAction({ sessionKey });
+    if (!result.ok) return;
+    setQuote(result);
+  }, [sessionKey, sessionReady, busy]);
+
+  useLiveRefresh({
+    onRefresh: refreshQuote,
+    intervalMs: null,
+    enabled: sessionReady && !busy,
+    runOnMount: false,
+  });
 
   async function decide(decision: 'accepted' | 'rejected') {
     if (busy || !quote.canDecide || !sessionReady) return;

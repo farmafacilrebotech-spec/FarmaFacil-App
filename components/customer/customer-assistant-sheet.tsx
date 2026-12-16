@@ -39,6 +39,13 @@ import { cn } from '@/lib/utils';
 type Props = {
   publicId: string;
   voiceEnabled?: boolean;
+  /** Control externo (barra inferior / Mis consultas). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Abre directamente el formulario de consulta al farmacéutico. */
+  preferConsultForm?: boolean;
+  /** Oculta el FAB (p. ej. cuando se abre solo desde la nav). */
+  hideFab?: boolean;
 };
 
 function newRequestId(): string {
@@ -55,8 +62,18 @@ function newRequestId(): string {
 export function CustomerAssistantSheet({
   publicId,
   voiceEnabled = false,
+  open: openProp,
+  onOpenChange,
+  preferConsultForm = false,
+  hideFab = false,
 }: Props) {
-  const [open, setOpen] = React.useState(false);
+  const [openUncontrolled, setOpenUncontrolled] = React.useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? Boolean(openProp) : openUncontrolled;
+  function setOpen(next: boolean) {
+    if (!controlled) setOpenUncontrolled(next);
+    onOpenChange?.(next);
+  }
   const [ready, setReady] = React.useState(false);
   const [available, setAvailable] = React.useState(false);
   const [gateMessage, setGateMessage] = React.useState<string | null>(null);
@@ -82,6 +99,16 @@ export function CustomerAssistantSheet({
   const [consultBusy, setConsultBusy] = React.useState(false);
   const [consultRef, setConsultRef] = React.useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = React.useState(true);
+
+  React.useEffect(() => {
+    if (!open) return;
+    void refreshStatus();
+    if (preferConsultForm) {
+      // Abrir el formulario de inmediato; el status ajusta permisos después.
+      setConsultOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, preferConsultForm, publicId]);
 
   function applyStatus(
     status: Awaited<ReturnType<typeof getCustomerAssistantStatusAction>>
@@ -130,9 +157,15 @@ export function CustomerAssistantSheet({
     [pharmacistConsultEnabled]
   );
 
-  if (!ready) return null;
+  // Con hideFab el sheet solo existe cuando el host lo abre: no devolver null
+  // mientras carga ni cuando la IA no está disponible (sí puede haber consulta).
+  if (!ready && !open) {
+    if (hideFab) return null;
+    return null;
+  }
 
-  if (!available) {
+  if (!available && !open) {
+    if (hideFab) return null;
     return (
       <div
         className="fixed left-[max(0.75rem,env(safe-area-inset-left))] z-40 max-w-[min(11rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-md"
@@ -318,23 +351,24 @@ export function CustomerAssistantSheet({
   return (
     <>
       {/* FAB abajo-izquierda: no tapa fichas (CTAs a la derecha) ni barra de carrito. */}
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(true);
-          // Config vigente (nombre/bienvenida) en cada apertura.
-          void refreshStatus();
-        }}
-        className="fixed z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#1ABBB3] text-white shadow-lg shadow-teal-900/20"
-        style={{
-          bottom:
-            'max(5.75rem, calc(env(safe-area-inset-bottom) + 4.75rem))',
-          left: 'max(0.75rem, env(safe-area-inset-left))',
-        }}
-        aria-label="Pregunta al asistente"
-      >
-        <MessageCircle className="h-5 w-5" />
-      </button>
+      {!hideFab ? (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            void refreshStatus();
+          }}
+          className="fixed z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#1ABBB3] text-white shadow-lg shadow-teal-900/20"
+          style={{
+            bottom:
+              'max(5.75rem, calc(env(safe-area-inset-bottom) + 4.75rem))',
+            left: 'max(0.75rem, env(safe-area-inset-left))',
+          }}
+          aria-label="Pregunta al asistente"
+        >
+          <MessageCircle className="h-5 w-5" />
+        </button>
+      ) : null}
 
       {open ? (
         <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
@@ -351,10 +385,14 @@ export function CustomerAssistantSheet({
             <header className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3">
               <div className="min-w-0 pr-2">
                 <p className="truncate text-sm font-semibold text-slate-900">
-                  {assistantName}
+                  {consultOpen
+                    ? 'Consulta al farmacéutico'
+                    : assistantName}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  No sustituye al farmacéutico · sin datos personales
+                  {consultOpen
+                    ? 'Mensaje directo a un profesional · no urgente'
+                    : 'Asistente virtual · no sustituye al farmacéutico'}
                 </p>
               </div>
               <button
@@ -371,7 +409,28 @@ export function CustomerAssistantSheet({
             </header>
 
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
-              {messages.length === 0 ? (
+              {!ready ? (
+                <p className="flex items-center gap-2 text-sm text-slate-600">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  Abriendo…
+                </p>
+              ) : null}
+              {ready && !available && !consultOpen ? (
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                  <p>
+                    {gateMessage ||
+                      'El asistente virtual no está disponible en este momento.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="rounded-full bg-[#1ABBB3] px-4 py-2 text-sm font-semibold text-white"
+                    onClick={() => setConsultOpen(true)}
+                  >
+                    Consultar al farmacéutico
+                  </button>
+                </div>
+              ) : null}
+              {available && messages.length === 0 && !consultOpen ? (
                 <div className="space-y-2">
                   <p className="rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-700">
                     {welcome}
@@ -384,7 +443,7 @@ export function CustomerAssistantSheet({
                   />
                 </div>
               ) : null}
-              {showSuggestions && messages.length > 0 ? (
+              {available && showSuggestions && messages.length > 0 ? (
                 <details className="rounded-xl border border-slate-100 bg-slate-50/80 px-2 py-1.5">
                   <summary className="cursor-pointer text-[11px] font-medium text-slate-600">
                     Preguntas sugeridas
@@ -491,8 +550,13 @@ export function CustomerAssistantSheet({
                     Consulta al farmacéutico
                   </p>
                   <p className="text-[11px] text-teal-800">
-                    No incluyas nombre, teléfono ni datos identificativos. No se
-                    envía el historial del chat.
+                    Comunicación directa con un profesional de esta farmacia. No
+                    se comparte el historial del asistente virtual: solo el
+                    mensaje que escribas. No incluyas datos identificativos.
+                  </p>
+                  <p className="text-[11px] text-teal-900/80">
+                    Tu farmacia responderá a tu consulta en cuanto pueda
+                    atenderte. Este servicio no es de atención urgente.
                   </p>
                   <textarea
                     value={consultDraft}
@@ -553,7 +617,7 @@ export function CustomerAssistantSheet({
               }}
             >
               <div className="flex flex-wrap items-center gap-2">
-                {pharmacistConsultEnabled ? (
+                {pharmacistConsultEnabled || !available ? (
                   <button
                     type="button"
                     disabled={busy || consultBusy}
@@ -593,7 +657,7 @@ export function CustomerAssistantSheet({
                   />
                 ) : null}
               </div>
-              {!consultOpen ? (
+              {!consultOpen && available ? (
                 <div className="flex items-end gap-2">
                   <textarea
                     value={draft}

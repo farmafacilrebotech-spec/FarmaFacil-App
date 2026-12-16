@@ -5,10 +5,14 @@ export type PharmacyProduct = {
   pharmacyId: string;
   sku: string | null;
   ean: string | null;
+  /** Código Nacional (CN). */
+  nationalCode: string | null;
   name: string;
   description: string | null;
   brand: string | null;
   category: string | null;
+  /** Familia/grupo del fichero de origen (no es taxonomía FF). */
+  sourceFamily: string | null;
   price: number;
   stock: number;
   minStock: number;
@@ -17,7 +21,12 @@ export type PharmacyProduct = {
   source: 'manual' | 'import' | 'demo' | 'generic';
   sourceRef: string | null;
   subcategory: string | null;
-  availabilityStatus: 'confirm_with_pharmacy' | 'available' | 'unavailable' | null;
+  availabilityStatus:
+    | 'confirm_with_pharmacy'
+    | 'available'
+    | 'on_request'
+    | 'unavailable'
+    | null;
   masterCatalogId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -28,10 +37,12 @@ export type PharmacyProductRow = {
   pharmacy_id: string;
   sku: string | null;
   ean: string | null;
+  national_code?: string | null;
   name: string;
   description: string | null;
   brand: string | null;
   category: string | null;
+  source_family?: string | null;
   price: number | string;
   stock: number;
   min_stock: number;
@@ -66,6 +77,7 @@ function mapAvailability(
   if (
     value === 'confirm_with_pharmacy' ||
     value === 'available' ||
+    value === 'on_request' ||
     value === 'unavailable'
   ) {
     return value;
@@ -79,10 +91,12 @@ export function mapPharmacyProduct(row: PharmacyProductRow): PharmacyProduct {
     pharmacyId: row.pharmacy_id,
     sku: row.sku,
     ean: row.ean,
+    nationalCode: row.national_code ?? null,
     name: row.name,
     description: row.description,
     brand: row.brand,
     category: row.category,
+    sourceFamily: row.source_family ?? null,
     price: typeof row.price === 'string' ? Number(row.price) : row.price,
     stock: row.stock,
     minStock: row.min_stock,
@@ -113,6 +127,7 @@ const optionalText = z
 export const pharmacyProductInputSchema = z.object({
   sku: optionalText,
   ean: optionalText,
+  nationalCode: optionalText,
   name: z.string().trim().min(1, 'El nombre es obligatorio.').max(200),
   description: z
     .string()
@@ -127,6 +142,7 @@ export const pharmacyProductInputSchema = z.object({
     }),
   brand: optionalText,
   category: optionalText,
+  sourceFamily: optionalText,
   price: z.coerce.number().min(0, 'El PVP no puede ser negativo.').max(999999.99),
   stock: z.coerce.number().int('El stock debe ser entero.').min(0).max(10_000_000),
   minStock: z.coerce
@@ -143,8 +159,11 @@ export type PharmacyProductInput = z.infer<typeof pharmacyProductInputSchema>;
 export type ProductListFilters = {
   q?: string;
   category?: string;
-  /** all | active | inactive | pending (Pendiente de clasificar). */
-  status?: 'all' | 'active' | 'inactive' | 'pending';
+  /**
+   * all | active | inactive | pending (etiqueta Pendiente de clasificar) |
+   * uncategorized (category null/vacía, sin ser pendiente).
+   */
+  status?: 'all' | 'active' | 'inactive' | 'pending' | 'uncategorized';
   /** Página 1-based (alternativa a offset). */
   page?: number;
   /** Tamaño de página (default 50, max 100). */

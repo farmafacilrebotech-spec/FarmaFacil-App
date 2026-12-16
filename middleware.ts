@@ -43,6 +43,11 @@ function isPublicOrderAccessRoute(pathname: string): boolean {
   return pathname === '/o' || pathname.startsWith('/o/');
 }
 
+/** Metadatos de build para QA / PWA (sin secretos). */
+function isPublicBuildInfoRoute(pathname: string): boolean {
+  return pathname === '/api/build-info';
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -52,7 +57,8 @@ export async function middleware(request: NextRequest) {
   const skipAuth =
     isPublicKioskRoute(pathname) ||
     isPublicQuoteRoute(pathname) ||
-    isPublicOrderAccessRoute(pathname);
+    isPublicOrderAccessRoute(pathname) ||
+    isPublicBuildInfoRoute(pathname);
 
   const { supabaseResponse, user } = await updateSession(request, { skipAuth });
 
@@ -63,7 +69,8 @@ export async function middleware(request: NextRequest) {
     isPublicEntrypointRoute(pathname) ||
     isPublicCustomerAccountRoute(pathname) ||
     isPublicQuoteRoute(pathname) ||
-    isPublicOrderAccessRoute(pathname);
+    isPublicOrderAccessRoute(pathname) ||
+    isPublicBuildInfoRoute(pathname);
 
   // Sin sesión en ruta protegida → login del panel (farmacia/plataforma).
   // /cuenta y /e/* son públicos: no usar /login ahí.

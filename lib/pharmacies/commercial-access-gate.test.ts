@@ -239,6 +239,32 @@ describe('resolvePharmacyCommercialAccess (piloto + legacy)', () => {
     assert.equal(r.reason, 'pilot_ended');
   });
 
+  it('registrada sin suscripción → bienvenida (no caducidad)', () => {
+    const r = resolvePharmacyCommercialAccess({
+      pharmacyStatus: 'pending_setup',
+      subscriptionStatus: null,
+      planKey: 'registered',
+      trial: null,
+      now,
+    });
+    assert.equal(r.operable, false);
+    assert.equal(r.accessMode, 'blocked');
+    assert.equal(r.reason, 'registered_pending_commercial');
+  });
+
+  it('sin plan registered y última sub expired → subscription_expired', () => {
+    const r = resolvePharmacyCommercialAccess({
+      pharmacyStatus: 'pending_setup',
+      subscriptionStatus: null,
+      planKey: 'starter',
+      lastSubscriptionStatus: 'expired',
+      trial: null,
+      now,
+    });
+    assert.equal(r.reason, 'subscription_expired');
+    assert.equal(r.operable, false);
+  });
+
   it('hide reactivate when open pilot', () => {
     const actions = listVisibleCommercialActions(
       snap({ subscriptionStatus: 'cancelled' }),

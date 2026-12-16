@@ -1,7 +1,13 @@
 'use server';
 
-import { decidePublicQrQuoteByToken } from '@/lib/orders/public-quote';
-import type { PublicQuoteDecisionResult } from '@/lib/orders/public-quote-map';
+import {
+  decidePublicQrQuoteByToken,
+  getPublicQrQuoteByToken,
+} from '@/lib/orders/public-quote';
+import type {
+  PublicQuoteDecisionResult,
+  PublicQuoteView,
+} from '@/lib/orders/public-quote-map';
 import {
   clearPublicQuoteTokenCookie,
   computeQuoteSessionKey,
@@ -65,4 +71,30 @@ export async function decidePublicQuoteAction(input: {
   }
 
   return result;
+}
+
+/**
+ * Refresco del presupuesto público (foco / visibility).
+ * Usa la cookie de sesión; no expone el token al cliente.
+ */
+export async function refreshPublicQuoteAction(input: {
+  sessionKey: string;
+}): Promise<PublicQuoteView> {
+  const sessionKey = (input.sessionKey ?? '').trim().toLowerCase();
+  if (!/^[a-f0-9]{16,64}$/.test(sessionKey)) {
+    return {
+      ok: false,
+      error: 'Sesión del enlace no válida. Abre de nuevo el enlace.',
+      code: 'invalid_token',
+    };
+  }
+  const token = readPublicQuoteTokenForSession(sessionKey);
+  if (!token) {
+    return {
+      ok: false,
+      error: 'Sesión del enlace no disponible. Abre de nuevo el enlace.',
+      code: 'invalid_token',
+    };
+  }
+  return getPublicQrQuoteByToken(token);
 }

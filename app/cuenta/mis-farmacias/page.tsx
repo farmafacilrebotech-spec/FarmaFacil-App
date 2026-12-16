@@ -12,7 +12,11 @@ import { listSavedPharmacies } from '@/lib/customer/saved-pharmacies';
 
 export const dynamic = 'force-dynamic';
 
-export default async function MisFarmaciasPage() {
+export default async function MisFarmaciasPage({
+  searchParams,
+}: {
+  searchParams?: { next?: string };
+}) {
   const customer = await getCustomerProfile();
   if (!customer.ok) {
     if (customer.code === 'unauthenticated') {
@@ -22,6 +26,7 @@ export default async function MisFarmaciasPage() {
   }
 
   const saved = await listSavedPharmacies();
+  const preferAssistant = searchParams?.next === 'asistente';
 
   return (
     <CustomerShell
@@ -34,11 +39,15 @@ export default async function MisFarmaciasPage() {
       <div className="space-y-4">
         <PendingPharmacyBanner />
         <p className="text-sm text-muted-foreground">
-          Elige una farmacia guardada para abrir su catálogo o cuenta. No se
-          asocia automáticamente al escanear un QR.
+          {preferAssistant
+            ? 'Elige una farmacia para abrir su asistente. Se mantiene el contexto de esa farmacia.'
+            : 'Elige una farmacia guardada para abrir su catálogo o cuenta. No se asocia automáticamente al escanear un QR.'}
         </p>
         {saved.ok ? (
-          <SavedPharmaciesList items={saved.items} />
+          <SavedPharmaciesList
+            items={saved.items}
+            preferAssistant={preferAssistant}
+          />
         ) : (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             {saved.error}

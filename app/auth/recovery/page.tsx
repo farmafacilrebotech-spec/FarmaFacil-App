@@ -2,6 +2,10 @@
 
 import * as React from 'react';
 import { createClient } from '@/lib/supabase/client';
+import {
+  appEnvFromHostname,
+  assertAuthLinkEnvMatch,
+} from '@/lib/email/auth-callback-url';
 import { recoveryUrlHasAuthMaterial } from '@/lib/auth/password-recovery-shared';
 
 /**
@@ -28,6 +32,19 @@ export default function AuthRecoveryPage() {
       const hadAuthMaterial = recoveryUrlHasAuthMaterial({ search, hash });
 
       const url = new URL(window.location.href);
+      const envMatch = assertAuthLinkEnvMatch({
+        linkAppEnv: url.searchParams.get('app_env'),
+        hostAppEnv: appEnvFromHostname(url.hostname),
+      });
+      if (!envMatch.ok) {
+        if (!cancelled) {
+          window.location.replace(
+            `/forgot-password?error=${encodeURIComponent('auth_env_mismatch')}`
+          );
+        }
+        return;
+      }
+
       const code = url.searchParams.get('code');
       const tokenHash =
         url.searchParams.get('token_hash') ?? url.searchParams.get('tokenHash');

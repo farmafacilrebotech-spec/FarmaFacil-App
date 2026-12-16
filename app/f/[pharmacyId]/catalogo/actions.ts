@@ -13,6 +13,7 @@ import {
 import type { ProductListFilters } from '@/lib/pharmacies/products-types';
 import {
   buildProductImportPreview,
+  normalizePersistedPrice,
   shouldPersistImportRow,
   suggestProductColumnMapping,
   type ProductImportDraft,
@@ -32,6 +33,7 @@ import {
   isPendingClassificationCategory,
   listCommercialCategories,
 } from '@/lib/catalog/taxonomy';
+import { resolveAvailabilityFromStock } from '@/lib/catalog/stock-policy';
 import { parseSpreadsheetFile } from '@/lib/import/parse-file';
 import type { ColumnMapping } from '@/lib/import/spreadsheet';
 import { createClient } from '@/lib/supabase/server';
@@ -132,10 +134,21 @@ export async function updatePharmacyProductAction(
   }
 
   const supabase = createClient();
+  const { data: current } = await supabase
+    .from('pharmacy_products')
+    .select('availability_status')
+    .eq('id', productId)
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  const keepUnavailable =
+    String(current?.availability_status ?? '') === 'unavailable';
+
   // No permitir editar proyecciones del maestro desde la farmacia (también enforced en SQL).
   let updateQuery = supabase
     .from('pharmacy_products')
-    .update(toProductUpdate(access.profile.id, parsed.data))
+    .update(
+      toProductUpdate(access.profile.id, parsed.data, { keepUnavailable })
+    )
     .eq('id', productId)
     .eq('pharmacy_id', pharmacyId);
   if (access.via !== 'platform') {
@@ -230,6 +243,41 @@ async function requireOwnCatalogMode(
   return { ok: true };
 }
 
+/**
+ * Solo lee cabeceras y sugiere mapeo. No carga el catálogo ni genera preview.
+ * Evita la lentitud al seleccionar un CSV pequeño sobre farmacias con miles de productos.
+ */
+export async function parseProductImportHeadersAction(
+  pharmacyId: string,
+  formData: FormData
+): Promise<
+  | {
+      ok: true;
+      headers: string[];
+      suggestedMapping: ColumnMapping;
+      rowsInFile: number;
+    }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'write');
+  if (!access.ok) return { ok: false, error: 'No autorizado.' };
+  const modeGate = await requireOwnCatalogMode(pharmacyId);
+  if (!modeGate.ok) return modeGate;
+
+  const file = formData.get('file');
+  if (!(file instanceof File)) {
+    return { ok: false, error: 'Selecciona un archivo .xlsx o .csv.' };
+  }
+  const parsed = await parseSpreadsheetFile(file);
+  if (!parsed.ok) return parsed;
+  return {
+    ok: true,
+    headers: parsed.data.headers,
+    suggestedMapping: suggestProductColumnMapping(parsed.data.headers),
+    rowsInFile: parsed.data.rows.length,
+  };
+}
+
 export async function previewProductImportAction(
   pharmacyId: string,
   formData: FormData
@@ -283,6 +331,82 @@ export async function previewProductImportAction(
   };
 }
 
+/**
+ * Vista previa (dry-run) de corrección de stock histórico Aurelia →
+ * «Consultar disponibilidad». No escribe nada.
+ *
+ * Candidatos: stock=0, availability=available, source=import, y sin edición
+ * posterior relevante (updated_at ≈ created_at).
+ */
+export async function previewStockUnknownCorrectionAction(
+  pharmacyId: string
+): Promise<
+  | {
+      ok: true;
+      totalProducts: number;
+      candidates: number;
+      excludedEdited: number;
+      sample: Array<{ id: string; name: string; stock: number; status: string }>;
+    }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'write');
+  if (!access.ok) return { ok: false, error: 'No autorizado.' };
+
+  const supabase = createClient();
+  const { count: totalProducts, error: countErr } = await supabase
+    .from('pharmacy_products')
+    .select('id', { count: 'exact', head: true })
+    .eq('pharmacy_id', pharmacyId);
+  if (countErr) {
+    return { ok: false, error: 'No se ha podido leer el catálogo.' };
+  }
+
+  const { data, error } = await supabase
+    .from('pharmacy_products')
+    .select('id, name, stock, availability_status, source, created_at, updated_at')
+    .eq('pharmacy_id', pharmacyId)
+    .eq('stock', 0)
+    .eq('availability_status', 'available')
+    .in('source', ['import', 'manual'])
+    .order('name', { ascending: true })
+    .limit(2000);
+
+  if (error) {
+    return { ok: false, error: mapDbError(error.message, error.code) };
+  }
+
+  const rows = data ?? [];
+  const candidates: typeof rows = [];
+  let excludedEdited = 0;
+  for (const row of rows) {
+    const created = Date.parse(String(row.created_at ?? ''));
+    const updated = Date.parse(String(row.updated_at ?? ''));
+    const editedLater =
+      Number.isFinite(created) &&
+      Number.isFinite(updated) &&
+      updated - created > 60_000;
+    if (editedLater) {
+      excludedEdited += 1;
+      continue;
+    }
+    candidates.push(row);
+  }
+
+  return {
+    ok: true,
+    totalProducts: totalProducts ?? 0,
+    candidates: candidates.length,
+    excludedEdited,
+    sample: candidates.slice(0, 15).map((r) => ({
+      id: String(r.id),
+      name: String(r.name ?? ''),
+      stock: Number(r.stock ?? 0),
+      status: String(r.availability_status ?? ''),
+    })),
+  };
+}
+
 export type ConfirmImportResult =
   | {
       ok: true;
@@ -296,6 +420,86 @@ export type ConfirmImportResult =
 
 const IMPORT_INSERT_CHUNK = 100;
 
+/** Patch de actualización: nunca escribe vacío sobre un campo ya informado. */
+function buildImportUpdatePatch(
+  profileId: string,
+  draft: ProductImportDraft
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {
+    name: draft.name.trim(),
+    source: 'import',
+    updated_by: profileId,
+  };
+  const sku = normalizeIdentifier(draft.sku);
+  const ean = normalizeIdentifier(draft.ean);
+  const nationalCode = normalizeIdentifier(draft.nationalCode);
+  if (sku) patch.sku = sku;
+  if (ean) patch.ean = ean;
+  if (nationalCode) patch.national_code = nationalCode;
+  if (!isBlankCell(draft.brand)) patch.brand = draft.brand;
+  if (!isBlankCell(draft.category)) patch.category = draft.category;
+  if (!isBlankCell(draft.sourceFamily)) {
+    patch.source_family = draft.sourceFamily;
+  }
+  if (!isBlankCell(draft.description)) patch.description = draft.description;
+  if (draft.priceProvided && draft.price != null) {
+    patch.price = normalizePersistedPrice(draft.price);
+  }
+  if (draft.stockProvided && draft.stock != null) patch.stock = draft.stock;
+  if (draft.minStockProvided && draft.minStock != null) {
+    patch.min_stock = draft.minStock;
+  }
+  return patch;
+}
+
+/**
+ * Tras el RPC 090 (que escribe availability='available'), alinea la etiqueta
+ * comercial con el stock informado. No toca is_active ni productos unavailable.
+ */
+async function syncImportAvailabilityAfterBatch(
+  supabase: ReturnType<typeof createClient>,
+  pharmacyId: string,
+  rows: ProductImportBatchPayload['rows']
+): Promise<void> {
+  for (const row of rows) {
+    const draft = row.draft;
+    if (isBlankCell(draft.name) && isBlankCell(draft.sku) && isBlankCell(draft.ean)) {
+      continue;
+    }
+    const status = resolveAvailabilityFromStock({
+      stockProvided: draft.stockProvided && draft.stock != null,
+      stock: draft.stock,
+    });
+    let query = supabase
+      .from('pharmacy_products')
+      .update({ availability_status: status })
+      .eq('pharmacy_id', pharmacyId)
+      .in('source', ['manual', 'import'])
+      .neq('availability_status', 'unavailable');
+
+    if (row.matchedProductId) {
+      query = query.eq('id', row.matchedProductId);
+    } else {
+      const ean = normalizeIdentifier(draft.ean);
+      const nationalCode = normalizeIdentifier(draft.nationalCode);
+      const sku = normalizeIdentifier(draft.sku);
+      if (ean) query = query.eq('ean', ean);
+      else if (nationalCode) query = query.eq('national_code', nationalCode);
+      else if (sku) query = query.eq('sku', sku);
+      else query = query.eq('name', draft.name.trim());
+    }
+
+    const { error } = await query;
+    if (error) {
+      console.error(
+        '[catalog] sync availability after import',
+        error.code,
+        error.message
+      );
+    }
+  }
+}
+
 function buildImportInsertRow(
   pharmacyId: string,
   profileId: string,
@@ -303,17 +507,19 @@ function buildImportInsertRow(
   options?: { pending?: boolean }
 ) {
   const pending = options?.pending === true;
-  const sku =
-    normalizeIdentifier(draft.sku) ?? normalizeIdentifier(draft.nationalCode);
+  const sku = normalizeIdentifier(draft.sku);
   const ean = normalizeIdentifier(draft.ean);
+  const nationalCode = normalizeIdentifier(draft.nationalCode);
   const brand = isBlankCell(draft.brand) ? null : draft.brand;
+  const sourceFamily = isBlankCell(draft.sourceFamily)
+    ? null
+    : draft.sourceFamily;
+  // Categoría comercial FF distinta de la familia de origen.
   let category: string | null;
   if (pending) {
     category = PENDING_CLASSIFICATION_NAME;
   } else if (!isBlankCell(draft.category)) {
     category = draft.category;
-  } else if (!isBlankCell(draft.sourceFamily)) {
-    category = draft.sourceFamily;
   } else {
     category = null;
   }
@@ -321,13 +527,19 @@ function buildImportInsertRow(
     pharmacy_id: pharmacyId,
     sku,
     ean,
+    national_code: nationalCode,
     name: draft.name.trim(),
     description: isBlankCell(draft.description) ? null : draft.description,
     brand,
     category,
-    price: draft.priceProvided && draft.price != null ? draft.price : 0,
-    // Stock opcional en Excel. BD exige NOT NULL DEFAULT 0 (020): 0 aquí
-    // significa «no informado en FarmaFácil», no «agotado» comercial.
+    source_family: sourceFamily,
+    price:
+      draft.priceProvided && draft.price != null
+        ? normalizePersistedPrice(draft.price)
+        : 0,
+    // Stock opcional en Excel. BD exige NOT NULL DEFAULT 0 (020).
+    // Semántica comercial: availability_status (140) distingue
+    // stock positivo / cero informado / no informado. Nunca desactiva por stock.
     stock: draft.stockProvided && draft.stock != null ? draft.stock : 0,
     min_stock:
       draft.minStockProvided && draft.minStock != null ? draft.minStock : 0,
@@ -335,7 +547,10 @@ function buildImportInsertRow(
     is_active: pending ? false : true,
     is_featured: false,
     source: 'import' as const,
-    availability_status: 'available',
+    availability_status: resolveAvailabilityFromStock({
+      stockProvided: draft.stockProvided && draft.stock != null,
+      stock: draft.stock,
+    }),
     created_by: profileId,
     updated_by: profileId,
   };
@@ -403,29 +618,20 @@ export async function confirmProductImportAction(
 
   for (const item of toUpdate) {
     const draft = item.draft;
-    const sku =
-      normalizeIdentifier(draft.sku) ?? normalizeIdentifier(draft.nationalCode);
-    const ean = normalizeIdentifier(draft.ean);
-    const brand = isBlankCell(draft.brand) ? null : draft.brand;
-    const category = isBlankCell(draft.category)
-      ? isBlankCell(draft.sourceFamily)
-        ? null
-        : draft.sourceFamily
-      : draft.category;
-    const patch: Record<string, unknown> = {
-      name: draft.name.trim(),
-      source: 'import',
-      updated_by: access.profile.id,
-    };
-    if (sku) patch.sku = sku;
-    if (ean) patch.ean = ean;
-    if (brand) patch.brand = brand;
-    if (category) patch.category = category;
-    if (!isBlankCell(draft.description)) patch.description = draft.description;
-    if (draft.priceProvided && draft.price != null) patch.price = draft.price;
-    if (draft.stockProvided && draft.stock != null) patch.stock = draft.stock;
-    if (draft.minStockProvided && draft.minStock != null) {
-      patch.min_stock = draft.minStock;
+    const patch = buildImportUpdatePatch(access.profile.id, draft);
+    if (draft.stockProvided && draft.stock != null) {
+      const { data: current } = await supabase
+        .from('pharmacy_products')
+        .select('availability_status')
+        .eq('id', item.id)
+        .eq('pharmacy_id', pharmacyId)
+        .maybeSingle();
+      patch.availability_status = resolveAvailabilityFromStock({
+        stockProvided: true,
+        stock: draft.stock,
+        keepUnavailable:
+          String(current?.availability_status ?? '') === 'unavailable',
+      });
     }
 
     const { error } = await supabase
@@ -525,6 +731,9 @@ export async function confirmProductImportBatchAction(
   );
 
   if (!rpcError && rpcData) {
+    // 090 fija availability='available'; re-sincronizar etiqueta comercial
+    // (stock 0 / no informado) sin tocar is_active ni unavailable manual.
+    await syncImportAvailabilityAfterBatch(supabase, pharmacyId, payload.rows);
     const d = rpcData as Record<string, unknown>;
     return {
       ok: true,
@@ -592,27 +801,20 @@ export async function confirmProductImportBatchAction(
     }
 
     if (row.matchedProductId) {
-      const sku =
-        normalizeIdentifier(draft.sku) ??
-        normalizeIdentifier(draft.nationalCode);
-      const ean = normalizeIdentifier(draft.ean);
-      const patch: Record<string, unknown> = {
-        name: draft.name.trim(),
-        source: 'import',
-        updated_by: access.profile.id,
-      };
-      if (sku) patch.sku = sku;
-      if (ean) patch.ean = ean;
-      if (!isBlankCell(draft.brand)) patch.brand = draft.brand;
-      if (!isBlankCell(draft.category)) patch.category = draft.category;
-      else if (!isBlankCell(draft.sourceFamily)) {
-        patch.category = draft.sourceFamily;
-      }
-      if (!isBlankCell(draft.description)) patch.description = draft.description;
-      if (draft.priceProvided && draft.price != null) patch.price = draft.price;
-      if (draft.stockProvided && draft.stock != null) patch.stock = draft.stock;
-      if (draft.minStockProvided && draft.minStock != null) {
-        patch.min_stock = draft.minStock;
+      const patch = buildImportUpdatePatch(access.profile.id, draft);
+      if (draft.stockProvided && draft.stock != null) {
+        const { data: current } = await supabase
+          .from('pharmacy_products')
+          .select('availability_status')
+          .eq('id', row.matchedProductId)
+          .eq('pharmacy_id', pharmacyId)
+          .maybeSingle();
+        patch.availability_status = resolveAvailabilityFromStock({
+          stockProvided: true,
+          stock: draft.stock,
+          keepUnavailable:
+            String(current?.availability_status ?? '') === 'unavailable',
+        });
       }
       const { error } = await supabase
         .from('pharmacy_products')

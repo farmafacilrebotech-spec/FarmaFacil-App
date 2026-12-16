@@ -8,6 +8,7 @@ import { loadPharmacyCommercialGate } from '@/lib/pharmacies/commercial-access';
 import { loadPharmacyTenantContext } from '@/lib/pharmacies/tenant';
 import { PharmacyAccessSuspended } from '@/components/pharmacy-tenant/pharmacy-access-suspended';
 import { PharmacyPilotPreparation } from '@/components/pharmacy-tenant/pharmacy-pilot-preparation';
+import { PharmacyRegisteredWelcome } from '@/components/pharmacy-tenant/pharmacy-registered-welcome';
 import { PharmacyTenantShell } from '@/components/pharmacy-tenant/pharmacy-tenant-shell';
 
 export const dynamic = 'force-dynamic';
@@ -58,6 +59,14 @@ export default async function PharmacyTenantLayout({
   }
 
   if (!commercial.gate.operable) {
+    if (commercial.gate.reason === 'registered_pending_commercial') {
+      return (
+        <PharmacyRegisteredWelcome
+          gate={commercial.gate}
+          userEmail={membership.profile.email}
+        />
+      );
+    }
     return (
       <PharmacyAccessSuspended
         gate={commercial.gate}

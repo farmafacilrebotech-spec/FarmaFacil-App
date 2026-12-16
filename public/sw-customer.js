@@ -1,9 +1,10 @@
-/* FarmaFácil customer PWA — solo recursos estáticos seguros.
- * Scope del registro: '/' (cubre /cuenta y /e/{publicId}).
- * No intercepta navegación de documentos: /cuenta y /e/… van siempre a red.
- * No cachea HTML ni respuestas autenticadas (perfil, direcciones, pedidos).
+/* FarmaFácil customer PWA — recursos estáticos seguros.
+ * Scope: '/' (cubre /cuenta y /e/{publicId}).
+ * No intercepta navegación de documentos: HTML siempre de red.
+ * No cachea chunks /_next/static (evita PWA con JS obsoleto tras deploy).
+ * No cachea HTML ni respuestas autenticadas.
  */
-const CACHE = 'ff-customer-static-v3';
+const CACHE = 'ff-customer-static-v4';
 const PRECACHE = [
   '/manifest.webmanifest',
   '/icons/pwa-192.png',
@@ -38,7 +39,22 @@ self.addEventListener('activate', (event) => {
         )
       )
       .then(() => self.clients.claim())
+      .then(() =>
+        self.clients.matchAll({ type: 'window' }).then((clients) => {
+          for (const client of clients) {
+            client.postMessage({ type: 'FF_SW_ACTIVATED', cache: CACHE });
+          }
+        })
+      )
   );
+});
+
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'FF_SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 function isStaticAsset(url) {
@@ -53,8 +69,8 @@ function isStaticAsset(url) {
   ) {
     return true;
   }
-  // Chunks estáticos de Next (sin HTML de página).
-  if (path.startsWith('/_next/static/')) return true;
+  // No cachear /_next/static: cada deploy cambia hashes; cache-first dejaba
+  // la PWA instalada con código viejo (p. ej. hilos de consulta que no abrían).
   return false;
 }
 
@@ -69,7 +85,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Nunca interceptar navegación de documentos (evita caché de /cuenta, /e/…).
   if (req.mode === 'navigate' || req.destination === 'document') {
     return;
   }
@@ -78,8 +93,6 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(req);
-      if (cached) return cached;
       try {
         const res = await fetch(req);
         if (res.ok) {
@@ -87,6 +100,7 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       } catch (err) {
+        const cached = await cache.match(req);
         if (cached) return cached;
         throw err;
       }

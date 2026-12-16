@@ -48,6 +48,7 @@ import { isLineAwaitingValuation } from '@/lib/orders/order-line-pricing';
 import { canConfirmOrderAmount } from '@/lib/orders/public-qr-display';
 import { QUOTE_EVENT_TYPE_LABELS } from '@/lib/orders/quote-event-labels';
 import type { PharmacyOrderQuoteEvent } from '@/lib/orders/quote-events';
+import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
 import {
   QUOTE_BUDGET_STATUS_LABELS,
   canIssueQuoteLink,
@@ -258,17 +259,28 @@ export function PharmacyOrdersPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- URL is source of truth
   }, [searchParams, initialOrderId]);
 
-  async function refreshList(options?: { preserveSuccessMessage?: boolean }) {
-    const result = await listPharmacyOrdersAction(pharmacyId, { limit: 80 });
-    if (!result.ok) {
-      // No pisar un OK de valoración con un fallo de listado.
-      if (!options?.preserveSuccessMessage) {
-        setError(result.error);
+  const refreshList = React.useCallback(
+    async (options?: { preserveSuccessMessage?: boolean }) => {
+      const result = await listPharmacyOrdersAction(pharmacyId, { limit: 80 });
+      if (!result.ok) {
+        // No pisar un OK de valoración con un fallo de listado.
+        if (!options?.preserveSuccessMessage) {
+          setError(result.error);
+        }
+        return;
       }
-      return;
-    }
-    setOrders(result.orders);
-  }
+      setOrders(result.orders);
+    },
+    [pharmacyId]
+  );
+
+  // Listado al recuperar foco; no recarga el detalle (protege borradores de valoración).
+  useLiveRefresh({
+    onRefresh: () => refreshList({ preserveSuccessMessage: true }),
+    intervalMs: null,
+    enabled: !busy,
+    runOnMount: false,
+  });
 
   React.useEffect(() => {
     if (!selectedId) {

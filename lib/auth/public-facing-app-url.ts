@@ -1,9 +1,9 @@
 /**
  * Base URL para QR / enlaces operativos escaneables (kiosko, ticket, entrypoint).
  *
- * Distinto de `getAppBaseUrl()` (Auth/emails): en NODE_ENV=production Auth descarta
- * `*.vercel.app` y cae a producción. Si los QR usaran eso en staging, el APK TEST
- * mostraría app.farmafacil.solutions.
+ * `getAppBaseUrl()` (Auth/emails) ya conserva farmafacil-staging.vercel.app.
+ * Esta función refuerza el mismo criterio para QR/deep-links y evita mezclar
+ * hosts efímeros de preview con el alias estable de STAGING.
  */
 
 import {

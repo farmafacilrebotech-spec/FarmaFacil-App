@@ -92,6 +92,10 @@ describe('buildAuthCallbackUrl', () => {
     assert.equal(parsed.searchParams.get('token_hash'), 'abc123');
     assert.equal(parsed.searchParams.get('type'), 'invite');
     assert.equal(parsed.searchParams.get('next'), '/first-access');
+    assert.ok(
+      parsed.searchParams.get('app_env') === 'staging' ||
+        parsed.searchParams.get('app_env') === 'production'
+    );
   });
 
   it('keeps invitations next path with email hint', () => {
@@ -113,12 +117,14 @@ describe('buildInviteOpenUrl', () => {
       hashedToken: 'hashed',
       otpType: 'magiclink',
       nextPath: '/first-access',
+      appEnv: 'staging',
     });
     const parsed = new URL(url);
     assert.equal(parsed.pathname, '/auth/invite-open');
     assert.equal(parsed.searchParams.get('type'), 'magiclink');
     assert.equal(parsed.searchParams.get('next'), '/first-access');
     assert.equal(parsed.searchParams.get('token_hash'), 'hashed');
+    assert.equal(parsed.searchParams.get('app_env'), 'staging');
   });
 
   it('confirmed Auth pending first-access uses magiclink + first-access', () => {

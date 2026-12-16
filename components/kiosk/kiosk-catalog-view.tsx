@@ -25,6 +25,7 @@ import {
   formatKioskProductAvailabilityHint,
   formatKioskProductPrice,
 } from '@/lib/kiosk/catalog-display';
+import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
 import { cn } from '@/lib/utils';
 
 /** Debounce de búsqueda: reduce RPC por tecla en pantallas táctiles lentas. */
@@ -145,6 +146,37 @@ export function KioskCatalogView({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- router estable; handleSessionFailure local
   }, [debounced, router]);
+
+  const refreshCatalogOnFocus = React.useCallback(async () => {
+    if (loading || loadingMore) return;
+    const result = await searchKioskCatalogAction({
+      query: debounced,
+      limit: 40,
+      offset: 0,
+    });
+    if (!result.ok) {
+      if (
+        result.code === 'session_missing' ||
+        result.code === 'session_invalid' ||
+        result.code === 'session_revoked' ||
+        result.code === 'commercially_blocked'
+      ) {
+        handleSessionFailure(result.code);
+      }
+      return;
+    }
+    setItems(result.items);
+    setHasMore(result.hasMore);
+    setNextOffset(result.nextOffset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleSessionFailure local
+  }, [debounced, loading, loadingMore, router]);
+
+  useLiveRefresh({
+    onRefresh: refreshCatalogOnFocus,
+    intervalMs: null,
+    enabled: !loading && !loadingMore,
+    runOnMount: false,
+  });
 
   async function loadMore() {
     if (loadingMore || loading || !hasMore) return;

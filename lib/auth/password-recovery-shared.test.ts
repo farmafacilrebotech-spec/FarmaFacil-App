@@ -28,6 +28,16 @@ describe('buildPasswordRecoveryRedirectTo', () => {
     assert.equal(to.includes('localhost'), false);
     assert.equal(to.includes('127.0.0.1'), true);
   });
+
+  it('sella app_env en staging', () => {
+    const to = buildPasswordRecoveryRedirectTo(
+      'https://farmafacil-staging.vercel.app',
+      'staging'
+    );
+    const u = new URL(to);
+    assert.equal(u.pathname, '/auth/recovery');
+    assert.equal(u.searchParams.get('app_env'), 'staging');
+  });
 });
 
 describe('recoveryUrlHasAuthMaterial', () => {

@@ -1,30 +1,45 @@
 /**
- * Política FarmaFácil: el stock no es bloqueante.
+ * Política FarmaFácil: el stock físico es independiente de la visibilidad.
  *
  * FarmaFácil no sustituye al programa de gestión de la farmacia.
- * Stock cero, NULL o desconocido no oculta productos ni impide pedidos.
+ * Stock cero, desconocido o positivo no oculta ni desactiva productos.
  * No se muestran cantidades de stock al cliente ni mensajes de «agotado».
+ * No se genera stock negativo al solicitar bajo pedido.
  *
  * Nota BD: `pharmacy_products.stock` es NOT NULL DEFAULT 0 (migración 020).
- * Un 0 en BD no implica «agotado» comercial; solo ausencia de dato gestionado.
+ * La semántica comercial vive en `availability_status` (migración 140):
+ *   available → En stock
+ *   on_request → Disponible bajo pedido (stock informado = 0)
+ *   confirm_with_pharmacy → Consultar disponibilidad (stock no informado)
+ *   unavailable → oculto a solicitud (decisión manual)
  */
 
 export const KIOSK_REQUEST_MAX_QTY = 99;
 
-/** Mensajes aprobados hacia el cliente / kiosko. */
+export type ProductAvailabilityStatus =
+  | 'available'
+  | 'on_request'
+  | 'confirm_with_pharmacy'
+  | 'unavailable';
+
+/** Mensajes aprobados hacia el cliente / kiosko / QR / asistente. */
 export const CLIENT_AVAILABILITY_COPY = {
-  requestable: 'Disponible para solicitar.',
-  pharmacyWillConfirm: 'Tu farmacia te confirmará cuándo puedes recogerlo.',
-  genericConfirm: 'Confirmar disponibilidad en farmacia',
+  inStock: 'En stock',
+  onRequest: 'Disponible bajo pedido',
+  askAvailability: 'Consultar disponibilidad',
+  unavailable: 'No disponible',
+  /** @deprecated usar inStock / onRequest / askAvailability */
+  requestable: 'Disponible bajo pedido',
+  pharmacyWillConfirm:
+    'Tu farmacia te confirmará cuándo puedes recogerlo. No implica disponibilidad inmediata.',
+  genericConfirm: 'Consultar disponibilidad',
   genericUnavailable: 'No disponible como solicitud genérica',
 } as const;
 
 /**
  * Tope de unidades en carrito/solicitud. El inventario FarmaFácil no limita.
  */
-export function requestMaxQuantity(
-  _stock?: number | null
-): number {
+export function requestMaxQuantity(_stock?: number | null): number {
   return KIOSK_REQUEST_MAX_QTY;
 }
 
@@ -37,16 +52,66 @@ export function isStockBlockingAvailability(
   return false;
 }
 
-/** Copy de disponibilidad para superficies comerciales (sin cantidades). */
+/**
+ * Resuelve availability_status a partir del stock informado en import/edición.
+ * No fuerza `unavailable` (eso es decisión manual de ocultar).
+ */
+export function resolveAvailabilityFromStock(input: {
+  stockProvided: boolean;
+  stock: number | null | undefined;
+  /** Si el producto ya está oculto manualmente, se conserva. */
+  keepUnavailable?: boolean;
+}): ProductAvailabilityStatus {
+  if (input.keepUnavailable) return 'unavailable';
+  if (!input.stockProvided || input.stock == null) {
+    return 'confirm_with_pharmacy';
+  }
+  if (input.stock > 0) return 'available';
+  return 'on_request';
+}
+
+/**
+ * Copy de disponibilidad comercial (sin cantidades ni «agotado»).
+ */
 export function formatClientAvailabilityMessage(options?: {
   generic?: boolean;
   unavailable?: boolean;
+  availabilityStatus?: string | null;
+  stock?: number | null;
+  stockInformed?: boolean;
 }): string {
-  if (options?.unavailable) {
-    return CLIENT_AVAILABILITY_COPY.genericUnavailable;
+  if (options?.unavailable || options?.availabilityStatus === 'unavailable') {
+    return options?.generic
+      ? CLIENT_AVAILABILITY_COPY.genericUnavailable
+      : CLIENT_AVAILABILITY_COPY.unavailable;
   }
   if (options?.generic) {
     return CLIENT_AVAILABILITY_COPY.genericConfirm;
   }
-  return CLIENT_AVAILABILITY_COPY.requestable;
+
+  const status = options?.availabilityStatus;
+  if (status === 'available') return CLIENT_AVAILABILITY_COPY.inStock;
+  if (status === 'on_request') return CLIENT_AVAILABILITY_COPY.onRequest;
+  if (status === 'confirm_with_pharmacy') {
+    return CLIENT_AVAILABILITY_COPY.askAvailability;
+  }
+
+  // Fallback sin status: stock informado.
+  if (options?.stockInformed === false) {
+    return CLIENT_AVAILABILITY_COPY.askAvailability;
+  }
+  if (options?.stock != null && options.stock > 0) {
+    return CLIENT_AVAILABILITY_COPY.inStock;
+  }
+  if (options?.stockInformed === true && options.stock === 0) {
+    return CLIENT_AVAILABILITY_COPY.onRequest;
+  }
+  return CLIENT_AVAILABILITY_COPY.askAvailability;
+}
+
+/** True si el estado permite solicitar (no oculta el producto). */
+export function isRequestableAvailabilityStatus(
+  status: string | null | undefined
+): boolean {
+  return status !== 'unavailable';
 }

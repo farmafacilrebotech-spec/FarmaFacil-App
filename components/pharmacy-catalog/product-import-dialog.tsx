@@ -14,7 +14,9 @@ import {
   confirmProductImportBatchAction,
   listCatalogImportJobsAction,
   listImportEquivalencesAction,
+  parseProductImportHeadersAction,
   previewProductImportAction,
+  previewStockUnknownCorrectionAction,
   revertCatalogImportJobAction,
   upsertImportEquivalencesAction,
   type ImportJobSummary,
@@ -87,6 +89,11 @@ export function ProductImportDialog({
   const [previewFilter, setPreviewFilter] = React.useState<
     'all' | ProductImportAction
   >('all');
+  const [stockPreview, setStockPreview] = React.useState<{
+    totalProducts: number;
+    candidates: number;
+    excludedEdited: number;
+  } | null>(null);
   const [progressLabel, setProgressLabel] = React.useState<string | null>(null);
   const [progressPct, setProgressPct] = React.useState(0);
   const [supplierKey, setSupplierKey] = React.useState('');
@@ -127,8 +134,27 @@ export function ProductImportDialog({
       setProgressLabel(null);
       setProgressPct(0);
       setFamilyMap({});
+      setStockPreview(null);
     }
   }, [open]);
+
+  async function loadStockCorrectionPreview() {
+    setBusy(true);
+    const res = await previewStockUnknownCorrectionAction(pharmacyId);
+    setBusy(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    setStockPreview({
+      totalProducts: res.totalProducts,
+      candidates: res.candidates,
+      excludedEdited: res.excludedEdited,
+    });
+    toast.message(
+      `Vista previa (sin escribir): ${res.candidates} candidatos a «Consultar disponibilidad»; ${res.excludedEdited} excluidos por edición posterior.`
+    );
+  }
 
   function downloadPreviewReport() {
     if (!preview) return;
@@ -145,16 +171,22 @@ export function ProductImportDialog({
   async function runPreview(nextMapping?: ColumnMapping) {
     if (!file) return;
     setBusy(true);
+    setProgressPct(5);
+    setProgressLabel('Leyendo archivo y contrastando catálogo…');
     const fd = new FormData();
     fd.set('file', file);
     const map = nextMapping ?? mapping;
     fd.set('mapping', JSON.stringify(map));
     const res = await previewProductImportAction(pharmacyId, fd);
-    setBusy(false);
     if (!res.ok) {
+      setBusy(false);
+      setProgressLabel(null);
+      setProgressPct(0);
       toast.error(res.error);
       return;
     }
+    setProgressPct(70);
+    setProgressLabel('Preparando equivalencias…');
     setHeaders(res.headers);
     if (nextMapping) setMapping(nextMapping);
     else setMapping(res.suggestedMapping);
@@ -180,17 +212,35 @@ export function ProductImportDialog({
       if (hit?.categorySlug) nextMap[key] = hit.categorySlug;
     }
     setFamilyMap(nextMap);
+    setBusy(false);
+    setProgressLabel(null);
+    setProgressPct(0);
     setStep(families.length ? 'equivalences' : 'preview');
+  }
+
+  function detectSourceFormat(fileName: string): string {
+    const n = fileName.toLowerCase();
+    if (n.endsWith('.csv') || n.endsWith('.txt')) return 'csv';
+    if (n.endsWith('.xlsx')) return 'xlsx';
+    if (n.endsWith('.xls')) return 'xls';
+    return 'xlsx';
   }
 
   async function onFileChosen(f: File | null) {
     if (!f) return;
     setFile(f);
+    setPreview(null);
+    setSourceFormat(detectSourceFormat(f.name || ''));
     setBusy(true);
+    setProgressLabel('Leyendo cabeceras del archivo…');
+    setProgressPct(20);
     const fd = new FormData();
     fd.set('file', f);
-    const res = await previewProductImportAction(pharmacyId, fd);
+    // Solo cabeceras: no carga el catálogo completo (causa de la lentitud previa).
+    const res = await parseProductImportHeadersAction(pharmacyId, fd);
     setBusy(false);
+    setProgressLabel(null);
+    setProgressPct(0);
     if (!res.ok) {
       toast.error(res.error);
       setFile(null);
@@ -198,7 +248,9 @@ export function ProductImportDialog({
     }
     setHeaders(res.headers);
     setMapping(res.suggestedMapping);
-    setPreview(res.preview);
+    toast.message(
+      `${res.rowsInFile} filas leídas · formato ${detectSourceFormat(f.name || '')}. Revisa el mapeo y pulsa Siguiente.`
+    );
     setStep('mapping');
   }
 
@@ -279,13 +331,14 @@ export function ProductImportDialog({
       ) {
         return {
           ...r,
+          changes: r.changes ?? [],
           action: (r.matchedProductId ? 'update' : 'create') as ProductImportAction,
           issues: r.issues.filter(
             (i) => !i.message.includes('Pendiente de clasificar')
           ),
         };
       }
-      return r;
+      return { ...r, changes: r.changes ?? [] };
     });
     const nextPreview: ProductImportPreview = {
       ...rebuilt,
@@ -297,6 +350,7 @@ export function ProductImportDialog({
         pendingClassification: reclassified.filter(
           (r) => r.action === 'pending_classification'
         ).length,
+        reviewRows: reclassified.filter((r) => r.action === 'review').length,
         valid: reclassified.filter(
           (r) => r.action === 'create' || r.action === 'update'
         ).length,
@@ -401,7 +455,7 @@ export function ProductImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between gap-2 pr-6">
             <span>Importar catálogo</span>
@@ -461,9 +515,16 @@ export function ProductImportDialog({
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Revisa el mapeo de columnas. FarmaFácil ha propuesto coincidencias
-              automáticas; puedes corregirlas.
+              Revisa el mapeo (CN, EAN, SKU, marca, familia de origen y categoría
+              FarmaFácil). Cancelar o cerrar aquí no modifica ningún producto.
             </p>
+            {busy || progressLabel ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {progressLabel ?? 'Validando…'}
+                {progressPct > 0 ? ` (${progressPct}%)` : ''}
+              </p>
+            ) : null}
             <div className="space-y-3">
               {PRODUCT_COLUMN_HINTS.map((hint) => (
                 <div
@@ -537,14 +598,18 @@ export function ProductImportDialog({
                   placeholder="p. ej. COFARES"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label>Formato</Label>
-                <Input
-                  value={sourceFormat}
-                  onChange={(e) => setSourceFormat(e.target.value)}
-                  placeholder="xlsx"
-                />
-              </div>
+                <div className="space-y-1.5">
+                  <Label>Formato</Label>
+                  <Input
+                    value={sourceFormat}
+                    onChange={(e) => setSourceFormat(e.target.value)}
+                    placeholder="Detectado del archivo"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Detectado automáticamente al seleccionar el fichero
+                    (.csv / .xlsx).
+                  </p>
+                </div>
             </div>
             <div className="max-h-64 space-y-3 overflow-auto rounded-lg border border-border p-3">
               {families.length === 0 ? (
@@ -625,12 +690,12 @@ export function ProductImportDialog({
                 tone="muted"
               />
               <Stat
-                label="Inválidas"
+                label="Datos inválidos"
                 value={preview.summary.invalidRows ?? 0}
                 tone="muted"
               />
               <Stat
-                label="Duplicados"
+                label="Duplicados fichero"
                 value={preview.summary.duplicatesInFile ?? 0}
                 tone="warning"
               />
@@ -650,11 +715,64 @@ export function ProductImportDialog({
                 value={preview.summary.pendingClassification ?? 0}
                 tone="warning"
               />
+              <Stat
+                label="Revisión"
+                value={
+                  preview.summary.reviewRows ??
+                  preview.rows.filter((r) => r.action === 'review').length
+                }
+                tone="warning"
+              />
             </div>
             <p className="text-sm text-muted-foreground">
-              Todavía no se ha escrito nada. Los pendientes se guardarán
+              Todavía no se ha escrito nada: cancelar o cerrar no modifica el
+              catálogo. «Datos inválidos» = PVP/stock/nombre incorrectos.
+              «Duplicados fichero» = mismo EAN/SKU/CN repetido en el archivo (no
+              se suma a inválidos). «Revisión» = coincidencia ambigua (p. ej.
+              sin identificador y varios productos con el mismo nombre): no se
+              dan de alta ni se sobrescriben solos. Los pendientes se guardarán
               inactivos como «Pendiente de clasificar».
             </p>
+            <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm">
+              <p className="font-medium text-foreground">
+                Stock histórico (vista previa, sin ejecutar)
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Calcula cuántos productos importados con stock no informado
+                pasarían a «Consultar disponibilidad», excluyendo ediciones
+                posteriores.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void loadStockCorrectionPreview()}
+                >
+                  Ver candidatos
+                </Button>
+                {stockPreview ? (
+                  <span className="text-xs text-muted-foreground">
+                    {stockPreview.candidates} candidatos ·{' '}
+                    {stockPreview.excludedEdited} excluidos · catálogo{' '}
+                    {stockPreview.totalProducts}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            {preview.summary.rowLimitReached ? (
+              <p className="text-sm text-amber-700 dark:text-amber-400">
+                Se ha alcanzado el tope de {preview.summary.rowLimit} filas de
+                la app. Divide el fichero si faltan productos.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Límite de la app: {preview.summary.rowLimit ?? 20000} filas (no
+                hay truncado silencioso a 2.000). Si «Leídas» es 2.000, suele
+                ser el rango usado del Excel de origen.
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Label className="text-xs text-muted-foreground">Filtrar</Label>
               <Select
@@ -669,6 +787,7 @@ export function ProductImportDialog({
                 <SelectContent>
                   <SelectItem value="all">Todas</SelectItem>
                   <SelectItem value="create">Nuevos</SelectItem>
+                  <SelectItem value="review">Revisión ambigua</SelectItem>
                   <SelectItem value="update">Actualizar</SelectItem>
                   <SelectItem value="unchanged">Sin cambios</SelectItem>
                   <SelectItem value="pending_classification">
@@ -686,13 +805,14 @@ export function ProductImportDialog({
                 Descargar informe
               </Button>
             </div>
-            <div className="max-h-56 overflow-auto rounded-lg border border-border">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-muted/80">
+            <div className="max-h-72 overflow-auto rounded-lg border border-border">
+              <table className="w-full min-w-[720px] text-left text-xs">
+                <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur-sm">
                   <tr>
                     <th className="px-2 py-1.5">Fila</th>
                     <th className="px-2 py-1.5">Producto</th>
                     <th className="px-2 py-1.5">Acción</th>
+                    <th className="min-w-[220px] px-2 py-1.5">Cambios</th>
                     <th className="px-2 py-1.5">Avisos</th>
                   </tr>
                 </thead>
@@ -706,10 +826,10 @@ export function ProductImportDialog({
                     .map((r) => (
                       <tr
                         key={r.draft.rowIndex}
-                        className="border-t border-border"
+                        className="border-t border-border align-top"
                       >
                         <td className="px-2 py-1.5">{r.draft.rowIndex}</td>
-                        <td className="max-w-[180px] truncate px-2 py-1.5">
+                        <td className="max-w-[160px] truncate px-2 py-1.5">
                           {r.draft.name || '—'}
                         </td>
                         <td className="px-2 py-1.5">
@@ -726,11 +846,47 @@ export function ProductImportDialog({
                                   ? 'Sin cambios'
                                   : r.action === 'pending_classification'
                                     ? 'Pend. clasificar'
-                                    : 'Omitir'}
+                                    : r.action === 'review'
+                                      ? 'Revisión'
+                                      : 'Omitir'}
                           </Badge>
                         </td>
-                        <td className="max-w-[220px] truncate px-2 py-1.5 text-muted-foreground">
-                          {r.issues.map((i) => i.message).join(' · ') || '—'}
+                        <td className="min-w-[220px] px-2 py-1.5 text-muted-foreground">
+                          {(r.changes?.length ?? 0) > 0 ? (
+                            <ul className="space-y-1">
+                              {r.changes.map((c) => (
+                                <li
+                                  key={`${r.draft.rowIndex}-${c.field}`}
+                                  className="rounded bg-muted/60 px-1.5 py-0.5"
+                                >
+                                  <span className="font-medium text-foreground">
+                                    {c.label}
+                                  </span>
+                                  <span className="block">
+                                    <span className="line-through opacity-70">
+                                      {c.before}
+                                    </span>
+                                    {' → '}
+                                    <span className="text-foreground">
+                                      {c.after}
+                                    </span>
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : r.action === 'update' ? (
+                            <span className="text-amber-700 dark:text-amber-400">
+                              (sin detalle de campos)
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="max-w-[180px] truncate px-2 py-1.5 text-muted-foreground">
+                          {r.issues
+                            .filter((i) => !i.message.includes(' → '))
+                            .map((i) => i.message)
+                            .join(' · ') || '—'}
                         </td>
                       </tr>
                     ))}

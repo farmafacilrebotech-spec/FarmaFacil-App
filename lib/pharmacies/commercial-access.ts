@@ -86,6 +86,11 @@ const OPERABILITY_COPY: Record<
     message:
       'No hay una suscripción comercial vigente para esta farmacia. Contacta con soporte FarmaFácil.',
   },
+  registered_pending_commercial: {
+    title: 'Bienvenida a FarmaFácil',
+    message:
+      'Tu farmacia está registrada. El acceso operativo (pedidos, catálogo y módulos) se habilitará cuando FarmaFácil prepare y active un piloto o una contratación. Mientras tanto no hay cobros ni contador de prueba en marcha.',
+  },
   pilot_ready_pending_activation: {
     title: 'Piloto pendiente de activación',
     message: `Tu farmacia tiene un piloto comercial preparado (${COMMERCIAL_PILOT_DURATION_DAYS} días disponibles, todavía no iniciados). FarmaFácil activará el piloto cuando se complete la preparación. Mientras tanto no hay acceso operativo (pedidos, catálogo editable ni módulos contratados).`,
@@ -139,7 +144,7 @@ export const loadPharmacyCommercialGate = cache(async function loadPharmacyComme
   const [pharmacyRes, subsRes, trial] = await Promise.all([
     supabase
       .from('pharmacies')
-      .select('id, name, status, suspension_reason')
+      .select('id, name, status, suspension_reason, plan:plans(key)')
       .eq('id', pharmacyId)
       .maybeSingle(),
     supabase
@@ -249,6 +254,7 @@ export const loadPharmacyCommercialGate = cache(async function loadPharmacyComme
       trial.status === 'active' ||
       trial.status === 'extended');
 
+  let lastSubscriptionStatus: string | null = null;
   if (!sub && !openPilot) {
     const { data: ended } = await supabase
       .from('subscriptions')
@@ -259,8 +265,19 @@ export const loadPharmacyCommercialGate = cache(async function loadPharmacyComme
       .in('status', ['cancelled', 'expired'])
       .order('updated_at', { ascending: false })
       .limit(1);
-    sub = (ended?.[0] as SubRow | undefined) ?? null;
+    const endedRow = (ended?.[0] as SubRow | undefined) ?? null;
+    if (endedRow) {
+      // Caducada/cancelada: mantener en sub para copy de bloqueo (no operable).
+      sub = endedRow;
+      lastSubscriptionStatus = endedRow.status;
+    }
   }
+
+  const planRel = (pharmacy as { plan?: { key?: string } | { key?: string }[] | null })
+    .plan;
+  const planKey = Array.isArray(planRel)
+    ? planRel[0]?.key ?? null
+    : planRel?.key ?? null;
 
   const suspensionReason =
     'suspension_reason' in pharmacy
@@ -269,10 +286,16 @@ export const loadPharmacyCommercialGate = cache(async function loadPharmacyComme
       : null;
 
   return buildGateFromRows(
-    pharmacy as { id: string; name: string; status: string },
+    {
+      id: pharmacy.id as string,
+      name: pharmacy.name as string,
+      status: pharmacy.status as string,
+      planKey,
+    },
     sub,
     suspensionReason,
-    trial
+    trial,
+    lastSubscriptionStatus
   );
 });
 
@@ -342,10 +365,16 @@ function mapTrialRow(row: TrialRow): CommercialTrialSnapshot {
 }
 
 function buildGateFromRows(
-  pharmacy: { id: string; name: string; status: string },
+  pharmacy: {
+    id: string;
+    name: string;
+    status: string;
+    planKey?: string | null;
+  },
   sub: SubRow | null,
   suspensionReason: string | null,
-  trial: CommercialTrialSnapshot | null
+  trial: CommercialTrialSnapshot | null,
+  lastSubscriptionStatus: string | null = null
 ): { ok: true; gate: PharmacyCommercialGate } {
   const evaluation = resolvePharmacyCommercialAccess({
     pharmacyStatus: pharmacy.status as CommercialPharmacyStatus,
@@ -355,6 +384,8 @@ function buildGateFromRows(
     cancelAtPeriodEnd: sub?.cancel_at_period_end ?? false,
     gracePeriodEndsAt: sub?.grace_period_ends_at ?? null,
     trial,
+    planKey: pharmacy.planKey ?? null,
+    lastSubscriptionStatus,
   });
 
   const copy = OPERABILITY_COPY[evaluation.reason];

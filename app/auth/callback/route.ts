@@ -5,6 +5,10 @@ import { authFlowDiag } from '@/lib/auth/auth-flow-diag';
 import { appUrlFromHeaders } from '@/lib/auth/request-origin';
 import { redirectRelative } from '@/lib/auth/relative-redirect';
 import { classifyAuthCallbackError } from '@/lib/pharmacies/invite-auth-logic';
+import {
+  appEnvFromHostname,
+  assertAuthLinkEnvMatch,
+} from '@/lib/email/auth-callback-url';
 
 function appUrl(request: NextRequest, pathWithOptionalQuery: string): URL {
   return appUrlFromHeaders(
@@ -166,6 +170,23 @@ export async function GET(request: NextRequest) {
         error_code: 'auth_callback',
       });
       return redirectToLogin(request, 'auth_callback', nextPath);
+    }
+
+    const linkAppEnv = url.searchParams.get('app_env');
+    const hostAppEnv = appEnvFromHostname(url.hostname);
+    const envMatch = assertAuthLinkEnvMatch({
+      linkAppEnv,
+      hostAppEnv,
+    });
+    if (!envMatch.ok) {
+      authFlowDiag('callback_redirect', {
+        reason: 'app_env_mismatch',
+        link_app_env: linkAppEnv,
+        host_app_env: hostAppEnv,
+        redirect_to: '/login',
+        error_code: 'auth_env_mismatch',
+      });
+      return redirectToLogin(request, 'auth_env_mismatch', nextPath);
     }
 
     const { supabase, getResponse } = createCallbackClient(request, nextPath);

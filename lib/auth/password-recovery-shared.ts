@@ -3,9 +3,15 @@
  * Compartidas por cliente (forgot-password) y servidor (SuperAdmin).
  */
 
-export function buildPasswordRecoveryRedirectTo(appOrigin: string): string {
+/** Opcional: sella el entorno en el redirect (aislamiento staging/prod). */
+export function buildPasswordRecoveryRedirectTo(
+  appOrigin: string,
+  appEnv?: 'staging' | 'production'
+): string {
   const base = appOrigin.replace(/\/$/, '');
-  return `${base}/auth/recovery`;
+  if (!appEnv) return `${base}/auth/recovery`;
+  const params = new URLSearchParams({ app_env: appEnv });
+  return `${base}/auth/recovery?${params.toString()}`;
 }
 
 export function isValidRecoveryEmail(raw: string): boolean {

@@ -175,6 +175,12 @@ export function TarifasWorkspace({
           loadError={pilots.error}
           canManage={canManageTrials}
           availableSkuKeys={availableSkuKeys}
+          pharmacies={quotePharmacies}
+          quotes={quotes.rows}
+          initialPharmacyId={initialPharmacyId}
+          autoOpenPrep={
+            Boolean(initialPharmacyId) && normalizeTab(initialTab) === 'pilotos'
+          }
         />
       </TabsContent>
     </Tabs>

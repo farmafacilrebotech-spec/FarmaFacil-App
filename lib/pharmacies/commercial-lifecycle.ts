@@ -53,6 +53,8 @@ export type OperabilityReason =
   | 'period_ended_after_cancel'
   | 'grace_ended'
   | 'no_valid_subscription'
+  /** Alta registrada: bienvenida, sin suscripción ni piloto; sigue bloqueada. */
+  | 'registered_pending_commercial'
   | 'pilot_ready_pending_activation'
   | 'pilot_expired'
   | 'pilot_ended';
@@ -171,6 +173,13 @@ export function resolvePharmacyCommercialAccess(input: {
   cancelAtPeriodEnd?: boolean | null;
   gracePeriodEndsAt?: string | null;
   trial?: CommercialTrialSnapshot | null;
+  /** plans.key técnico (p. ej. registered). */
+  planKey?: string | null;
+  /**
+   * Última suscripción conocida cuando no hay corriente
+   * (expired/cancelled) para diferenciar bienvenida registrada vs caducidad.
+   */
+  lastSubscriptionStatus?: CommercialSubscriptionStatus | string | null;
   now?: Date;
 }): CommercialAccessResolution {
   const now = input.now ?? new Date();
@@ -241,6 +250,29 @@ export function resolvePharmacyCommercialAccess(input: {
 
   // Sin piloto abierto (o converted/cancelled): suscripción legacy / corriente.
   if (!input.subscriptionStatus) {
+    const planKey = (input.planKey ?? '').trim().toLowerCase();
+    if (planKey === 'registered') {
+      return {
+        operable: false,
+        accessMode: 'blocked',
+        reason: 'registered_pending_commercial',
+      };
+    }
+    const last = (input.lastSubscriptionStatus ?? '').trim().toLowerCase();
+    if (last === 'expired') {
+      return {
+        operable: false,
+        accessMode: 'blocked',
+        reason: 'subscription_expired',
+      };
+    }
+    if (last === 'cancelled') {
+      return {
+        operable: false,
+        accessMode: 'blocked',
+        reason: 'subscription_cancelled',
+      };
+    }
     return {
       operable: false,
       accessMode: 'blocked',

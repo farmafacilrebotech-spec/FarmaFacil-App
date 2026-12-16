@@ -1,14 +1,11 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 
 import { BrandLogo } from '@/components/brand';
 import { CustomerAppShell } from '@/components/customer/customer-app-shell';
-import { CustomerAssistantSheet } from '@/components/customer/customer-assistant-sheet';
+import { CustomerAssistantDeeplink } from '@/components/customer/customer-assistant-deeplink';
 import { SavePharmacyButton } from '@/components/customer/save-pharmacy-button';
 import { PublicCatalogRequestClient } from '@/components/kiosk/public-catalog-request-client';
-import {
-  isAssistantVoiceDictationEnabled,
-  isCustomerAssistantWebEnabled,
-} from '@/lib/assistant/channels';
 import { getCustomerProfile } from '@/lib/customer/queries';
 import { isPharmacySaved } from '@/lib/customer/saved-pharmacies';
 import { listPublicCatalog } from '@/lib/kiosk/public-catalog';
@@ -89,6 +86,9 @@ export default async function PublicPharmacyCatalogPage({
       wide
       className="bg-[#F7FAFA]"
     >
+      <Suspense fallback={null}>
+        <CustomerAssistantDeeplink />
+      </Suspense>
       <div className="mb-4 space-y-3">
         <p className="text-xs text-slate-500">
           Precio y disponibilidad a confirmar por tu farmacia.
@@ -116,12 +116,6 @@ export default async function PublicPharmacyCatalogPage({
         authenticatedPrefill={checkoutPrefill}
         elevateCartAboveBottomNav
       />
-      {isCustomerAssistantWebEnabled() ? (
-        <CustomerAssistantSheet
-          publicId={params.publicId}
-          voiceEnabled={isAssistantVoiceDictationEnabled()}
-        />
-      ) : null}
     </CustomerAppShell>
   );
 }

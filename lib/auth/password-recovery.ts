@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { getAppBaseUrl } from '@/lib/auth/app-url';
+import { authAppEnvLabel, getAppBaseUrl } from '@/lib/auth/app-url';
 import {
   buildPasswordRecoveryRedirectTo,
   isValidRecoveryEmail,
@@ -52,7 +52,7 @@ export async function requestPasswordRecoveryEmail(
     };
   }
 
-  const redirectTo = buildPasswordRecoveryRedirectTo(appUrl);
+  const redirectTo = buildPasswordRecoveryRedirectTo(appUrl, authAppEnvLabel());
 
   try {
     const supabase = createClient();

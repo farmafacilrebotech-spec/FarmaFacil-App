@@ -214,6 +214,8 @@ export type QuotePharmacyOption = {
   id: string;
   name: string;
   email: string | null;
+  /** Teléfono de la ficha (pharmacies.phone). */
+  phone?: string | null;
   legalName: string | null;
   cif: string | null;
   city: string | null;
@@ -231,6 +233,10 @@ export type QuotePharmacyOption = {
   fiscalCountry: string | null;
   taxId: string | null;
   commercialName: string | null;
+  /** Estado operativo de la farmacia (elegibilidad prep comercial). */
+  status?: string | null;
+  /** plans.key técnico (p. ej. registered). */
+  planKey?: string | null;
 };
 
 export const DEFAULT_QUOTE_VALIDITY_DAYS = 30;

@@ -16,6 +16,7 @@ import {
   isValidRecoveryEmail,
   mapPasswordRecoveryAuthError,
 } from '@/lib/auth/password-recovery-shared';
+import { appEnvFromHostname } from '@/lib/email/auth-callback-url';
 import {
   customerLoginPathFromReturn,
   isCustomerAccountReturnPath,
@@ -81,7 +82,11 @@ function ForgotPasswordForm() {
     try {
       // Cliente browser: PKCE + redirectTo = origen de esta pestaña (127.0.0.1:3010).
       const supabase = createClient();
-      const redirectTo = buildPasswordRecoveryRedirectTo(window.location.origin);
+      const hostEnv = appEnvFromHostname(window.location.hostname);
+      const redirectTo = buildPasswordRecoveryRedirectTo(
+        window.location.origin,
+        hostEnv === 'unknown' ? undefined : hostEnv
+      );
       const { error: authError } = await supabase.auth.resetPasswordForEmail(
         normalized,
         { redirectTo }

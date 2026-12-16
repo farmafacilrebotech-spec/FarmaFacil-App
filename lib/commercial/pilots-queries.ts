@@ -272,6 +272,9 @@ export type ReadinessCheck = {
   ok: boolean;
   detail?: string;
   required?: string;
+  severity?: 'blocking' | 'recommendation' | 'na';
+  count?: number;
+  requiredCount?: number;
 };
 
 export type ReadinessResult =
@@ -280,6 +283,10 @@ export type ReadinessResult =
       ready: boolean;
       checks: ReadinessCheck[];
       minGeneric: number;
+      minOwn: number;
+      trialPlanSku: PilotTrialPlanSku | null;
+      catalogMode: 'generic' | 'own' | null;
+      expectOwn: boolean | null;
     }
   | { ok: false; error: string };
 
@@ -309,17 +316,43 @@ export async function fetchTrialReadiness(
   const checksRaw = Array.isArray(payload.checks) ? payload.checks : [];
   const checks: ReadinessCheck[] = checksRaw.map((c) => {
     const row = c as Record<string, unknown>;
+    const sevRaw = String(row.severity ?? '').toLowerCase();
+    const severity =
+      sevRaw === 'blocking' || sevRaw === 'recommendation' || sevRaw === 'na'
+        ? sevRaw
+        : undefined;
     return {
       key: String(row.key ?? ''),
       ok: Boolean(row.ok),
       detail: row.detail != null ? String(row.detail) : undefined,
       required: row.required != null ? String(row.required) : undefined,
+      severity,
+      count: row.count != null ? Number(row.count) : undefined,
+      requiredCount:
+        row.required_count != null ? Number(row.required_count) : undefined,
     };
   });
+  const skuRaw = String(payload.trial_plan_sku ?? '').toLowerCase();
+  const trialPlanSku: PilotTrialPlanSku | null =
+    skuRaw === 'general' ||
+    skuRaw === 'personalized' ||
+    skuRaw === 'ai_personalized'
+      ? skuRaw
+      : null;
+  const modeRaw = String(payload.catalog_mode ?? '').toLowerCase();
+  const catalogMode =
+    modeRaw === 'generic' || modeRaw === 'own' ? modeRaw : null;
   return {
     ok: true,
     ready: Boolean(payload.ready),
     checks,
-    minGeneric: Number(payload.min_generic_products ?? payload.min_demo_products ?? 100),
+    minGeneric: Number(
+      payload.min_generic_products ?? payload.min_demo_products ?? 100
+    ),
+    minOwn: Number(payload.min_own_products ?? 1),
+    trialPlanSku,
+    catalogMode,
+    expectOwn:
+      payload.expect_own != null ? Boolean(payload.expect_own) : null,
   };
 }

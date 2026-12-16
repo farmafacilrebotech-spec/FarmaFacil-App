@@ -650,6 +650,16 @@ export function PharmacyDetailClient({
                           : 'activo'}
                     </span>
                   </span>
+                ) : !pharmacy.subscription &&
+                  (pharmacy.plan?.key === 'registered' ||
+                    pharmacy.status === 'pending_setup') ? (
+                  <Button asChild variant="outline" size="sm" className="h-7">
+                    <Link
+                      href={`/tarifas?tab=pilotos&pharmacyId=${encodeURIComponent(pharmacy.id)}`}
+                    >
+                      Preparar piloto comercial
+                    </Link>
+                  </Button>
                 ) : pharmacy.subscription ? (
                   <span>
                     Suscripción:{' '}
@@ -1422,6 +1432,21 @@ export function PharmacyDetailClient({
                     + Nuevo presupuesto
                   </Link>
                 </Button>
+                {!pharmacy.subscription &&
+                !(
+                  pharmacy.commercialTrial &&
+                  ['ready', 'draft', 'active', 'extended'].includes(
+                    pharmacy.commercialTrial.status
+                  )
+                ) ? (
+                  <Button asChild variant="secondary" size="sm">
+                    <Link
+                      href={`/tarifas?tab=pilotos&pharmacyId=${encodeURIComponent(pharmacy.id)}`}
+                    >
+                      Preparar piloto comercial
+                    </Link>
+                  </Button>
+                ) : null}
                 <Button asChild variant="outline" size="sm">
                   <Link href="/tarifas">Tarifas y simulador</Link>
                 </Button>

@@ -4,6 +4,7 @@ import { buildInviteOpenUrl } from '@/lib/email/auth-callback-url';
 import { sendTransactionalEmail } from '@/lib/email/send';
 import { assertCorporateEmailRecipientsAllowed } from '@/lib/email/send-recipient-allowlist';
 import { applyStagingEmailSubjectPrefix } from '@/lib/email/send-config';
+import { isStagingAppEnv } from '@/lib/auth/app-url';
 
 export {
   buildAuthCallbackUrl,
@@ -181,7 +182,9 @@ async function sendInviteContent(input: {
           'Ya tienes una cuenta, por lo que no necesitas crear una contraseña nueva.',
         ];
 
+  const staging = isStagingAppEnv();
   const text = [
+    staging ? '[PRUEBA STAGING] Entorno de pruebas — sin validez operativa.' : null,
     subject,
     '',
     greeting,
@@ -196,7 +199,9 @@ async function sendInviteContent(input: {
       : 'Al acceder podrás revisar y aceptar la invitación.\nSi no esperabas esta invitación, puedes ignorar este mensaje.',
     '',
     'Equipo FarmaFácil',
-  ].join('\n');
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
 
   const html = buildInviteEmailHtml({
     greeting,
@@ -205,6 +210,7 @@ async function sendInviteContent(input: {
     actionLabel: input.actionLabel,
     variant: input.variant,
     title: subject,
+    staging,
   });
 
   const allow = assertCorporateEmailRecipientsAllowed([input.to]);
@@ -233,6 +239,7 @@ function buildInviteEmailHtml(input: {
   actionLabel: string;
   variant: 'new' | 'existing';
   title: string;
+  staging?: boolean;
 }): string {
   const greeting = escapeHtml(input.greeting);
   const pharmacy = escapeHtml(input.pharmacy);
@@ -242,6 +249,13 @@ function buildInviteEmailHtml(input: {
   const logoUrl = escapeHtml(LOGO_URL);
   const font =
     "Arial, Helvetica, 'Helvetica Neue', sans-serif";
+  const stagingBanner = input.staging
+    ? `<tr>
+            <td style="background-color:#FFF3CD;border-bottom:1px solid #E0C36A;padding:10px 32px;font-family:${font};font-size:12px;font-weight:700;color:#5C4A00;text-align:center;letter-spacing:0.2px;">
+              DOCUMENTO / INVITACIÓN DE PRUEBAS (STAGING) — Sin validez en producción
+            </td>
+          </tr>`
+    : '';
 
   const middle =
     input.variant === 'new'
@@ -288,6 +302,7 @@ function buildInviteEmailHtml(input: {
     <tr>
       <td align="center" style="padding:32px 16px;">
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;width:100%;max-width:600px;background-color:${BRAND.card};border:1px solid ${BRAND.silver};">
+          ${stagingBanner}
           <!-- Cabecera negra corporativa + logotipo oficial -->
           <tr>
             <td align="center" style="background-color:${BRAND.header};padding:28px 32px;text-align:center;">

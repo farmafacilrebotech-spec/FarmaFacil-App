@@ -179,6 +179,145 @@ export async function createPharmacyCommercialPrepAction(input: {
   };
 }
 
+/**
+ * Prepara piloto comercial sobre farmacia EXISTENTE (p. ej. Registrada).
+ * Usa ff_commercial_trial_prepare_v1: no duplica farmacia/propietario/fiscal,
+ * no inicia el contador de 15 días, no reserva plaza ni crea suscripción.
+ */
+export async function prepareExistingPharmacyCommercialPrepAction(input: {
+  pharmacyId: string;
+  trialPlanSku?: 'general' | 'personalized' | 'ai_personalized';
+  /** Presupuesto de referencia (opcional; solo auditoría / trazabilidad UI). */
+  quoteId?: string | null;
+  quoteReferenceCode?: string | null;
+}): Promise<
+  ActionResult<{
+    pharmacyId: string;
+    trialId: string;
+    trialStatus: string;
+    catalogMode: string;
+    trialPlanSku: string | null;
+    publicUrl: string | null;
+    ready: boolean | null;
+    mode: 'existing';
+  }>
+> {
+  const gate = await requireTrialsManage();
+  if (!gate.ok) return gate;
+
+  const pharmacyId = input.pharmacyId?.trim() ?? '';
+  if (!pharmacyId) {
+    return { ok: false, error: 'Selecciona una farmacia existente.' };
+  }
+
+  const trialPlanSku = input.trialPlanSku ?? 'general';
+  if (
+    trialPlanSku !== 'general' &&
+    trialPlanSku !== 'personalized' &&
+    trialPlanSku !== 'ai_personalized'
+  ) {
+    return {
+      ok: false,
+      error:
+        'Selecciona el plan a probar: General, Personalizado o Asistente IA personalizado.',
+    };
+  }
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('ff_commercial_trial_prepare_v1', {
+    p_pharmacy_id: pharmacyId,
+  });
+
+  if (error) {
+    console.error('[commercial] prep_existing', error.code, error.message);
+    return {
+      ok: false,
+      error: mapCommercialRpcError(error.message, error.code),
+    };
+  }
+
+  const payload =
+    data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+  if (!payload || payload.status !== 'ok') {
+    return {
+      ok: false,
+      error: 'Respuesta inesperada al preparar la farmacia existente.',
+    };
+  }
+
+  const trialId = String(payload.trial_id ?? '');
+  const readiness =
+    payload.readiness && typeof payload.readiness === 'object'
+      ? (payload.readiness as Record<string, unknown>)
+      : null;
+
+  // QR / entrypoint si aún no existe (alta registrada no lo crea).
+  let publicUrl: string | null = null;
+  try {
+    await supabase.rpc('ff_ensure_pharmacy_home_entrypoint_v1', {
+      p_pharmacy_id: pharmacyId,
+    });
+  } catch (err) {
+    console.error('[commercial] prep_existing entrypoint', err);
+  }
+  const ep = await getPharmacyHomeEntrypoint(pharmacyId);
+  if (ep.ok && ep.entrypoint) {
+    publicUrl = ep.entrypoint.publicUrl;
+  }
+
+  let catalogMode = 'generic';
+  let appliedSku: string | null = null;
+  const { data: setPlan, error: setErr } = await supabase.rpc(
+    'ff_commercial_trial_set_plan_v1',
+    {
+      p_pharmacy_id: pharmacyId,
+      p_trial_plan_sku: trialPlanSku,
+    }
+  );
+  if (setErr) {
+    console.error(
+      '[commercial] prep_existing_set_plan',
+      setErr.code,
+      setErr.message
+    );
+    return {
+      ok: false,
+      error: mapCommercialRpcError(setErr.message, setErr.code),
+    };
+  }
+  const setPayload =
+    setPlan && typeof setPlan === 'object'
+      ? (setPlan as Record<string, unknown>)
+      : null;
+  if (setPayload?.status === 'ok') {
+    catalogMode = String(setPayload.catalog_mode ?? catalogMode);
+    appliedSku = String(setPayload.trial_plan_sku ?? trialPlanSku);
+  }
+
+  if (input.quoteId || input.quoteReferenceCode) {
+    console.info('[commercial] prep_existing_quote_ref', {
+      pharmacy_id: pharmacyId,
+      quote_id: input.quoteId ?? null,
+      quote_ref: input.quoteReferenceCode ?? null,
+      trial_id: trialId,
+    });
+  }
+
+  revalidateCommercialPaths(pharmacyId);
+
+  return {
+    ok: true,
+    pharmacyId,
+    trialId,
+    trialStatus: String(payload.trial_status ?? 'ready'),
+    catalogMode,
+    trialPlanSku: appliedSku,
+    publicUrl,
+    ready: readiness?.ready != null ? Boolean(readiness.ready) : null,
+    mode: 'existing',
+  };
+}
+
 /** Cambia el plan en prueba de un piloto abierto (sin contratar). */
 export async function setCommercialTrialPlanAction(
   pharmacyId: string,

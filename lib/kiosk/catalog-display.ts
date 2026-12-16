@@ -1,4 +1,9 @@
 import {
+  CLIENT_AVAILABILITY_COPY,
+  formatClientAvailabilityMessage,
+  isRequestableAvailabilityStatus,
+} from '../catalog/stock-policy.ts';
+import {
   PRICE_COPY,
   formatCatalogPriceLabel,
   isPriceInformed,
@@ -8,10 +13,13 @@ import type { KioskCatalogProduct } from './catalog.ts';
 
 /** Copy comercial aprobado (stock no bloqueante). */
 export const KIOSK_CLIENT_AVAILABILITY = {
-  requestable: 'Disponible para solicitar.',
-  pharmacyWillConfirm: 'Tu farmacia te confirmará cuándo puedes recogerlo.',
-  genericConfirm: 'Confirmar disponibilidad en farmacia',
-  genericUnavailable: 'No disponible como solicitud genérica',
+  inStock: CLIENT_AVAILABILITY_COPY.inStock,
+  onRequest: CLIENT_AVAILABILITY_COPY.onRequest,
+  askAvailability: CLIENT_AVAILABILITY_COPY.askAvailability,
+  requestable: CLIENT_AVAILABILITY_COPY.onRequest,
+  pharmacyWillConfirm: CLIENT_AVAILABILITY_COPY.pharmacyWillConfirm,
+  genericConfirm: CLIENT_AVAILABILITY_COPY.genericConfirm,
+  genericUnavailable: CLIENT_AVAILABILITY_COPY.genericUnavailable,
 } as const;
 
 export { PRICE_COPY };
@@ -46,6 +54,7 @@ export function kioskProductPricePending(
 /**
  * Disponibilidad para UI comercial.
  * Nunca muestra cantidades de stock ni «Sin stock» / «Agotado».
+ * Etiquetas: En stock | Disponible bajo pedido | Consultar disponibilidad.
  */
 export function formatKioskProductAvailability(
   product: Pick<
@@ -53,19 +62,15 @@ export function formatKioskProductAvailability(
     'available' | 'stock' | 'source' | 'availabilityStatus' | 'price'
   >
 ): string {
-  if (isGenericCatalogProduct(product)) {
-    if (product.availabilityStatus === 'unavailable') {
-      return KIOSK_CLIENT_AVAILABILITY.genericUnavailable;
-    }
-    return KIOSK_CLIENT_AVAILABILITY.genericConfirm;
-  }
-  if (product.availabilityStatus === 'unavailable') {
-    return KIOSK_CLIENT_AVAILABILITY.genericUnavailable;
-  }
-  return KIOSK_CLIENT_AVAILABILITY.requestable;
+  return formatClientAvailabilityMessage({
+    generic: isGenericCatalogProduct(product),
+    unavailable: product.availabilityStatus === 'unavailable',
+    availabilityStatus: product.availabilityStatus,
+    stock: product.stock,
+  });
 }
 
-/** Pie de apoyo (sin afirmar stock físico). */
+/** Pie de apoyo (sin afirmar stock físico ni disponibilidad inmediata). */
 export function formatKioskProductAvailabilityHint(
   product: Pick<KioskCatalogProduct, 'source' | 'availabilityStatus'>
 ): string | null {
@@ -77,6 +82,7 @@ export function formatKioskProductAvailabilityHint(
 /**
  * Productos propios pueden ir al carrito aunque el PVP esté pendiente.
  * Stock 0 / null no bloquea. Genéricos no.
+ * on_request y confirm_with_pharmacy siguen siendo solicitables.
  */
 export function canAddKioskProductToCart(
   product: Pick<
@@ -85,7 +91,9 @@ export function canAddKioskProductToCart(
   >
 ): boolean {
   if (isGenericCatalogProduct(product)) return false;
-  if (product.availabilityStatus === 'unavailable') return false;
+  if (!isRequestableAvailabilityStatus(product.availabilityStatus)) {
+    return false;
+  }
   // Precio pendiente (0/null) permitido; solo rechaza negativos.
   if (product.price != null && product.price < 0) return false;
   return true;

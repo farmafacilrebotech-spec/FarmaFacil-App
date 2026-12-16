@@ -180,7 +180,7 @@ export async function listQuotePharmacyOptions(): Promise<QuotePharmacyOption[]>
   const { data, error } = await supabase
     .from('pharmacies')
     .select(
-      'id, name, legal_name, cif, email, city, province, address_line, postal_code, country'
+      'id, name, legal_name, cif, email, phone, city, province, address_line, postal_code, country, status, plan:plans(key)'
     )
     .order('name', { ascending: true })
     .limit(2000);
@@ -297,10 +297,16 @@ export async function listQuotePharmacyOptions(): Promise<QuotePharmacyOption[]>
       (billing?.legal_name ?? '').trim() ||
       null;
 
+    const planRel = r.plan as { key?: string } | { key?: string }[] | null;
+    const planKey = Array.isArray(planRel)
+      ? planRel[0]?.key ?? null
+      : planRel?.key ?? null;
+
     return {
       id,
       name: r.name as string,
       email: (r.email as string | null) ?? null,
+      phone: (r.phone as string | null) ?? null,
       legalName:
         billing?.legal_name ?? (r.legal_name as string | null) ?? null,
       cif: (r.cif as string | null) ?? null,
@@ -318,6 +324,8 @@ export async function listQuotePharmacyOptions(): Promise<QuotePharmacyOption[]>
       fiscalCountry,
       taxId: billing?.tax_id ?? (r.cif as string | null) ?? null,
       commercialName: billing?.commercial_name ?? (r.name as string),
+      status: (r.status as string | null) ?? null,
+      planKey,
     };
   });
 }

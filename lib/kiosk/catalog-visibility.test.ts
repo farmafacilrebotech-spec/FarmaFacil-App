@@ -71,7 +71,7 @@ describe('kiosk/client visibility (stock-independent)', () => {
     );
   });
 
-  it('invalid/unavailable no va al carrito', () => {
+  it('precio pendiente permitido; unavailable no va al carrito', () => {
     assert.equal(
       canAddKioskProductToCart({
         source: 'manual',
@@ -80,7 +80,17 @@ describe('kiosk/client visibility (stock-independent)', () => {
         available: true,
         availabilityStatus: 'available',
       }),
-      false
+      true
+    );
+    assert.equal(
+      canAddKioskProductToCart({
+        source: 'manual',
+        price: 5,
+        stock: 0,
+        available: true,
+        availabilityStatus: 'on_request',
+      }),
+      true
     );
     assert.equal(
       canAddKioskProductToCart({

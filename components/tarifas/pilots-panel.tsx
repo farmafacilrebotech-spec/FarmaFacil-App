@@ -10,7 +10,6 @@ import {
   ClipboardCheck,
   Plus,
   ExternalLink,
-  QrCode,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
@@ -26,11 +25,20 @@ import { isPaidSkuAvailable } from '@/lib/commercial/available-skus';
 import { commercialPlanLabel } from '@/lib/commercial/commercial-plan-labels';
 import {
   activateCommercialTrialAction,
-  createPharmacyCommercialPrepAction,
   endCommercialTrialAction,
   extendCommercialTrialAction,
   getTrialReadinessAction,
 } from '@/app/(app)/tarifas/actions';
+import type {
+  CommercialQuoteListItem,
+  QuotePharmacyOption,
+} from '@/lib/commercial/quote-types';
+import { CommercialPrepDialog } from '@/components/tarifas/commercial-prep-dialog';
+import { PilotReadinessDialog } from '@/components/tarifas/pilot-readiness-dialog';
+import {
+  catalogModeLabelEs,
+  pharmacyStatusLabelEs,
+} from '@/lib/commercial/readiness-presentation';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -121,6 +129,10 @@ export function PilotsPanel({
   loadError,
   canManage,
   availableSkuKeys = null,
+  pharmacies = [],
+  quotes = [],
+  initialPharmacyId = null,
+  autoOpenPrep = false,
 }: {
   initialRows: CommercialPilotRow[];
   initialKpis: PilotKpis;
@@ -128,16 +140,16 @@ export function PilotsPanel({
   canManage: boolean;
   /** SKUs activos con plan técnico (null = sin filtrar; el servidor valida igualmente). */
   availableSkuKeys?: string[] | null;
+  pharmacies?: QuotePharmacyOption[];
+  quotes?: CommercialQuoteListItem[];
+  initialPharmacyId?: string | null;
+  /** Abrir el diálogo de preparación al montar (p. ej. desde ficha). */
+  autoOpenPrep?: boolean;
 }) {
   const router = useRouter();
   /** Evita doble envío / clics repetidos en mutaciones comerciales. */
   const mutationLock = React.useRef(false);
   const [createOpen, setCreateOpen] = React.useState(false);
-  const [creating, setCreating] = React.useState(false);
-  const [name, setName] = React.useState('');
-  const [email, setEmail] = React.useState('');
-  const [phone, setPhone] = React.useState('');
-  const [city, setCity] = React.useState('');
   const trialPlanOptions = React.useMemo(
     () =>
       TRIAL_PLAN_OPTIONS.filter((o) =>
@@ -147,9 +159,19 @@ export function PilotsPanel({
   );
   const defaultTrialPlan: PilotTrialPlanSku =
     trialPlanOptions[0]?.value ?? 'general';
-  const [prepTrialPlan, setPrepTrialPlan] =
-    React.useState<PilotTrialPlanSku>(defaultTrialPlan);
-  const [lastQrUrl, setLastQrUrl] = React.useState<string | null>(null);
+  const openTrialsByPharmacyId = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of initialRows) {
+      map.set(row.pharmacyId, row.trialStatus);
+    }
+    return map;
+  }, [initialRows]);
+
+  React.useEffect(() => {
+    if (autoOpenPrep && canManage) {
+      setCreateOpen(true);
+    }
+  }, [autoOpenPrep, canManage]);
 
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [activateTarget, setActivateTarget] =
@@ -166,6 +188,9 @@ export function PilotsPanel({
 
   const [readinessOpen, setReadinessOpen] = React.useState(false);
   const [readinessLoading, setReadinessLoading] = React.useState(false);
+  const [readinessPharmacyId, setReadinessPharmacyId] = React.useState<
+    string | null
+  >(null);
   const [readinessPharmacy, setReadinessPharmacy] = React.useState<string | null>(
     null
   );
@@ -175,60 +200,22 @@ export function PilotsPanel({
   const [readinessChecks, setReadinessChecks] = React.useState<
     ReadinessCheck[]
   >([]);
+  const [readinessPlanSku, setReadinessPlanSku] = React.useState<string | null>(
+    null
+  );
+  const [readinessCatalogMode, setReadinessCatalogMode] = React.useState<
+    string | null
+  >(null);
 
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!canManage || mutationLock.current) return;
-    mutationLock.current = true;
-    setCreating(true);
-    setLastQrUrl(null);
-    try {
-      const result = await createPharmacyCommercialPrepAction({
-        name,
-        email,
-        phone,
-        city,
-        trialPlanSku: prepTrialPlan,
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success('Farmacia comercial preparada (piloto sin activar).', {
-        description: [
-          result.trialPlanSku
-            ? `Plan en prueba: ${commercialPlanLabel(result.trialPlanSku)}`
-            : null,
-          result.catalogMode
-            ? `Catálogo: ${result.catalogMode === 'own' ? 'propio' : 'genérico'}`
-            : null,
-          result.publicUrl ? `QR: ${result.publicUrl}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      });
-      setLastQrUrl(result.publicUrl);
-      setName('');
-      setEmail('');
-      setPhone('');
-      setCity('');
-      setPrepTrialPlan(defaultTrialPlan);
-      setCreateOpen(false);
-      router.refresh();
-    } finally {
-      setCreating(false);
-      mutationLock.current = false;
-    }
-  }
-
-  async function openReadiness(row: CommercialPilotRow) {
+  async function loadReadiness(pharmacyId: string, pharmacyName: string) {
     if (readinessLoading) return;
-    setReadinessPharmacy(row.pharmacyName);
+    setReadinessPharmacyId(pharmacyId);
+    setReadinessPharmacy(pharmacyName);
     setReadinessOpen(true);
     setReadinessLoading(true);
     setReadinessReady(null);
     setReadinessChecks([]);
-    const result = await getTrialReadinessAction(row.pharmacyId);
+    const result = await getTrialReadinessAction(pharmacyId);
     setReadinessLoading(false);
     if (!result.ok) {
       toast.error(result.error);
@@ -236,6 +223,14 @@ export function PilotsPanel({
     }
     setReadinessReady(result.ready);
     setReadinessChecks(result.checks);
+    setReadinessPlanSku(result.trialPlanSku);
+    setReadinessCatalogMode(result.catalogMode);
+  }
+
+  async function openReadiness(row: CommercialPilotRow) {
+    setReadinessPlanSku(row.trialPlanSku);
+    setReadinessCatalogMode(row.catalogMode);
+    await loadReadiness(row.pharmacyId, row.pharmacyName);
   }
 
   async function confirmActivate() {
@@ -324,25 +319,13 @@ export function PilotsPanel({
               Pilotos comerciales (15 días + ampliación única)
             </p>
             <p>
-              Crear farmacia prepara el piloto en estado{' '}
-              <span className="font-medium text-foreground">ready</span> con
-              catálogo genérico y QR. El reloj solo arranca con «Activar
-              piloto». No hay conversión automática al finalizar.
+              Puedes preparar una farmacia{' '}
+              <span className="font-medium text-foreground">existente</span>{' '}
+              (p. ej. Registrada) o crear una nueva. El piloto queda en{' '}
+              <span className="font-medium text-foreground">Preparado</span>; el
+              reloj solo arranca con «Activar». Separado de reserva promocional,
+              contratación y facturación.
             </p>
-            {lastQrUrl ? (
-              <p className="flex flex-wrap items-center gap-2 pt-1 text-foreground">
-                <QrCode className="h-3.5 w-3.5" />
-                Último QR:{' '}
-                <a
-                  href={lastQrUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline underline-offset-2"
-                >
-                  {lastQrUrl}
-                </a>
-              </p>
-            ) : null}
           </div>
         </div>
       </Card>
@@ -437,7 +420,8 @@ export function PilotsPanel({
                               {row.pharmacyName}
                             </Link>
                             <p className="text-xs text-muted-foreground">
-                              Farmacia: {row.pharmacyStatus}
+                              Farmacia:{' '}
+                              {pharmacyStatusLabelEs(row.pharmacyStatus)}
                               {row.publicUrl ? (
                                 <>
                                   {' · '}
@@ -461,7 +445,10 @@ export function PilotsPanel({
                         </td>
                         <td className="px-4 py-3">{statusBadge(row.trialStatus)}</td>
                         <td className="px-4 py-3 text-xs text-muted-foreground">
-                          {row.catalogMode} · {row.genericProductCount} genéricos
+                          {catalogModeLabelEs(row.catalogMode)}
+                          {row.catalogMode === 'generic'
+                            ? ` · ${row.genericProductCount} genéricos`
+                            : null}
                         </td>
                         <td className="px-4 py-3 tabular-nums text-muted-foreground">
                           {formatDate(row.activatedAt)}
@@ -564,162 +551,33 @@ export function PilotsPanel({
         )}
       </Card>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Preparar farmacia comercial</DialogTitle>
-            <DialogDescription>
-              Crea la farmacia en preparación, piloto Preparado, QR y el plan
-              que desea probar. No inicia el contador, no reserva plaza ni crea
-              suscripción de pago.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={(e) => void onCreate(e)} className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="prep-name">Nombre *</Label>
-              <Input
-                id="prep-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                disabled={creating}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="prep-plan">Plan que desea probar *</Label>
-              <select
-                id="prep-plan"
-                className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                value={prepTrialPlan}
-                disabled={creating}
-                onChange={(e) =>
-                  setPrepTrialPlan(e.target.value as PilotTrialPlanSku)
-                }
-                required
-              >
-                {trialPlanOptions.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              {trialPlanOptions.length === 0 ? (
-                <p className="text-xs text-destructive">
-                  No hay planes comerciales activos disponibles para el piloto.
-                </p>
-              ) : null}
-              <p className="text-xs text-muted-foreground">
-                General: catálogo genérico. Personalizado / IA: catálogo propio
-                (sin tratar genéricos como propios).
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="prep-email">Email</Label>
-                <Input
-                  id="prep-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={creating}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="prep-phone">Teléfono</Label>
-                <Input
-                  id="prep-phone"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  disabled={creating}
-                />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="prep-city">Ciudad</Label>
-              <Input
-                id="prep-city"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                disabled={creating}
-              />
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={creating}
-                onClick={() => setCreateOpen(false)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  creating || !name.trim() || trialPlanOptions.length === 0
-                }
-              >
-                {creating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Preparando…
-                  </>
-                ) : (
-                  'Preparar (sin activar)'
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CommercialPrepDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        canManage={canManage}
+        pharmacies={pharmacies}
+        quotes={quotes}
+        openTrialsByPharmacyId={openTrialsByPharmacyId}
+        availableSkuKeys={availableSkuKeys}
+        initialPharmacyId={initialPharmacyId}
+      />
 
-      <Dialog open={readinessOpen} onOpenChange={setReadinessOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Comprobar preparación · {readinessPharmacy}
-            </DialogTitle>
-            <DialogDescription>
-              Checklist de condiciones para activar el piloto (sin iniciar el
-              reloj).
-            </DialogDescription>
-          </DialogHeader>
-          {readinessLoading ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Consultando…
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <Badge variant={readinessReady ? 'default' : 'secondary'}>
-                {readinessReady ? 'Listo para activar' : 'Pendiente'}
-              </Badge>
-              <ul className="space-y-2 text-sm">
-                {readinessChecks.map((c) => (
-                  <li
-                    key={c.key}
-                    className="flex gap-2 rounded-md border border-border px-3 py-2"
-                  >
-                    <span
-                      className={cn(
-                        'mt-0.5 h-2 w-2 shrink-0 rounded-full',
-                        c.ok ? 'bg-emerald-500' : 'bg-amber-500'
-                      )}
-                    />
-                    <div>
-                      <p className="font-medium text-foreground">{c.key}</p>
-                      {c.detail ? (
-                        <p className="text-xs text-muted-foreground">{c.detail}</p>
-                      ) : null}
-                      {!c.ok && c.required ? (
-                        <p className="text-xs text-amber-700">{c.required}</p>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <PilotReadinessDialog
+        open={readinessOpen}
+        onOpenChange={setReadinessOpen}
+        pharmacyId={readinessPharmacyId}
+        pharmacyName={readinessPharmacy}
+        loading={readinessLoading}
+        ready={readinessReady}
+        checks={readinessChecks}
+        trialPlanSku={readinessPlanSku}
+        catalogMode={readinessCatalogMode}
+        onRecheck={() => {
+          if (readinessPharmacyId && readinessPharmacy) {
+            void loadReadiness(readinessPharmacyId, readinessPharmacy);
+          }
+        }}
+      />
 
       <AlertDialog
         open={!!activateTarget}

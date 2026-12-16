@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { requirePharmacyCatalogAccess } from '@/lib/auth/access';
+import { resolveAvailabilityFromStock } from '@/lib/catalog/stock-policy';
 import {
   PENDING_CLASSIFICATION_NAME,
   PENDING_CLASSIFICATION_SLUG,
@@ -24,7 +25,15 @@ export type ProductsResult =
   | { ok: false; error: string };
 
 const LIST_SELECT =
-  'id, pharmacy_id, sku, ean, name, brand, category, subcategory, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, master_catalog_id, created_at, updated_at';
+  'id, pharmacy_id, sku, ean, national_code, name, brand, category, source_family, subcategory, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, master_catalog_id, created_at, updated_at';
+
+/**
+ * Columnas para contraste de importación (dedup + diff de campos).
+ * Incluye `description`: sin ella el preview ve descripción vacía aunque
+ * esté persistida → falsos «actualizar» en reimportaciones idempotentes (CAT-17).
+ */
+const IDENTITY_SELECT =
+  'id, pharmacy_id, sku, ean, national_code, name, description, brand, category, source_family, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, created_at, updated_at';
 
 function resolvePaging(filters: ProductListFilters): {
   page: number;
@@ -68,6 +77,9 @@ function applyProductFilters(
       PENDING_CLASSIFICATION_NAME,
       PENDING_CLASSIFICATION_SLUG,
     ]);
+  } else if (status === 'uncategorized') {
+    // Sin categoría comercial (null o vacío). «Pendiente de clasificar» tiene texto.
+    query = query.or('category.is.null,category.eq.');
   }
 
   if (filters.category && filters.category !== 'all') {
@@ -79,7 +91,7 @@ function applyProductFilters(
     const escaped = q.replace(/[%_,]/g, '');
     if (escaped) {
       query = query.or(
-        `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,brand.ilike.%${escaped}%`
+        `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,national_code.ilike.%${escaped}%,brand.ilike.%${escaped}%`
       );
     }
   }
@@ -120,6 +132,8 @@ export async function listPharmacyProducts(
       error.message.includes('subcategory') ||
       error.message.includes('availability_status') ||
       error.message.includes('master_catalog_id') ||
+      error.message.includes('national_code') ||
+      error.message.includes('source_family') ||
       error.code === '42703' ||
       error.code === 'PGRST204')
   ) {
@@ -186,14 +200,30 @@ export async function listPharmacyProductIdentities(
   const pageSize = 1000;
   const products: PharmacyProduct[] = [];
   for (let offset = 0; offset < 20_000; offset += pageSize) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('pharmacy_products')
-      .select(
-        'id, pharmacy_id, sku, ean, name, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, created_at, updated_at'
-      )
+      .select(IDENTITY_SELECT)
       .eq('pharmacy_id', pharmacyId)
-      .order('name', { ascending: true })
+      .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
+    if (
+      error &&
+      (error.message.includes('national_code') ||
+        error.message.includes('source_family') ||
+        error.code === '42703' ||
+        error.code === 'PGRST204')
+    ) {
+      const fallback = await supabase
+        .from('pharmacy_products')
+        .select(
+          'id, pharmacy_id, sku, ean, name, description, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, created_at, updated_at'
+        )
+        .eq('pharmacy_id', pharmacyId)
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
     if (error) {
       console.error('[products] identities', error.code, error.message);
       return { ok: false, error: 'No se ha podido cargar el catálogo.' };
@@ -271,13 +301,20 @@ export function toProductInsert(
     pharmacy_id: pharmacyId,
     sku: input.sku,
     ean: input.ean,
+    national_code: input.nationalCode ?? null,
     name: input.name.trim(),
     description: input.description,
     brand: input.brand,
     category: input.category,
+    source_family: input.sourceFamily ?? null,
     price: input.price,
     stock: input.stock,
     min_stock: input.minStock,
+    // Alta manual: el stock del formulario cuenta como informado.
+    availability_status: resolveAvailabilityFromStock({
+      stockProvided: true,
+      stock: input.stock,
+    }),
     is_active: input.isActive ?? true,
     is_featured: input.isFeatured ?? false,
     created_by: profileId,
@@ -292,18 +329,27 @@ export function toProductInsert(
 
 export function toProductUpdate(
   profileId: string,
-  input: PharmacyProductInput
+  input: PharmacyProductInput,
+  options?: { keepUnavailable?: boolean }
 ) {
   return {
     sku: input.sku,
     ean: input.ean,
+    national_code: input.nationalCode ?? null,
     name: input.name.trim(),
     description: input.description,
     brand: input.brand,
     category: input.category,
+    source_family: input.sourceFamily ?? null,
     price: input.price,
     stock: input.stock,
     min_stock: input.minStock,
+    // Edición de stock no desactiva; respeta ocultación manual (unavailable).
+    availability_status: resolveAvailabilityFromStock({
+      stockProvided: true,
+      stock: input.stock,
+      keepUnavailable: options?.keepUnavailable === true,
+    }),
     is_active: input.isActive ?? true,
     is_featured: input.isFeatured ?? false,
     updated_by: profileId,

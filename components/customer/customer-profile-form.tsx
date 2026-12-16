@@ -9,6 +9,7 @@ import {
   signOutCustomerAction,
   updateCustomerProfileAction,
 } from '@/app/e/[publicId]/cuenta/actions';
+import { CustomerBuildInfo } from '@/components/customer/customer-build-info';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -154,6 +155,7 @@ export function CustomerProfileForm({
       >
         Cerrar sesión
       </Button>
+      <CustomerBuildInfo />
     </div>
   );
 }
