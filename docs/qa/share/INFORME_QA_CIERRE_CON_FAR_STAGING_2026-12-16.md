@@ -9,6 +9,7 @@
 | ID | Resultado | Notas |
 |---|---|---|
 | CON-05 | Corregido (código) | Sonido en farmacia (soundKey por último mensaje) y cliente (diff unread). Respeta silencio y deduplica. |
+| CON-06 | Ya estaba en el código de `6837909` | `ConsultThreadScroller`: abre en el último mensaje; autoscroll al enviar/recibir si está cerca del final; si lee antiguos → «Nuevos mensajes ↓». No se listó en la tabla inicial del informe. |
 | CON-07 | Corregido | Badge menú = `OpsNotificationsProvider.pendingConsults` (misma fuente que bandeja/campana). Refresh tras leer/responder/finalizar. |
 | CON-08 | Corregido | Mig **145**: finalizar sin exigir mensaje extra. Botón Finalizar independiente; historial + Reabrir. |
 | FAR-05 / CON-14 | Corregido | `onSaved` → `refreshList(page)` tras guardar stock/producto; filtros conservados. |
@@ -53,6 +54,13 @@ node --experimental-strip-types --test \
 ## Migración
 
 - `145_assistant_resolve_without_extra_reply_v1.sql` aplicada en Supabase STAGING (`dazfdcj…`, 16/12/2026).
+
+## CON-06 y diagnóstico asistente IA (confirmación 16/12)
+
+| Punto | Estado | Detalle |
+|---|---|---|
+| **CON-06** desplazamiento al último mensaje | **Implementado** (incluido en entrega `6837909` vía `consult-thread-scroller.tsx`; documentado antes en `INFORME_CONSULTAS_PWA_LIVE_UX_STAGING_2026-12-13.md`) | Cliente y farmacia usan el mismo scroller. |
+| **Diagnóstico asistente IA (piloto)** | **No forma parte de `6837909`** | Esa entrega cubrió CON-05/07/08 + FAR-05/07/12. Existe auditoría previa (`AUDITORIA_ASISTENTE_MULTICANAL_DICTADO_2026-11-27.md`, bloque 3 01–02/12). **No se ha emitido un diagnóstico nuevo del Asistente IA durante el piloto Aurelia en esa entrega**; queda pendiente si producto lo pide expresamente. |
 
 ## Fuera de alcance
 

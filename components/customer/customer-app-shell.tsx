@@ -6,10 +6,7 @@ import { CustomerAppChrome } from '@/components/customer/customer-app-chrome';
 import { CustomerConsultReplyBanner } from '@/components/customer/customer-consult-reply-banner';
 import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
-import {
-  customerGreetingLabel,
-  customerInitials,
-} from '@/lib/customer/account-hub';
+import { customerGreetingLabel } from '@/lib/customer/account-hub';
 import type { CustomerProfile } from '@/lib/customer/queries';
 import { isStagingAppEnv } from '@/lib/env/staging-runtime-guard';
 import { cn } from '@/lib/utils';
@@ -66,7 +63,6 @@ export function CustomerAppShell({
 }) {
   const maxW = wide ? 'max-w-6xl' : 'max-w-lg sm:max-w-3xl';
   const cuentaBase = publicId ? `/e/${publicId}/cuenta` : '/cuenta';
-  const initials = profile ? customerInitials(profile) : null;
   const greeting = profile && showGreeting ? customerGreetingLabel(profile) : null;
   const withBottom = showBottomNav && activeNav !== 'none';
   const staging = isStagingAppEnv();
@@ -113,32 +109,24 @@ export function CustomerAppShell({
             </p>
             {greeting ? (
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                {initials ? (
-                  <span
-                    aria-hidden
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1ABBB3]/20 text-[11px] font-semibold text-[#1ABBB3] ring-1 ring-[#C5CCD3]/35"
-                  >
-                    {initials}
-                  </span>
+                {pharmacyLabel ? (
+                  <PharmacyLogo
+                    name={pharmacyLabel}
+                    logoUrl={pharmacyLogoUrl}
+                    logoColor="#1ABBB3"
+                    size={24}
+                    rounded="lg"
+                    className="shrink-0 bg-white/10 ring-1 ring-white/15"
+                  />
                 ) : null}
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold leading-tight">
                     {greeting}
                   </p>
                   {pharmacyLabel ? (
-                    <div className="mt-0.5 flex min-w-0 items-center gap-1">
-                      <PharmacyLogo
-                        name={pharmacyLabel}
-                        logoUrl={pharmacyLogoUrl}
-                        logoColor="#1ABBB3"
-                        size={16}
-                        rounded="lg"
-                        className="shrink-0 bg-white/10 ring-1 ring-white/15"
-                      />
-                      <p className="truncate text-[10px] leading-tight text-[#C5CCD3]/85">
-                        {pharmacyLabel}
-                      </p>
-                    </div>
+                    <p className="truncate text-[10px] leading-tight text-[#C5CCD3]/85">
+                      {pharmacyLabel}
+                    </p>
                   ) : null}
                 </div>
               </div>
