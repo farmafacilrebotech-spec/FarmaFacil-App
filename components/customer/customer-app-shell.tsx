@@ -132,7 +132,7 @@ export function CustomerAppShell({
                         logoUrl={pharmacyLogoUrl}
                         logoColor="#1ABBB3"
                         size={16}
-                        rounded="md"
+                        rounded="lg"
                         className="shrink-0 bg-white/10 ring-1 ring-white/15"
                       />
                       <p className="truncate text-[10px] leading-tight text-[#C5CCD3]/85">
