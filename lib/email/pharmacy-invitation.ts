@@ -2,7 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { CANONICAL_PRODUCTION_APP_URL } from '@/lib/auth/app-url';
 import { buildInviteOpenUrl } from '@/lib/email/auth-callback-url';
 import { sendTransactionalEmail } from '@/lib/email/send';
-import { assertCorporateEmailRecipientsAllowed } from '@/lib/email/send-recipient-allowlist';
+import { assertPharmacyInviteRecipientAllowed } from '@/lib/email/send-recipient-allowlist';
 import { applyStagingEmailSubjectPrefix } from '@/lib/email/send-config';
 import { isStagingAppEnv } from '@/lib/auth/app-url';
 
@@ -213,7 +213,7 @@ async function sendInviteContent(input: {
     staging,
   });
 
-  const allow = assertCorporateEmailRecipientsAllowed([input.to]);
+  const allow = assertPharmacyInviteRecipientAllowed(input.to);
   if (!allow.ok) {
     return { ok: false, error: allow.error, code: 'not_configured' };
   }

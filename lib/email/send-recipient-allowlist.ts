@@ -1,11 +1,21 @@
 /**
- * Allowlist de destinatarios para envíos reales controlados (staging).
+ * Allowlist de destinatarios solo para STAGING.
  *
  * Si `FF_CORPORATE_EMAIL_TEST_RECIPIENTS` está definido (CSV de emails),
- * To / CC / CCO deben estar todos dentro de esa lista (o ser alias + de Gmail
- * del mismo buzón base, p. ej. pilar+aurelia-qa@gmail.com ↔ pilar@gmail.com).
- * Sin la variable → no aplica (otros entornos / dry-run sin allowlist).
+ * en STAGING To / CC / CCO deben estar en esa lista (o ser un alias + de
+ * Gmail del mismo buzón). En producción la variable no limita ningún circuito:
+ * invitaciones, recuperación, presupuestos, contratos, comercial, demos,
+ * pilotos ni el compositor manual.
  */
+
+import { isStagingEmailProtectionActive } from './send-config.ts';
+
+/** La lista de prueba solo cierra envíos cuando el entorno es STAGING. */
+export function isTestRecipientAllowlistEnforced(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return isStagingEmailProtectionActive(env);
+}
 
 export function parseCorporateEmailTestRecipients(
   env: NodeJS.ProcessEnv = process.env
@@ -45,6 +55,8 @@ export function assertCorporateEmailRecipientsAllowed(
   emails: string[],
   env: NodeJS.ProcessEnv = process.env
 ): { ok: true } | { ok: false; error: string } {
+  if (!isTestRecipientAllowlistEnforced(env)) return { ok: true };
+
   const allow = parseCorporateEmailTestRecipients(env);
   if (!allow) return { ok: true };
 
@@ -62,4 +74,25 @@ export function assertCorporateEmailRecipientsAllowed(
       'Envío restringido a destinatarios de prueba autorizados. ' +
       `No permitido: ${blocked.join(', ')}.`,
   };
+}
+
+/**
+ * Mensaje si STAGING intenta un envío real sin lista de prueba.
+ * En producción es null: no hace falta la variable para enviar.
+ */
+export function missingTestRecipientAllowlistMessage(
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  if (!isTestRecipientAllowlistEnforced(env)) return null;
+  const allow = parseCorporateEmailTestRecipients(env);
+  if (allow?.length) return null;
+  return 'Envío real bloqueado: define FF_CORPORATE_EMAIL_TEST_RECIPIENTS (allowlist).';
+}
+
+/** Invitaciones de farmacia: misma regla que el resto de circuitos. */
+export function assertPharmacyInviteRecipientAllowed(
+  email: string,
+  env: NodeJS.ProcessEnv = process.env
+): { ok: true } | { ok: false; error: string } {
+  return assertCorporateEmailRecipientsAllowed([email], env);
 }

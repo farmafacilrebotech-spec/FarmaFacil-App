@@ -161,6 +161,7 @@ export function EmailComposer({
     sendEnabled: boolean;
     dryRun: boolean;
     disabledReason: string | null;
+    testAllowlistEnforced: boolean;
     testAllowlistConfigured: boolean;
     testAllowlistCount: number;
   } | null>(null);
@@ -200,6 +201,7 @@ export function EmailComposer({
           sendEnabled: r.sendEnabled,
           dryRun: r.dryRun,
           disabledReason: r.disabledReason,
+          testAllowlistEnforced: r.testAllowlistEnforced,
           testAllowlistConfigured: r.testAllowlistConfigured,
           testAllowlistCount: r.testAllowlistCount,
         });
@@ -1005,9 +1007,11 @@ export function EmailComposer({
                 {sendStatus.dryRun
                   ? 'en modo prueba (no sale a Resend).'
                   : 'real habilitado vía Resend.'}{' '}
-                {sendStatus.testAllowlistConfigured
-                  ? `Destinatarios restringidos a la allowlist de prueba (${sendStatus.testAllowlistCount}).`
-                  : 'Falta allowlist de prueba: el backend bloqueará envíos reales.'}{' '}
+                {sendStatus.testAllowlistEnforced
+                  ? sendStatus.testAllowlistConfigured
+                    ? `Destinatarios restringidos a la allowlist de prueba (${sendStatus.testAllowlistCount}).`
+                    : 'Falta allowlist de prueba: el backend bloqueará envíos reales.'
+                  : 'Puedes escribir cualquier dirección válida, aunque no esté registrada.'}{' '}
                 No se envía nada hasta que pulses Confirmar.
               </>
             ) : (

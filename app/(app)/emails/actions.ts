@@ -45,6 +45,8 @@ import {
 } from '@/lib/email/send-config';
 import {
   assertCorporateEmailRecipientsAllowed,
+  isTestRecipientAllowlistEnforced,
+  missingTestRecipientAllowlistMessage,
   parseCorporateEmailTestRecipients,
 } from '@/lib/email/send-recipient-allowlist';
 import { assertEmailHasAuthoredContent } from '@/lib/email/content-validation';
@@ -539,7 +541,8 @@ export async function getCorporateEmailSendStatusAction(): Promise<
     missing: string[];
     /** Motivo legible si Enviar está deshabilitado o restringido. */
     disabledReason: string | null;
-    /** Allowlist de prueba configurada (sin listar emails en UI pública). */
+    /** Allowlist de prueba: solo se aplica en STAGING. */
+    testAllowlistEnforced: boolean;
     testAllowlistConfigured: boolean;
     testAllowlistCount: number;
   }>
@@ -550,6 +553,7 @@ export async function getCorporateEmailSendStatusAction(): Promise<
     '@/lib/email/send-recipient-allowlist'
   );
   const allow = parseCorporateEmailTestRecipients();
+  const allowlistEnforced = isTestRecipientAllowlistEnforced();
   if (!access.ok) {
     return {
       ok: true,
@@ -562,8 +566,9 @@ export async function getCorporateEmailSendStatusAction(): Promise<
       replyTo: defaultSender.replyTo,
       missing: ['auth'],
       disabledReason: 'Sesión no autorizada para el módulo Emails.',
-      testAllowlistConfigured: Boolean(allow?.length),
-      testAllowlistCount: allow?.length ?? 0,
+      testAllowlistEnforced: allowlistEnforced,
+      testAllowlistConfigured: allowlistEnforced && Boolean(allow?.length),
+      testAllowlistCount: allowlistEnforced ? (allow?.length ?? 0) : 0,
     };
   }
   const readiness = corporateEmailSendReadiness();
@@ -574,9 +579,8 @@ export async function getCorporateEmailSendStatusAction(): Promise<
       'Envío desactivado: falta FF_CORPORATE_EMAIL_SEND_ENABLED=1 en el entorno del servidor.';
   } else if (readiness.missing.length > 0) {
     disabledReason = `Configuración incompleta: ${readiness.missing.join(', ')}.`;
-  } else if (!mode.dryRun && !allow?.length) {
-    disabledReason =
-      'Envío real bloqueado: define FF_CORPORATE_EMAIL_TEST_RECIPIENTS (allowlist).';
+  } else if (!mode.dryRun) {
+    disabledReason = missingTestRecipientAllowlistMessage();
   }
   // El botón se habilita si el flag está ON; la allowlist se exige al confirmar live.
   const sendEnabled = mode.enabled && readiness.missing.length === 0;
@@ -591,8 +595,9 @@ export async function getCorporateEmailSendStatusAction(): Promise<
     replyTo: defaultSender.replyTo,
     missing: readiness.missing,
     disabledReason: sendEnabled ? null : disabledReason,
-    testAllowlistConfigured: Boolean(allow?.length),
-    testAllowlistCount: allow?.length ?? 0,
+    testAllowlistEnforced: allowlistEnforced,
+    testAllowlistConfigured: allowlistEnforced && Boolean(allow?.length),
+    testAllowlistCount: allowlistEnforced ? (allow?.length ?? 0) : 0,
   };
 }
 
@@ -1783,14 +1788,17 @@ export async function sendCorporateEmailAction(input: {
     };
   }
 
-  // Envíos reales o prueba visual: allowlist obligatoria (To/CC/CCO).
-  if (!mode.dryRun || input.visualTestSend === true) {
-    if (!parseCorporateEmailTestRecipients()?.length) {
+  // Solo STAGING exige la lista de prueba. Producción acepta cualquier email válido.
+  if (
+    isTestRecipientAllowlistEnforced() &&
+    (!mode.dryRun || input.visualTestSend === true)
+  ) {
+    const missingAllowlist = missingTestRecipientAllowlistMessage();
+    if (missingAllowlist) {
       return {
         ok: false,
         code: 'blocked',
-        error:
-          'Envío real/prueba bloqueado: configura FF_CORPORATE_EMAIL_TEST_RECIPIENTS.',
+        error: missingAllowlist,
       };
     }
   }
