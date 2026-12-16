@@ -25,17 +25,16 @@
 \quit 1
 \endif
 
+-- psql no sustituye variables dentro de $$ . La comprobación va fuera.
+SELECT 1/0
+WHERE :'ff_confirm' IS DISTINCT FROM 'CONFIRMO-gsnohwsvjxpjfcsstnfd-EQUIVALENCIA-STAGING-2026-12-16'
+   OR :'ff_ticket' IS DISTINCT FROM 'PILAR-AUTORIZA-SECUENCIA-STAGING-2026-12-16';
+
 DO $ff_dest$
 DECLARE
   v_server text := host(inet_server_addr());
   v_env text := lower(COALESCE(current_setting('app.ff_environment', true), ''));
 BEGIN
-  IF :'ff_confirm' <> 'CONFIRMO-gsnohwsvjxpjfcsstnfd-EQUIVALENCIA-STAGING-2026-12-16' THEN
-    RAISE EXCEPTION 'confirmacion distinta del proyecto de produccion';
-  END IF;
-  IF :'ff_ticket' <> 'PILAR-AUTORIZA-SECUENCIA-STAGING-2026-12-16' THEN
-    RAISE EXCEPTION 'ticket distinto de la secuencia ensayada';
-  END IF;
   IF v_server IS DISTINCT FROM '2a05:d018:14ec:b500:62c:c9b9:c405:598f' THEN
     RAISE EXCEPTION 'servidor distinto de produccion: %', v_server;
   END IF;
@@ -54,6 +53,9 @@ BEGIN
   END IF;
   IF to_regclass('public.ff_catalog_medicines') IS NOT NULL THEN
     RAISE EXCEPTION 'ff_catalog_medicines no forma parte de esta secuencia';
+  END IF;
+  IF to_regprocedure('public.ff_public_catalog_list_v1(text,text,integer,integer)') IS NOT NULL THEN
+    RAISE EXCEPTION 'la secuencia ya esta aplicada';
   END IF;
 END
 $ff_dest$;
