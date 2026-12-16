@@ -22,8 +22,11 @@ export type PharmacyTenantDashboardStats = {
    * Importe de operaciones FarmaFácil cobradas (payment_status = paid)
    * en pedidos de esta farmacia. null = consulta fallida (no inventar).
    * No incluye ventas ajenas al canal app/QR.
+   * Periodo: acumulado histórico (sin filtro de fechas) — no recalcular.
    */
   farmafacilPaidAmount: number | null;
+  /** Etiqueta de periodo del importe FarmaFácil (UI). */
+  farmafacilPaidPeriodLabel: string;
   recentOrders: PharmacyTenantDashboardRecentOrder[];
   /** true si alguna consulta falló (mostrar aviso, no inventar). */
   partialError: boolean;
@@ -160,7 +163,10 @@ export async function loadPharmacyTenantDashboardStats(
     linkedClients,
     activeProducts: productsRes.count ?? 0,
     farmafacilPaidAmount,
+    farmafacilPaidPeriodLabel:
+      'Acumulado histórico · solo cobrados (paid) · canales QR / kiosko / online',
     recentOrders,
     partialError,
   };
 }
+

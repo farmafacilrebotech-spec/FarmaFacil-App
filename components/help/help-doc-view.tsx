@@ -1,14 +1,13 @@
-import { readFile } from 'fs/promises';
-import path from 'path';
 import Link from 'next/link';
 
 import { PageHeader } from '@/components/shared/page-header';
 import type { HelpDoc } from '@/lib/help/catalog';
+import { loadHelpDocBody } from '@/lib/help/load-help-doc-body';
 
 /**
- * Vista de un documento del Centro de ayuda (fase A: markdown como texto).
- * Compartida por /ayuda/[docId] (plataforma) y /f/[pharmacyId]/ayuda/[docId] (tenant).
- * El gate de acceso se resuelve ANTES en cada page (backend).
+ * Vista de un documento del Centro de ayuda.
+ * Cuerpo embebido en el bundle (FAR-12) para que el despliegue Vercel no
+ * dependa de NFT/fs sobre docs/.
  */
 export async function HelpDocView({
   doc,
@@ -24,31 +23,13 @@ export async function HelpDocView({
     body =
       'Este manual está en preparación. Cuando exista contenido publicado se mostrará aquí.';
   } else {
-    try {
-      // Solo rutas bajo docs/
-      if (!doc.repoPath.startsWith('docs/')) {
-        throw new Error('Ruta de documentación no permitida.');
-      }
-      const candidates = [
-        path.join(process.cwd(), doc.repoPath),
-        // Vercel / NFT a veces resuelve desde el root del monorepo o .next
-        path.join(process.cwd(), '..', doc.repoPath),
-        path.join(process.cwd(), '../../', doc.repoPath),
-      ];
-      let loaded = false;
-      for (const abs of candidates) {
-        try {
-          body = await readFile(abs, 'utf8');
-          loaded = true;
-          break;
-        } catch {
-          /* try next */
-        }
-      }
-      if (!loaded) {
-        throw new Error('manual missing in deploy bundle');
-      }
-    } catch {
+    const loaded = await loadHelpDocBody({
+      docId: doc.id,
+      repoPath: doc.repoPath,
+    });
+    if (loaded.ok) {
+      body = loaded.body;
+    } else {
       loadError =
         'No se pudo cargar el documento. Comprueba que el archivo existe en el despliegue.';
     }

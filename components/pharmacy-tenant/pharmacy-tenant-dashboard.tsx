@@ -9,6 +9,10 @@ import {
 } from 'lucide-react';
 
 import type { PharmacyTenantContext } from '@/lib/pharmacies/tenant';
+import {
+  dashboardOrderSourceLabel,
+  dashboardOrderStatusLabel,
+} from '@/lib/orders/tenant-dashboard-labels';
 import type { PharmacyTenantDashboardStats } from '@/lib/orders/tenant-dashboard-stats';
 import { tenantHref } from '@/lib/pharmacies/tenant-nav';
 import {
@@ -43,15 +47,6 @@ function formatWhen(iso: string): string {
     return iso;
   }
 }
-
-const STATUS_LABEL: Record<string, string> = {
-  request_pending: 'Pendiente',
-  pending_payment: 'Pago pendiente',
-  preparing: 'En preparación',
-  ready: 'Listo',
-  delivered: 'Entregado',
-  cancelled: 'Cancelado',
-};
 
 export function PharmacyTenantDashboard({
   context,
@@ -117,8 +112,8 @@ export function PharmacyTenantDashboard({
     stats.farmafacilPaidAmount == null
       ? 'Dato no disponible'
       : stats.farmafacilPaidAmount === 0
-        ? 'Sin cobros FarmaFácil registrados'
-        : 'Solo pedidos cobrados vía FarmaFácil (QR/app/kiosko)';
+        ? `${stats.farmafacilPaidPeriodLabel} · sin cobros registrados`
+        : stats.farmafacilPaidPeriodLabel;
 
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 space-y-8">
@@ -129,7 +124,8 @@ export function PharmacyTenantDashboard({
 
       <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
         Datos aislados de esta farmacia. «Pedidos hoy» ≠ «Pendientes de
-        atención». La facturación FarmaFácil no incluye ventas ajenas a la
+        confirmar». Operaciones FarmaFácil = acumulado histórico de pedidos
+        cobrados (canales QR / kiosko / online); no incluye ventas ajenas a la
         aplicación.
       </p>
 
@@ -149,9 +145,9 @@ export function PharmacyTenantDashboard({
           className="min-w-0"
         />
         <KpiCard
-          label="Pendientes de atención"
+          label="Pendientes de confirmar"
           value={String(stats.pendingOrders)}
-          hint="Solicitudes request_pending (cualquier día)"
+          hint="Cualquier día · pendientes de confirmación de la farmacia"
           icon="orders"
           className="min-w-0"
         />
@@ -209,12 +205,14 @@ export function PharmacyTenantDashboard({
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {formatWhen(o.createdAt)}
-                          {o.source ? ` · ${o.source}` : ''}
+                          {dashboardOrderSourceLabel(o.source)
+                            ? ` · ${dashboardOrderSourceLabel(o.source)}`
+                            : ''}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
                         <p className="text-xs font-medium text-foreground">
-                          {STATUS_LABEL[o.status] ?? o.status}
+                          {dashboardOrderStatusLabel(o.status)}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
                           {o.totalAmount == null
