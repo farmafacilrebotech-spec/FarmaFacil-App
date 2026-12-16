@@ -61,3 +61,35 @@ export function diffCustomerOrderAlerts(input: {
 
   return alerts;
 }
+
+/**
+ * Retira avisos que ya no coinciden con el estado actual del pedido.
+ * Conserva el histórico del pedido en la lista; solo limpia banners activos.
+ */
+export function reconcileCustomerOrderAlerts(input: {
+  alerts: CustomerOrderAlert[];
+  orders: SnapshotOrder[];
+}): CustomerOrderAlert[] {
+  const byId = new Map(input.orders.map((o) => [o.id, o]));
+  const seen = new Set<string>();
+  const next: CustomerOrderAlert[] = [];
+
+  for (const alert of input.alerts) {
+    const key = `${alert.kind}:${alert.orderId}`;
+    if (seen.has(key)) continue;
+
+    const order = byId.get(alert.orderId);
+    if (!order) continue;
+
+    const stillValid =
+      alert.kind === 'ready'
+        ? order.status === 'ready'
+        : order.expressQuotePending === true;
+
+    if (!stillValid) continue;
+    seen.add(key);
+    next.push(alert);
+  }
+
+  return next;
+}

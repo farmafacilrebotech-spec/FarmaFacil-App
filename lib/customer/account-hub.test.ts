@@ -68,5 +68,23 @@ describe('account-hub presentation', () => {
     assert.equal(notices.ready.length, 1);
     assert.equal(notices.expressPending.length, 1);
     assert.equal(notices.activeCount, 2);
+
+    const stale = collectHubOrderNotices([
+      {
+        id: '3',
+        displayNumber: '0003',
+        pharmacyName: 'Aurelia',
+        status: 'preparing',
+      },
+      {
+        id: '4',
+        displayNumber: '0004',
+        pharmacyName: 'Aurelia',
+        status: 'delivered',
+        expressQuotePending: true,
+      },
+    ]);
+    assert.equal(stale.ready.length, 0);
+    assert.equal(stale.expressPending.length, 0);
   });
 });

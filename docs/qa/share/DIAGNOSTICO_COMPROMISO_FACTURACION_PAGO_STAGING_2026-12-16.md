@@ -39,7 +39,7 @@ Separar explícitamente:
 - La **cuota de kiosko** sigue siendo **mensual** siempre.  
 - Prepago anual de software: sigue siendo compatible con compromiso anual (facturación `annual_prepaid`).  
 - Compromiso flexible + facturación mensual: tarifa mensual **sin** −15 %.  
-- Combinación compromiso flexible + facturación anual: **decisión pendiente** (¿permitir? ¿sin −15 %?).
+- Combinación compromiso flexible + facturación anual anticipada: **no permitida** (**COM-12**, 16/12/2026).
 
 ### Condiciones contractuales futuras (texto, no cobro automático)
 
@@ -53,7 +53,8 @@ Separar explícitamente:
 | Flexible | Mensual | No | Mensual | Mensual |
 | Anual 12 m | Mensual | Sí | Mensual (cuota ya con −15 %) | Mensual |
 | Anual 12 m | Anual anticipada | Sí | Anual (prepago) | Mensual |
-| Flexible | Anual anticipada | ¿? | ¿? | Mensual |
+
+Combinaciones válidas: **solo las tres filas anteriores**. Flexible + anual anticipada queda fuera de producto (**COM-12**).
 
 ## 4. Impacto técnico (sin implementar aún)
 
@@ -88,15 +89,20 @@ Separar explícitamente:
 - Descuentos Lanzamiento 2027 siguen por **año natural / cohorte**, independientes del compromiso.  
 - Al renovar un compromiso de 12 meses a mitad de año: definir si el −15 % se prorratea o se renueva a fecha aniversario (**decisión legal/producto**).
 
-## 5. Decisiones pendientes de validación legal / producto
+## 5. Decisiones de producto / legales
 
-1. ¿El −15 % aplica a todo el software del compromiso anual aunque se facture mensualmente? (**propuesta: sí**)  
-2. ¿Se permite compromiso flexible con facturación anual anticipada?  
+### Cerradas
+1. El −15 % de software aplica al **compromiso anual**, aunque la facturación sea mensual. (**propuesta aceptada para diseño**)  
+2. **COM-12:** no se permite compromiso flexible con facturación anual anticipada. Solo las tres combinaciones de la matriz.
+
+### Pendientes de validación legal
 3. Texto exacto de preaviso 30 días y de liquidación por baja anticipada.  
 4. Base de liquidación: cuotas restantes al precio contratado ¿con o sin IVA? ¿incluye kiosko?  
 5. Aniversario del compromiso vs año natural para renovaciones y cohortes.  
 6. ¿Migración de `interval` legacy → `commitment` + `billingPeriodicity` con defaults?  
 7. Momento de activación en STAGING vs producción (solo tras OK legal).
+
+**Nota:** esta fase no implementa la nueva facturación ni modifica contratos históricos.
 
 ## 6. Fuera de alcance de esta fase
 

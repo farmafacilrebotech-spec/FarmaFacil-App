@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { Bell, Settings } from 'lucide-react';
 
 import { BrandLogo, PharmacyLogo } from '@/components/brand';
-import { CustomerAccountBottomNav } from '@/components/customer/customer-account-bottom-nav';
+import { CustomerAppChrome } from '@/components/customer/customer-app-chrome';
+import { CustomerConsultReplyBanner } from '@/components/customer/customer-consult-reply-banner';
 import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
 import {
@@ -16,6 +17,7 @@ import { cn } from '@/lib/utils';
 export type CustomerAppNavActive =
   | 'catalogo'
   | 'farmacias'
+  | 'asistente'
   | 'cuenta'
   | 'none';
 
@@ -69,7 +71,7 @@ export function CustomerAppShell({
   const withBottom = showBottomNav && activeNav !== 'none';
   const staging = isStagingAppEnv();
 
-  return (
+  const body = (
     <div
       className={cn(
         // Sin overflow en el ancestro: overflow-x-* convierte overflow-y en auto
@@ -124,9 +126,19 @@ export function CustomerAppShell({
                     {greeting}
                   </p>
                   {pharmacyLabel ? (
-                    <p className="truncate text-[10px] leading-tight text-[#C5CCD3]/85">
-                      {pharmacyLabel}
-                    </p>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-1">
+                      <PharmacyLogo
+                        name={pharmacyLabel}
+                        logoUrl={pharmacyLogoUrl}
+                        logoColor="#1ABBB3"
+                        size={16}
+                        rounded="md"
+                        className="shrink-0 bg-white/10 ring-1 ring-white/15"
+                      />
+                      <p className="truncate text-[10px] leading-tight text-[#C5CCD3]/85">
+                        {pharmacyLabel}
+                      </p>
+                    </div>
                   ) : null}
                 </div>
               </div>
@@ -221,6 +233,7 @@ export function CustomerAppShell({
             <InstallPwaHint compact />
           </div>
         ) : null}
+        {publicId ? <CustomerConsultReplyBanner publicId={publicId} /> : null}
         {children}
         {!publicId ? (
           <p className="mt-6 text-center text-xs text-slate-400">
@@ -230,17 +243,16 @@ export function CustomerAppShell({
           </p>
         ) : null}
       </main>
-
-      {withBottom ? (
-        <CustomerAccountBottomNav
-          publicId={publicId}
-          active={
-            activeNav === 'catalogo' || activeNav === 'farmacias'
-              ? activeNav
-              : 'cuenta'
-          }
-        />
-      ) : null}
     </div>
+  );
+
+  return (
+    <CustomerAppChrome
+      publicId={publicId}
+      activeNav={activeNav}
+      withBottom={withBottom}
+    >
+      {body}
+    </CustomerAppChrome>
   );
 }

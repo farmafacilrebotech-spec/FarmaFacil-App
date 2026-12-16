@@ -93,7 +93,14 @@ export function collectHubOrderNotices(orders: HubOrderSnapshot[]): {
   activeCount: number;
 } {
   const ready = orders.filter((o) => o.status === 'ready');
-  const expressPending = orders.filter((o) => o.expressQuotePending === true);
+  const expressPending = orders.filter(
+    (o) =>
+      o.expressQuotePending === true &&
+      (o.status === 'request_pending' ||
+        o.status === 'pending_payment' ||
+        o.status === 'preparing' ||
+        o.status === 'ready')
+  );
   return {
     ready,
     expressPending,

@@ -13,6 +13,7 @@ import {
   CUSTOMER_ORDERS_POLL_MS,
   CUSTOMER_ORDERS_SOUND_KEY,
   diffCustomerOrderAlerts,
+  reconcileCustomerOrderAlerts,
   type CustomerOrderAlert,
 } from '@/lib/customer/orders-live';
 import {
@@ -88,30 +89,34 @@ export function CustomerOrdersLiveList({
         previous: prevRef.current,
         next,
       });
-      if (newAlerts.length > 0) {
-        setAlerts((prev) => {
-          const seen = new Set(prev.map((a) => `${a.kind}:${a.orderId}`));
-          const merged = [...prev];
-          for (const a of newAlerts) {
-            const key = `${a.kind}:${a.orderId}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              merged.unshift(a);
-            }
+      setAlerts((prev) => {
+        const seen = new Set(prev.map((a) => `${a.kind}:${a.orderId}`));
+        const merged = [...prev];
+        for (const a of newAlerts) {
+          const key = `${a.kind}:${a.orderId}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.unshift(a);
           }
-          return merged.slice(0, 8);
+        }
+        return reconcileCustomerOrderAlerts({
+          alerts: merged.slice(0, 8),
+          orders: next,
         });
-        if (soundOn) {
-          const played = await playNotificationChime();
-          if (!played) {
-            setSoundHint(
-              'Activa el sonido con «Probar» (bloqueo del navegador).'
-            );
-          }
+      });
+      if (newAlerts.length > 0 && soundOn) {
+        const played = await playNotificationChime();
+        if (!played) {
+          setSoundHint(
+            'Activa el sonido con «Probar» (bloqueo del navegador).'
+          );
         }
       }
     } else {
       primedRef.current = true;
+      setAlerts((prev) =>
+        reconcileCustomerOrderAlerts({ alerts: prev, orders: next })
+      );
     }
     prevRef.current = next;
     setOrders(next);
