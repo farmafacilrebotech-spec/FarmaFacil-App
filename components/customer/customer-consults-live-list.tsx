@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, Loader2, Plus, X } from 'lucide-react';
 
 import {
@@ -21,17 +22,10 @@ import {
   type PharmacistConsultStatus,
   type PharmacistConsultSummary,
 } from '@/lib/kiosk/assistant/consults/types';
-import { diffCustomerConsultSoundAlerts } from '@/lib/customer/consults-live';
 import { LIVE_REFRESH_INTERVALS } from '@/lib/ui/live-refresh';
-import {
-  playNotificationChime,
-  unlockNotificationAudio,
-} from '@/lib/ui/notification-chime';
+import { unlockNotificationAudio } from '@/lib/ui/notification-chime';
 import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
 import { cn } from '@/lib/utils';
-
-const CONSULT_SOUND_KEY = (publicId: string) =>
-  `ff:customer-consults:${publicId}:sound`;
 
 function formatWhen(iso: string): string {
   try {
@@ -98,19 +92,8 @@ export function CustomerConsultsLiveList({
   const draftDirtyRef = React.useRef(false);
   const sendingRef = React.useRef(false);
   const threadPanelRef = React.useRef<HTMLDivElement | null>(null);
-  const prevSoundRef = React.useRef<
-    Array<{ id: string; unreadCount: number }> | null
-  >(null);
-  const soundPrimedRef = React.useRef(false);
-  const [soundOn, setSoundOn] = React.useState(true);
-
-  React.useEffect(() => {
-    try {
-      setSoundOn(localStorage.getItem(CONSULT_SOUND_KEY(publicId)) !== '0');
-    } catch {
-      setSoundOn(true);
-    }
-  }, [publicId]);
+  const searchParams = useSearchParams();
+  const deepConsultId = searchParams?.get('consult')?.trim() || null;
 
   const visible =
     filter === 'all'
@@ -128,30 +111,16 @@ export function CustomerConsultsLiveList({
     }
     setError(null);
     setNeedsAccount(false);
-    const next = result.consults;
-    const snap = next.map((c) => ({
-      id: c.id,
-      unreadCount: Math.max(0, c.unreadCount ?? 0),
-    }));
-    if (soundPrimedRef.current && soundOn) {
-      const alerts = diffCustomerConsultSoundAlerts({
-        previous: prevSoundRef.current,
-        next: snap,
-      });
-      if (alerts.length > 0) {
-        const played = await playNotificationChime();
-        if (!played) {
-          setFlash(
-            'Hay mensajes nuevos. Activa el sonido tocando la pantalla (bloqueo del navegador).'
-          );
-        }
-      }
-    } else {
-      soundPrimedRef.current = true;
-    }
-    prevSoundRef.current = snap;
-    setConsults(next);
-  }, [publicId, soundOn]);
+    // Sonido/avisos globales: CustomerIncomingAlertsHost (CON-05).
+    setConsults(result.consults);
+  }, [publicId]);
+
+  React.useEffect(() => {
+    if (!deepConsultId) return;
+    if (!consults.some((c) => c.id === deepConsultId)) return;
+    setSelectedId(deepConsultId);
+    setThreadOpen(true);
+  }, [deepConsultId, consults]);
 
   const loadThread = React.useCallback(
     async (consultId: string) => {

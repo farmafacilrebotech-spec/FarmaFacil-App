@@ -34,6 +34,23 @@ export async function unlockNotificationAudio(): Promise<boolean> {
   }
 }
 
+/**
+ * Enlaza un desbloqueo global con el primer gesto del usuario
+ * (necesario para avisos fuera del hilo de consulta).
+ */
+export function bindGlobalNotificationAudioUnlock(): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const onGesture = () => {
+    void unlockNotificationAudio();
+  };
+  window.addEventListener('pointerdown', onGesture, { passive: true });
+  window.addEventListener('keydown', onGesture);
+  return () => {
+    window.removeEventListener('pointerdown', onGesture);
+    window.removeEventListener('keydown', onGesture);
+  };
+}
+
 export function isNotificationAudioUnlocked(): boolean {
   return unlockBound && sharedCtx?.state === 'running';
 }

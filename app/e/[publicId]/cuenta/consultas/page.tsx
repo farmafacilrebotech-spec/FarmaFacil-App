@@ -29,13 +29,19 @@ export default async function CustomerConsultasPage({
       <Suspense fallback={null}>
         <CustomerAssistantDeeplink />
       </Suspense>
-      <CustomerConsultsLiveList
-        publicId={publicId}
-        pharmacyName={entry.ok ? entry.pharmacyName : null}
-        initialConsults={listed.ok ? listed.consults : []}
-        initialError={listed.ok ? null : listed.message}
-        requiresAccount={!listed.ok && Boolean(listed.requiresAccount)}
-      />
+      <Suspense
+        fallback={
+          <p className="text-sm text-muted-foreground">Cargando consultas…</p>
+        }
+      >
+        <CustomerConsultsLiveList
+          publicId={publicId}
+          pharmacyName={entry.ok ? entry.pharmacyName : null}
+          initialConsults={listed.ok ? listed.consults : []}
+          initialError={listed.ok ? null : listed.message}
+          requiresAccount={!listed.ok && Boolean(listed.requiresAccount)}
+        />
+      </Suspense>
       <div className="mt-4">
         <Button asChild variant="ghost" className="px-0">
           <Link href={`/e/${publicId}/cuenta`}>← Volver a Mi cuenta</Link>

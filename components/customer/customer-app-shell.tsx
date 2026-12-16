@@ -3,7 +3,7 @@ import { Bell, Settings } from 'lucide-react';
 
 import { BrandLogo, PharmacyLogo } from '@/components/brand';
 import { CustomerAppChrome } from '@/components/customer/customer-app-chrome';
-import { CustomerConsultReplyBanner } from '@/components/customer/customer-consult-reply-banner';
+import { CustomerIncomingAlertsHost } from '@/components/customer/customer-incoming-alerts-host';
 import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
 import { customerGreetingLabel } from '@/lib/customer/account-hub';
@@ -221,7 +221,7 @@ export function CustomerAppShell({
             <InstallPwaHint compact />
           </div>
         ) : null}
-        {publicId ? <CustomerConsultReplyBanner publicId={publicId} /> : null}
+        {publicId ? <CustomerIncomingAlertsHost publicId={publicId} /> : null}
         {children}
         {!publicId ? (
           <p className="mt-6 text-center text-xs text-slate-400">
