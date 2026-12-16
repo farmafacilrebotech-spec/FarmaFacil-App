@@ -26,6 +26,7 @@ import {
   type CommercialQuoteSnapshot,
 } from './quote-types.ts';
 import { COMMERCIAL_QUOTE_TEMPLATE_SOURCE } from './quote-template-source.ts';
+import { COMMERCIAL_QUOTE_LOGO_DATA_URI } from './quote-logo-embedded.ts';
 
 // -----------------------------------------------------------------------------
 // Tipos
@@ -616,11 +617,21 @@ export const QUOTE_LOGO_FILE_NAME = 'farmafacil-mark.png';
 let logoCache: string | null | undefined;
 
 /**
- * Data URI del logotipo oficial. Solo en Node (lectura síncrona);
- * en navegador/edge devuelve null.
+ * Data URI del logotipo oficial.
+ * Preferencia: módulo embebido (fiable en Vercel/PDF). Fallback: fs local.
  */
 export function loadCommercialQuoteLogoDataUri(): string | null {
   if (logoCache !== undefined) return logoCache;
+
+  if (
+    typeof COMMERCIAL_QUOTE_LOGO_DATA_URI === 'string' &&
+    COMMERCIAL_QUOTE_LOGO_DATA_URI.startsWith('data:image/png;base64,') &&
+    COMMERCIAL_QUOTE_LOGO_DATA_URI.length > 1024
+  ) {
+    logoCache = COMMERCIAL_QUOTE_LOGO_DATA_URI;
+    return logoCache;
+  }
+
   try {
     type NodeProc = {
       cwd(): string;
@@ -636,43 +647,16 @@ export function loadCommercialQuoteLogoDataUri(): string | null {
     const candidates = [
       path.join(proc.cwd(), 'public', 'images', 'logos', QUOTE_LOGO_FILE_NAME),
       path.join(proc.cwd(), 'public', 'images', 'logos', 'farmafacil-logo.png'),
-      path.join(
-        proc.cwd(),
-        '.next',
-        'standalone',
-        'public',
-        'images',
-        'logos',
-        QUOTE_LOGO_FILE_NAME
-      ),
-      path.join(
-        proc.cwd(),
-        '.next',
-        'standalone',
-        'public',
-        'images',
-        'logos',
-        'farmafacil-logo.png'
-      ),
-      path.join(proc.cwd(), 'public', 'images', 'logos', 'farmafacil-mark.png'),
     ];
     for (const file of candidates) {
       try {
         if (!fs.existsSync(file)) continue;
         const raw = fs.readFileSync(file);
-        // Evitar JPEG/PNG corruptos o placeholders vacíos (< 1 KB).
         if (!raw || raw.length < 1024) continue;
-        const lower = file.toLowerCase();
-        if (lower.endsWith('.svg')) {
-          logoCache = `data:image/svg+xml;base64,${raw.toString('base64')}`;
-        } else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
-          logoCache = `data:image/jpeg;base64,${raw.toString('base64')}`;
-        } else {
-          logoCache = `data:image/png;base64,${raw.toString('base64')}`;
-        }
+        logoCache = `data:image/png;base64,${raw.toString('base64')}`;
         return logoCache;
       } catch {
-        // probar siguiente ruta
+        /* siguiente */
       }
     }
     logoCache = null;
@@ -691,10 +675,11 @@ export function renderCommercialQuoteHtml(
   options: RenderCommercialQuoteOptions = {}
 ): string {
   const { nodes, macros } = getParsedTemplate();
+  // Nunca usar ruta pública relativa en PDF (Chromium no tiene sesión/host).
   const logo =
     options.logoSrc ??
     loadCommercialQuoteLogoDataUri() ??
-    QUOTE_LOGO_PUBLIC_PATH;
+    COMMERCIAL_QUOTE_LOGO_DATA_URI;
   return renderNodes(
     nodes,
     { ...(data as unknown as Scope), logo_src: logo },
