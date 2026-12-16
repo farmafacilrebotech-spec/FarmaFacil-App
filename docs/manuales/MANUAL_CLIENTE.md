@@ -1,11 +1,11 @@
 # Manual de usuario — Cliente (pilotos)
 
-**Versión documentada:** producción `https://app.farmafacil.solutions`  
-**Baseline:** `origin/main` (PR #13 etiquetas Mis pedidos).  
+**Versión documentada:** STAGING `https://farmafacil-staging.vercel.app` (producción solo tras validación).  
+**Actualizado:** 2026-12-16.  
 **Audiencia:** clientes finales (QR, web, PWA).  
 **Índice:** [INDICE_PANTALLAS.md](INDICE_PANTALLAS.md) · **Pruebas:** [../pruebas/PLAN_MAESTRO_PRUEBAS.md](../pruebas/PLAN_MAESTRO_PRUEBAS.md)
 
-Solo funcionalidades **publicadas**. Lo pendiente de prueba está al final.
+Flujos vigentes en STAGING. Lo pendiente de prueba está al final.
 
 > Use `publicId` en `/e/[publicId]/…`. El panel profesional `/f/[pharmacyId]/…` no es para clientes.
 
@@ -107,6 +107,24 @@ SCR-CLI-010 · **TC-CLI-032**
 
 **TC-CLI-040/041** · **TC-CLI-050**
 
+En la PWA instalada, si hay una versión nueva aparece el aviso **«Nueva versión disponible» → Actualizar**. No hace falta reinstalar ni cerrar sesión. En **Mi perfil** se muestra la versión/build y si estás en PWA o navegador (útil para QA).
+
+---
+
+## 14. Navegación, asistente y consultas al farmacéutico (STAGING)
+
+Disponible en STAGING (`farmafacil-staging`). Pendiente de validación en farmacia (15/12/2026) antes de producción.
+
+1. Barra inferior: **Catálogo | Farmacias | Asistente | Cuenta**. El asistente (turquesa) se abre desde cualquier pantalla del área cliente con farmacia seleccionada.
+2. **Asistente virtual**: ayuda automatizada (catálogo, información). No sustituye al farmacéutico.
+3. **Consultar al farmacéutico**: mensaje directo a un profesional. No comparte el historial de la IA; solo el texto que envíes. No es atención urgente.
+4. **Mis consultas** (`/e/[publicId]/cuenta/consultas`): listado con número, farmacia, estado, último mensaje, fecha/hora e indicador de no leídos. Botón **+ Nueva consulta al farmacéutico** sin pasar por el catálogo ni por la IA.
+5. Conversación bidireccional: la primera respuesta no cierra la consulta. Puedes continuar, finalizar o reabrir según el estado.
+6. Estados visibles: si el último mensaje es tuyo → **Pendiente de respuesta**; si responde la farmacia → **Respondida** (el hilo sigue abierto). Solo **Finalizar** cierra la consulta (salvo caducidad).
+7. En hilos largos, la vista abre en los mensajes recientes. Si estás leyendo mensajes antiguos y llega uno nuevo, verás **Nuevos mensajes ↓**.
+8. Con la app abierta, las respuestas nuevas se actualizan solas (pausa en segundo plano; al volver a la app se refresca). Aviso visual y **sonoro** ante mensaje nuevo del farmacéutico (respeta silencio del dispositivo y permisos del navegador). Un aviso discreto aparece si estás en otra sección (sin mostrar el contenido del mensaje).
+9. La farmacia activa se identifica en cabecera (nombre + logo) sin cambiar tus datos globales de cliente.
+
 ---
 
 ## Pendiente
@@ -115,4 +133,5 @@ SCR-CLI-010 · **TC-CLI-032**
 |---|---|
 | Valoración / confirmación importe / preparación / cobro / entrega | Pendiente E2E |
 | TC-CLI-033 token invitado | Pendiente |
+| Circuito consultas bidireccionales + nav Asistente | STAGING — pruebas farmacia 15/12/2026 |
 | Redacción manual fina de PNG públicos (si se requiere pixel-perfect) | Bandas aplicadas; originales en `evidencias/interno` |

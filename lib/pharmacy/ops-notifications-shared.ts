@@ -9,6 +9,12 @@ export type OpsNotificationItem = {
   createdAt: string;
   /** Aún requiere atención operativa (pedido solicitud / consulta pendiente). */
   actionable: boolean;
+  /**
+   * Clave de aviso sonoro (p. ej. consult:{id}:{lastMessageAt}).
+   * Permite re-sonar ante un mensaje nuevo en la misma consulta.
+   * Si falta, se usa `id`.
+   */
+  soundKey?: string;
 };
 
 export type OpsNotificationSnapshot = {

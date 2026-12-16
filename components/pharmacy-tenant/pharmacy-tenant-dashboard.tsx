@@ -21,7 +21,37 @@ import { KpiCard } from '@/components/shared/kpi-card';
 import { EmptyState } from '@/components/shared/empty-state';
 import { Card } from '@/components/ui/card';
 
-const EMPTY_TREND = [0, 0, 0, 0, 0, 0, 0, 0];
+function formatMoney(amount: number): string {
+  try {
+    return new Intl.NumberFormat('es-ES', {
+      style: 'currency',
+      currency: 'EUR',
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} €`;
+  }
+}
+
+function formatWhen(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('es-ES', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+      timeZone: 'Europe/Madrid',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  request_pending: 'Pendiente',
+  pending_payment: 'Pago pendiente',
+  preparing: 'En preparación',
+  ready: 'Listo',
+  delivered: 'Entregado',
+  cancelled: 'Cancelado',
+};
 
 export function PharmacyTenantDashboard({
   context,
@@ -70,6 +100,26 @@ export function PharmacyTenantDashboard({
     },
   ];
 
+  const clientsValue =
+    stats.linkedClients == null ? '—' : String(stats.linkedClients);
+  const clientsHint =
+    stats.linkedClients == null
+      ? 'Dato no disponible'
+      : stats.linkedClients === 0
+        ? 'Cero clientes vinculados (dato real)'
+        : 'Vinculados a esta farmacia';
+
+  const revenueValue =
+    stats.farmafacilPaidAmount == null
+      ? '—'
+      : formatMoney(stats.farmafacilPaidAmount);
+  const revenueHint =
+    stats.farmafacilPaidAmount == null
+      ? 'Dato no disponible'
+      : stats.farmafacilPaidAmount === 0
+        ? 'Sin cobros FarmaFácil registrados'
+        : 'Solo pedidos cobrados vía FarmaFácil (QR/app/kiosko)';
+
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 space-y-8">
       <PageHeader
@@ -78,49 +128,51 @@ export function PharmacyTenantDashboard({
       />
 
       <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        Pedidos de hoy incluyen solicitudes del catálogo QR. Productos = ítems
-        activos del catálogo de esta farmacia (p. ej. genéricos del piloto), no
-        un inventario de almacén. Clientes = perfiles con pedidos vinculados a
-        esta farmacia.
+        Datos aislados de esta farmacia. «Pedidos hoy» ≠ «Pendientes de
+        atención». La facturación FarmaFácil no incluye ventas ajenas a la
+        aplicación.
       </p>
 
       {stats.partialError ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           Algunos indicadores no se han podido actualizar. Revisa pedidos y
-          catálogo en sus secciones.
+          catálogo en sus secciones. «—» indica dato no disponible, no cero.
         </p>
       ) : null}
 
-      <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
         <KpiCard
           label="Pedidos hoy"
           value={String(stats.ordersToday)}
-          delta={0}
-          trend={EMPTY_TREND}
+          hint="Creados hoy (todos los estados)"
           icon="today"
           className="min-w-0"
         />
         <KpiCard
+          label="Pendientes de atención"
+          value={String(stats.pendingOrders)}
+          hint="Solicitudes request_pending (cualquier día)"
+          icon="orders"
+          className="min-w-0"
+        />
+        <KpiCard
           label="Clientes"
-          value="—"
-          delta={0}
-          trend={EMPTY_TREND}
+          value={clientsValue}
+          hint={clientsHint}
           icon="clients"
           className="min-w-0"
         />
         <KpiCard
           label="Productos en catálogo"
           value={String(stats.activeProducts)}
-          delta={0}
-          trend={EMPTY_TREND}
+          hint="Ítems activos de esta farmacia"
           icon="products"
           className="min-w-0"
         />
         <KpiCard
-          label="Facturación"
-          value="—"
-          delta={0}
-          trend={EMPTY_TREND}
+          label="Operaciones FarmaFácil"
+          value={revenueValue}
+          hint={revenueHint}
           icon="revenue"
           className="min-w-0"
         />
@@ -133,30 +185,47 @@ export function PharmacyTenantDashboard({
               Actividad reciente
             </h3>
             <p className="text-xs text-muted-foreground">
-              Pedidos y movimientos de esta farmacia
+              Últimos pedidos de esta farmacia
             </p>
           </div>
           <div className="p-4">
-            {stats.ordersToday > 0 ? (
-              <div className="rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm text-foreground">
-                Hay {stats.ordersToday} pedido
-                {stats.ordersToday === 1 ? '' : 's'} creado
-                {stats.ordersToday === 1 ? '' : 's'} hoy (incluye solicitudes
-                QR). Ábrelos en{' '}
-                <Link
-                  href={tenantHref(pharmacyId, 'pedidos')}
-                  className="font-medium text-primary underline-offset-2 hover:underline"
-                >
-                  Pedidos
-                </Link>
-                .
-              </div>
-            ) : (
+            {stats.recentOrders.length === 0 ? (
               <EmptyState
                 icon={Package}
                 title="Sin actividad todavía"
-                description="Cuando haya pedidos y movimientos reales, aparecerán aquí."
+                description="Cuando haya pedidos reales de esta farmacia, aparecerán aquí."
               />
+            ) : (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {stats.recentOrders.map((o) => (
+                  <li key={o.id}>
+                    <Link
+                      href={`${tenantHref(pharmacyId, 'pedidos')}?order=${encodeURIComponent(o.id)}`}
+                      className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm transition hover:bg-muted/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground">
+                          #{o.displayNumber || o.id.slice(0, 8)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatWhen(o.createdAt)}
+                          {o.source ? ` · ${o.source}` : ''}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-xs font-medium text-foreground">
+                          {STATUS_LABEL[o.status] ?? o.status}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {o.totalAmount == null
+                            ? '—'
+                            : formatMoney(o.totalAmount)}
+                        </p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </Card>

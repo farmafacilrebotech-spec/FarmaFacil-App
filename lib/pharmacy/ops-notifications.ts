@@ -98,14 +98,18 @@ export async function getPharmacyOpsNotificationSnapshot(
         const row = raw as Record<string, unknown>;
         const id = String(row.id);
         const code = String(row.display_code ?? id.slice(0, 8));
+        const lastAt = String(
+          row.last_message_at ?? row.created_at ?? new Date().toISOString()
+        );
         items.push({
           id: `consult:${id}`,
           kind: 'new_consult',
-          title: `Nueva consulta ${code}`,
-          subtitle: 'Pendiente de respuesta',
+          title: `Consulta ${code}`,
+          subtitle: 'Pendiente de respuesta del farmacéutico',
           href: `/f/${pharmacyId}/consultas`,
-          createdAt: String(row.created_at),
+          createdAt: lastAt,
           actionable: true,
+          soundKey: `consult:${id}:${lastAt}`,
         });
       }
     }

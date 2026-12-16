@@ -83,23 +83,27 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
   }, [pharmacyId]);
 
   React.useEffect(() => {
-    const nextIds = new Set(snapshot.items.map((i) => i.id));
+    // soundKey permite re-avisar ante un mensaje nuevo en la misma consulta.
+    const nextSoundKeys = new Set(
+      snapshot.items.map((i) => i.soundKey ?? i.id)
+    );
     if (primedRef.current && soundOn) {
       const newcomers: string[] = [];
-      for (const id of Array.from(nextIds)) {
+      for (const item of snapshot.items) {
+        const soundKey = item.soundKey ?? item.id;
         if (
-          !knownIdsRef.current.has(id) &&
-          !readIds.has(id) &&
-          !soundedIdsRef.current.has(id)
+          !knownIdsRef.current.has(soundKey) &&
+          !readIds.has(item.id) &&
+          !soundedIdsRef.current.has(soundKey)
         ) {
-          newcomers.push(id);
+          newcomers.push(soundKey);
         }
       }
       if (newcomers.length > 0) {
         void (async () => {
           const played = await playNotificationChime();
           if (played) {
-            for (const id of newcomers) soundedIdsRef.current.add(id);
+            for (const key of newcomers) soundedIdsRef.current.add(key);
             saveIdSet(SOUNDED_KEY(pharmacyId), soundedIdsRef.current);
             setSoundHint(null);
           } else {
@@ -110,7 +114,7 @@ export function OpsNotificationsBell({ pharmacyId }: { pharmacyId: string }) {
         })();
       }
     }
-    knownIdsRef.current = nextIds;
+    knownIdsRef.current = nextSoundKeys;
     primedRef.current = true;
   }, [snapshot.items, soundOn, readIds, pharmacyId]);
 

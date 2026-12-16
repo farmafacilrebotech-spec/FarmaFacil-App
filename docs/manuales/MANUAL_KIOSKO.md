@@ -1,8 +1,8 @@
 # Manual de instalación y uso del Kiosko — FarmaFácil
 
-**Estado:** en preparación  
-**Versión documentada:** pendiente de alinear con `main` + app Android  
-**Fecha:** 2026-11-12
+**Estado:** en preparación — **no marcado como terminado** hasta validar el dispositivo físico.  
+**Versión documentada:** pendiente de alinear con STAGING + app Android  
+**Fecha:** 2026-12-16
 
 ## Objetivo
 

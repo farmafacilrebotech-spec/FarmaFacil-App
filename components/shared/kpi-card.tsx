@@ -44,6 +44,7 @@ import { Sparkline } from './sparkline';
 export function KpiCard({
   label,
   value,
+  hint,
   delta,
   trend,
   icon,
@@ -51,11 +52,19 @@ export function KpiCard({
 }: {
   label: string;
   value: string;
-  delta: number;
-  trend: number[];
+  /** Texto auxiliar (p. ej. «dato no disponible»). */
+  hint?: string | null;
+  /** Solo mostrar variación si hay serie real. */
+  delta?: number | null;
+  /** Solo mostrar sparkline si hay serie real. */
+  trend?: number[] | null;
   icon: IconType;
   className?: string;
 }) {
+  const showDelta = delta != null && Number.isFinite(delta);
+  const showTrend =
+    Array.isArray(trend) && trend.length > 1 && trend.some((n) => n !== 0);
+
   return (
     <div
       className={cn(
@@ -78,7 +87,7 @@ export function KpiCard({
             {iconPaths[icon]}
           </svg>
         </div>
-        <DeltaBadge delta={delta} />
+        {showDelta ? <DeltaBadge delta={delta!} /> : null}
       </div>
       <div className="mt-4 flex min-w-0 items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -88,14 +97,20 @@ export function KpiCard({
           <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
             {value}
           </p>
+          {hint ? (
+            <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+              {hint}
+            </p>
+          ) : null}
         </div>
-        {/* Sparkline solo cuando hay ancho de tarjeta suficiente (modo 3/6 cols) */}
-        <Sparkline
-          data={trend}
-          width={80}
-          height={32}
-          className="hidden shrink-0 xl:block"
-        />
+        {showTrend ? (
+          <Sparkline
+            data={trend!}
+            width={80}
+            height={32}
+            className="hidden shrink-0 xl:block"
+          />
+        ) : null}
       </div>
     </div>
   );

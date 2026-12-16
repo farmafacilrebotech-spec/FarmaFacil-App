@@ -25,12 +25,29 @@ export async function HelpDocView({
       'Este manual está en preparación. Cuando exista contenido publicado se mostrará aquí.';
   } else {
     try {
-      const abs = path.join(process.cwd(), doc.repoPath);
       // Solo rutas bajo docs/
       if (!doc.repoPath.startsWith('docs/')) {
         throw new Error('Ruta de documentación no permitida.');
       }
-      body = await readFile(abs, 'utf8');
+      const candidates = [
+        path.join(process.cwd(), doc.repoPath),
+        // Vercel / NFT a veces resuelve desde el root del monorepo o .next
+        path.join(process.cwd(), '..', doc.repoPath),
+        path.join(process.cwd(), '../../', doc.repoPath),
+      ];
+      let loaded = false;
+      for (const abs of candidates) {
+        try {
+          body = await readFile(abs, 'utf8');
+          loaded = true;
+          break;
+        } catch {
+          /* try next */
+        }
+      }
+      if (!loaded) {
+        throw new Error('manual missing in deploy bundle');
+      }
     } catch {
       loadError =
         'No se pudo cargar el documento. Comprueba que el archivo existe en el despliegue.';

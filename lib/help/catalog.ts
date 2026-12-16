@@ -44,7 +44,7 @@ export const HELP_DOCS: readonly HelpDoc[] = [
     audiences: ['sa_total', 'sa_soporte', 'pharmacy_admin'],
     repoPath: 'docs/manuales/MANUAL_FARMACIA.md',
     module: 'farmacia',
-    updatedAt: '2026-11-05',
+    updatedAt: '2026-12-16',
     status: 'published',
   },
   {
@@ -54,17 +54,18 @@ export const HELP_DOCS: readonly HelpDoc[] = [
     audiences: ['sa_total', 'sa_soporte', 'pharmacy_admin', 'customer'],
     repoPath: 'docs/manuales/MANUAL_CLIENTE.md',
     module: 'cliente',
-    updatedAt: '2026-11-05',
+    updatedAt: '2026-12-16',
     status: 'published',
   },
   {
     id: 'manual-kiosko',
     title: 'Manual del Kiosko',
-    summary: 'Instalación y uso del kiosko (en preparación).',
+    summary:
+      'Instalación y uso del kiosko (en preparación; pendiente de validación en dispositivo físico).',
     audiences: ['sa_total', 'sa_soporte', 'pharmacy_admin'],
     repoPath: 'docs/manuales/MANUAL_KIOSKO.md',
     module: 'kiosko',
-    updatedAt: '2026-11-12',
+    updatedAt: '2026-12-16',
     status: 'planned',
   },
   {

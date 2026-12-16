@@ -3,20 +3,27 @@
 import * as React from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 
+import { ConsultThreadScroller } from '@/components/assistant/consult-thread-scroller';
 import {
+  getPharmacyAssistantConsultThreadAction,
   getPharmacyAssistantPendingConsultCountAction,
   listPharmacyAssistantConsultsAction,
+  reopenPharmacyAssistantConsultAction,
   replyPharmacyAssistantConsultAction,
   resolvePharmacyAssistantConsultAction,
 } from '@/app/f/[pharmacyId]/asistente/consultas/actions';
+import { useOpsNotifications } from '@/components/pharmacy-tenant/ops-notifications-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   CONSULT_DASHBOARD_POLL_MS,
+  consultStatusLabel,
+  type PharmacistConsultMessage,
   type PharmacistConsultStatus,
   type PharmacistConsultSummary,
 } from '@/lib/kiosk/assistant/consults/types';
+import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
 import { cn } from '@/lib/utils';
 
 const STATUS_FILTERS: Array<{
@@ -24,9 +31,9 @@ const STATUS_FILTERS: Array<{
   label: string;
 }> = [
   { value: 'all', label: 'Todas' },
-  { value: 'pending', label: 'Pendientes' },
+  { value: 'pending', label: 'Pend. respuesta' },
   { value: 'answered', label: 'Respondidas' },
-  { value: 'resolved', label: 'Resueltas' },
+  { value: 'resolved', label: 'Finalizadas' },
   { value: 'expired', label: 'Caducadas' },
 ];
 
@@ -42,21 +49,6 @@ function statusBadgeClass(status: PharmacistConsultStatus): string {
       return 'bg-slate-100 text-slate-700 border-slate-200';
     default:
       return '';
-  }
-}
-
-function statusLabel(status: PharmacistConsultStatus): string {
-  switch (status) {
-    case 'pending':
-      return 'Pendiente';
-    case 'answered':
-      return 'Respondida';
-    case 'resolved':
-      return 'Resuelta';
-    case 'expired':
-      return 'Caducada';
-    default:
-      return status;
   }
 }
 
@@ -93,18 +85,25 @@ export function PharmacyAssistantConsultsPanel({
       initialConsults[0]?.id ??
       null
   );
+  const [messages, setMessages] = React.useState<PharmacistConsultMessage[]>(
+    []
+  );
   const [reply, setReply] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const replyDirtyRef = React.useRef(false);
+  const { refresh: refreshOps } = useOpsNotifications();
 
   const visible =
     filter === 'all' ? consults : consults.filter((c) => c.status === filter);
-  const selectedInFilter = visible.find((c) => c.id === selectedId) ?? null;
-  const selected = selectedInFilter;
+  // Detalle desde la lista completa: tras responder (pending→answered)
+  // el filtro «Pend. respuesta» no debe desmontar el hilo.
+  const selected = consults.find((c) => c.id === selectedId) ?? null;
+  const sendingRef = React.useRef(false);
 
-  async function refresh() {
-    setError(null);
+  const refresh = React.useCallback(async (opts?: { clearError?: boolean }) => {
+    if (opts?.clearError) setError(null);
     const [listed, counted] = await Promise.all([
       listPharmacyAssistantConsultsAction(pharmacyId, { limit: 80 }),
       getPharmacyAssistantPendingConsultCountAction(pharmacyId),
@@ -115,54 +114,117 @@ export function PharmacyAssistantConsultsPanel({
     }
     setConsults(listed.consults);
     if (counted.ok) setPendingCount(counted.count);
-  }
+    // Alinea menú lateral / campana con la bandeja (misma fuente pending).
+    void refreshOps();
+  }, [pharmacyId, refreshOps]);
+
+  const loadThread = React.useCallback(
+    async (consultId: string) => {
+      const result = await getPharmacyAssistantConsultThreadAction(
+        pharmacyId,
+        consultId,
+        { markRead: true }
+      );
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setMessages(result.messages);
+      setConsults((prev) =>
+        prev.map((c) =>
+          c.id === consultId
+            ? { ...c, unreadCount: 0, status: result.consult.status }
+            : c
+        )
+      );
+    },
+    [pharmacyId]
+  );
+
+  useLiveRefresh({
+    onRefresh: async () => {
+      if (sendingRef.current || busy || replyDirtyRef.current) return;
+      await refresh();
+      if (selectedId) await loadThread(selectedId);
+    },
+    intervalMs: CONSULT_DASHBOARD_POLL_MS,
+    enabled: !busy,
+    runOnMount: false,
+  });
 
   React.useEffect(() => {
-    const id = window.setInterval(() => {
-      void refresh();
-    }, CONSULT_DASHBOARD_POLL_MS);
-    return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- poll estable
-  }, [pharmacyId]);
+    // Solo auto-seleccionar si no hay selección o la actual ya no existe.
+    if (selectedId && consults.some((c) => c.id === selectedId)) return;
+    const next =
+      visible.find((c) => c.status === 'pending')?.id ??
+      visible[0]?.id ??
+      consults[0]?.id ??
+      null;
+    setSelectedId(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, consults.map((c) => c.id).join('|')]);
 
   React.useEffect(() => {
-    if (!selectedInFilter) {
-      setSelectedId(visible[0]?.id ?? null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- al cambiar filtro
-  }, [filter, visible.map((c) => c.id).join(',')]);
-
-  React.useEffect(() => {
-    if (!selected) {
-      setReply('');
+    if (!selectedId) {
+      setMessages([]);
       return;
     }
-    setReply(selected.pharmacistReply ?? '');
-  }, [selected?.id, selected?.pharmacistReply]);
+    // No vaciar el borrador en cada remount de loadThread: solo al cambiar de consulta.
+    replyDirtyRef.current = false;
+    setReply('');
+    setMessage(null);
+    void loadThread(selectedId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar id
+  }, [selectedId]);
 
   async function sendReply() {
-    if (!selected || !canManage) return;
+    if (!selected || !canManage) {
+      setError('No se puede enviar: selecciona una consulta abierta.');
+      return;
+    }
+    const text = reply.trim();
+    if (!text) {
+      setError('Escribe un mensaje antes de enviarlo.');
+      return;
+    }
+    if (sendingRef.current || busy) return;
+    sendingRef.current = true;
     setBusy(true);
     setMessage(null);
     setError(null);
-    const result = await replyPharmacyAssistantConsultAction({
-      pharmacyId,
-      consultId: selected.id,
-      reply,
-    });
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    try {
+      const result = await replyPharmacyAssistantConsultAction({
+        pharmacyId,
+        consultId: selected.id,
+        reply: text,
+      });
+      if (!result.ok) {
+        // Conservar el texto escrito ante error.
+        setError(result.error);
+        return;
+      }
+      replyDirtyRef.current = false;
+      setReply('');
+      // Mantener la conversación visible aunque salga del filtro pending.
+      setConsults((prev) =>
+        prev.map((c) =>
+          c.id === selected.id ? { ...c, status: result.status } : c
+        )
+      );
+      if (filter === 'pending') setFilter('all');
+      setMessage(
+        result.late
+          ? 'Mensaje guardado (ventana kiosko vencida). En portal se conserva.'
+          : 'Mensaje enviado. La consulta sigue abierta hasta finalizarla.'
+      );
+      await refresh();
+      await loadThread(selected.id);
+    } catch {
+      setError('No se pudo enviar el mensaje. Revisa la conexión e inténtalo de nuevo.');
+    } finally {
+      sendingRef.current = false;
+      setBusy(false);
     }
-        setMessage(
-      result.late
-        ? 'Respuesta guardada fuera de ventana de entrega al kiosko (el cliente en kiosko ya no la verá en pantalla). En portal se conserva según retención.'
-        : selected?.channel === 'customer_portal'
-          ? 'Respuesta enviada. El cliente la verá en Mis consultas.'
-          : 'Respuesta registrada (legado kiosko).'
-    );
-    await refresh();
   }
 
   async function markResolved() {
@@ -180,10 +242,35 @@ export function PharmacyAssistantConsultsPanel({
       return;
     }
     setMessage(
-      result.unchanged ? 'Ya estaba resuelta.' : 'Consulta marcada como resuelta.'
+      result.unchanged ? 'Ya estaba finalizada.' : 'Consulta finalizada.'
     );
     await refresh();
   }
+
+  async function reopen() {
+    if (!selected || !canManage) return;
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    const result = await reopenPharmacyAssistantConsultAction({
+      pharmacyId,
+      consultId: selected.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setMessage(result.unchanged ? 'Ya estaba abierta.' : 'Consulta reabierta.');
+    await refresh();
+    await loadThread(selected.id);
+  }
+
+  const canWrite =
+    canManage &&
+    selected != null &&
+    selected.status !== 'resolved' &&
+    selected.status !== 'expired';
 
   return (
     <div className="space-y-4">
@@ -259,26 +346,24 @@ export function PharmacyAssistantConsultsPanel({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-foreground">
                         {c.displayCode}
+                        {(c.unreadCount ?? 0) > 0 ? (
+                          <span className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
+                            {c.unreadCount}
+                          </span>
+                        ) : null}
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        <Badge variant="outline" className="text-[10px]">
-                          {c.channel === 'customer_portal'
-                            ? 'Portal'
-                            : 'Kiosko'}
-                        </Badge>
-                        <Badge
-                          variant="outline"
-                          className={statusBadgeClass(c.status)}
-                        >
-                          {statusLabel(c.status)}
-                        </Badge>
-                      </div>
+                      <Badge
+                        variant="outline"
+                        className={statusBadgeClass(c.status)}
+                      >
+                        {consultStatusLabel(c.status)}
+                      </Badge>
                     </div>
                     <p className="line-clamp-2 text-sm text-muted-foreground">
-                      {c.clientMessage}
+                      {c.lastMessagePreview || c.clientMessage}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {formatWhen(c.createdAt)}
+                      {formatWhen(c.lastMessageAt || c.createdAt)}
                     </p>
                   </button>
                 </li>
@@ -290,7 +375,7 @@ export function PharmacyAssistantConsultsPanel({
         <Card className="space-y-4 p-4">
           {!selected ? (
             <p className="text-sm text-muted-foreground">
-              Selecciona una consulta para ver el detalle.
+              Selecciona una consulta para ver la conversación.
             </p>
           ) : (
             <>
@@ -300,132 +385,101 @@ export function PharmacyAssistantConsultsPanel({
                     {selected.displayCode}
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Canal:{' '}
                     {selected.channel === 'customer_portal'
                       ? 'Área cliente'
                       : 'Kiosko (legado)'}{' '}
-                    · Recibida {formatWhen(selected.createdAt)} (hora Madrid)
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {selected.channel === 'customer_portal'
-                      ? 'Ventana de respuesta'
-                      : 'Caducidad entrega kiosko'}
-                    : {formatWhen(selected.expiresAt)}
+                    · {formatWhen(selected.createdAt)}
                   </p>
                 </div>
                 <Badge
                   variant="outline"
                   className={statusBadgeClass(selected.status)}
                 >
-                  {statusLabel(selected.status)}
+                  {consultStatusLabel(selected.status)}
                 </Badge>
               </div>
 
-              <div>
-                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Mensaje del cliente
-                </p>
-                <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-foreground">
-                  {selected.clientMessage}
-                </p>
-              </div>
-
-              {selected.pharmacistReply ? (
-                <div>
-                  <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Respuesta
-                    {selected.answeredByName
-                      ? ` · ${selected.answeredByName}`
-                      : ''}
-                    {selected.answeredAt
-                      ? ` · ${formatWhen(selected.answeredAt)}`
-                      : ''}
-                  </p>
-                  <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-950">
-                    {selected.pharmacistReply}
-                  </p>
-                </div>
-              ) : null}
-
-              <div>
-                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Historial de estados
-                </p>
-                <ul className="space-y-1 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">
-                  <li>Recibida · {formatWhen(selected.createdAt)}</li>
-                  {selected.answeredAt ? (
-                    <li>
-                      Respondida · {formatWhen(selected.answeredAt)}
-                      {selected.answeredByName
-                        ? ` · ${selected.answeredByName}`
-                        : ''}
-                    </li>
-                  ) : null}
-                  {selected.resolvedAt ? (
-                    <li>Resuelta · {formatWhen(selected.resolvedAt)}</li>
-                  ) : null}
-                  {selected.status === 'expired' ? (
-                    <li>Caducada · ventana hasta {formatWhen(selected.expiresAt)}</li>
-                  ) : (
-                    <li>
-                      Ventana activa hasta {formatWhen(selected.expiresAt)}{' '}
-                      (Europe/Madrid)
-                    </li>
-                  )}
-                </ul>
-              </div>
+              <ConsultThreadScroller
+                messages={messages}
+                perspective="pharmacy"
+              />
 
               <div>
                 <label
                   htmlFor="consult-reply"
                   className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground"
                 >
-                  {selected.channel === 'customer_portal'
-                    ? 'Respuesta al cliente'
-                    : 'Respuesta (legado kiosko)'}
+                  Nuevo mensaje
                 </label>
                 <textarea
                   id="consult-reply"
-                  rows={5}
+                  rows={4}
                   value={reply}
-                  disabled={!canManage || busy || selected.status === 'resolved'}
-                  onChange={(e) => setReply(e.target.value)}
+                  disabled={!canWrite || busy}
+                  onChange={(e) => {
+                    replyDirtyRef.current = true;
+                    setReply(e.target.value);
+                  }}
                   maxLength={2000}
                   placeholder="Respuesta clara y breve. Evita datos personales."
                   className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
                 />
               </div>
 
+              {error ? (
+                <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  {error}
+                </p>
+              ) : null}
+              {message ? (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+                  {message}
+                </p>
+              ) : null}
+
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
-                  disabled={
-                    !canManage ||
-                    busy ||
-                    !reply.trim() ||
-                    selected.status === 'resolved'
-                  }
+                  disabled={!canWrite || busy || !reply.trim()}
                   onClick={() => void sendReply()}
+                  aria-busy={busy}
                 >
                   {busy ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   ) : null}
-                  Enviar respuesta
+                  {busy ? 'Enviando…' : 'Enviar mensaje'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={
-                    !canManage ||
-                    busy ||
-                    selected.status === 'resolved' ||
-                    selected.status === 'pending'
-                  }
-                  onClick={() => void markResolved()}
-                >
-                  Marcar resuelta
-                </Button>
+                {selected.status === 'resolved' ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canManage || busy}
+                    onClick={() => void reopen()}
+                  >
+                    Reabrir
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      !canManage || busy || selected.status === 'expired'
+                    }
+                    onClick={() => void markResolved()}
+                    title="Finaliza la consulta sin enviar otro mensaje"
+                  >
+                    Finalizar
+                  </Button>
+                )}
               </div>
+              {canManage &&
+              selected.status !== 'resolved' &&
+              selected.status !== 'expired' ? (
+                <p className="text-xs text-muted-foreground">
+                  «Finalizar» cierra la consulta sin necesidad de escribir otro
+                  mensaje. El historial se conserva y podrás reabrirla después.
+                </p>
+              ) : null}
 
               {!canManage ? (
                 <p className="text-sm text-muted-foreground">

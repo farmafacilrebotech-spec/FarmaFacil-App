@@ -93,7 +93,7 @@ export function PharmacyCatalogView({
   const [debouncedQuery, setDebouncedQuery] = React.useState('');
   const [category, setCategory] = React.useState('all');
   const [status, setStatus] = React.useState<
-    'all' | 'active' | 'inactive' | 'pending'
+    'all' | 'active' | 'inactive' | 'pending' | 'uncategorized'
   >('all');
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<PharmacyProduct | null>(null);
@@ -408,10 +408,17 @@ export function PharmacyCatalogView({
             <Select
               value={status}
               onValueChange={(v) =>
-                setStatus(v as 'all' | 'active' | 'inactive' | 'pending')
+                setStatus(
+                  v as
+                    | 'all'
+                    | 'active'
+                    | 'inactive'
+                    | 'pending'
+                    | 'uncategorized'
+                )
               }
             >
-              <SelectTrigger className="w-full sm:w-[180px]">
+              <SelectTrigger className="w-full sm:w-[200px]">
                 <SelectValue placeholder="Estado" />
               </SelectTrigger>
               <SelectContent>
@@ -419,6 +426,7 @@ export function PharmacyCatalogView({
                 <SelectItem value="active">Activos</SelectItem>
                 <SelectItem value="inactive">Archivados</SelectItem>
                 <SelectItem value="pending">Pend. clasificar</SelectItem>
+                <SelectItem value="uncategorized">Sin categoría</SelectItem>
               </SelectContent>
             </Select>
             {!isGeneric ? (
@@ -579,9 +587,12 @@ export function PharmacyCatalogView({
                         </TableCell>
                         <TableCell className="hidden md:table-cell">
                           <div className="space-y-0.5 text-xs text-muted-foreground">
+                            {p.nationalCode ? <p>CN: {p.nationalCode}</p> : null}
                             {p.sku ? <p>SKU: {p.sku}</p> : null}
                             {p.ean ? <p>EAN: {p.ean}</p> : null}
-                            {!p.sku && !p.ean ? <p>—</p> : null}
+                            {!p.nationalCode && !p.sku && !p.ean ? (
+                              <p>—</p>
+                            ) : null}
                           </div>
                         </TableCell>
                         <TableCell className="hidden lg:table-cell">
@@ -604,9 +615,16 @@ export function PharmacyCatalogView({
                           </>
                         ) : (
                           <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
-                            {p.availabilityStatus === 'confirm_with_pharmacy'
-                              ? 'Confirmar en farmacia'
-                              : p.availabilityStatus ?? '—'}
+                            {p.availabilityStatus === 'available'
+                              ? 'En stock'
+                              : p.availabilityStatus === 'on_request'
+                                ? 'Disponible bajo pedido'
+                                : p.availabilityStatus ===
+                                    'confirm_with_pharmacy'
+                                  ? 'Consultar disponibilidad'
+                                  : p.availabilityStatus === 'unavailable'
+                                    ? 'No disponible'
+                                    : p.availabilityStatus ?? '—'}
                           </TableCell>
                         )}
                         <TableCell>
@@ -676,12 +694,16 @@ export function PharmacyCatalogView({
           pharmacyId={pharmacyId}
           product={editing}
           writeCapability={writeCapability}
+          onSaved={() => void refreshList(page)}
         />
       ) : null}
       {!isGeneric && ui.canCreateOrImport ? (
         <ProductImportDialog
           open={importOpen}
-          onOpenChange={setImportOpen}
+          onOpenChange={(open) => {
+            setImportOpen(open);
+            if (!open) void refreshList(page);
+          }}
           pharmacyId={pharmacyId}
         />
       ) : null}

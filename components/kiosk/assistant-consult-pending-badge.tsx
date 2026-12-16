@@ -1,13 +1,11 @@
 'use client';
 
-import * as React from 'react';
-
-import { getPharmacyAssistantPendingConsultCountAction } from '@/app/f/[pharmacyId]/asistente/consultas/actions';
-import { CONSULT_DASHBOARD_POLL_MS } from '@/lib/kiosk/assistant/consults/types';
+import { useOpsNotifications } from '@/components/pharmacy-tenant/ops-notifications-provider';
 import { cn } from '@/lib/utils';
 
 /**
- * Contador de consultas pendientes junto al ítem «Asistente» del sidebar.
+ * Contador de consultas pendientes junto al ítem del sidebar.
+ * Misma fuente que la bandeja y la campana: OpsNotificationsProvider.pendingConsults.
  */
 export function AssistantConsultPendingBadge({
   pharmacyId,
@@ -16,38 +14,9 @@ export function AssistantConsultPendingBadge({
   pharmacyId: string;
   collapsed: boolean;
 }) {
-  const [count, setCount] = React.useState(0);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (
-        typeof document !== 'undefined' &&
-        document.visibilityState === 'hidden'
-      ) {
-        return;
-      }
-      // En /consultas el panel ya hace el conteo; evita doble poll.
-      if (
-        typeof window !== 'undefined' &&
-        /\/asistente\/consultas(?:\/|$)/.test(window.location.pathname)
-      ) {
-        return;
-      }
-      const result =
-        await getPharmacyAssistantPendingConsultCountAction(pharmacyId);
-      if (cancelled || !result.ok) return;
-      setCount(result.count);
-    }
-    void load();
-    const id = window.setInterval(() => {
-      void load();
-    }, CONSULT_DASHBOARD_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [pharmacyId]);
+  const { snapshot, pharmacyId: ctxPharmacyId } = useOpsNotifications();
+  const count =
+    ctxPharmacyId === pharmacyId ? snapshot.pendingConsults : 0;
 
   if (count < 1) return null;
 

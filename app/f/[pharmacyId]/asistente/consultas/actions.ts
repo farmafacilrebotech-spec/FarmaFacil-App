@@ -4,9 +4,11 @@ import { revalidatePath } from 'next/cache';
 
 import {
   replyPharmacyAssistantConsult,
+  reopenPharmacyAssistantConsult,
   resolvePharmacyAssistantConsult,
 } from '@/lib/kiosk/assistant/consults/mutations';
 import {
+  getPharmacyAssistantConsultThread,
   getPharmacyAssistantPendingConsultCount,
   listPharmacyAssistantConsults,
 } from '@/lib/kiosk/assistant/consults/queries';
@@ -31,6 +33,14 @@ export async function getPharmacyAssistantPendingConsultCountAction(
   return getPharmacyAssistantPendingConsultCount(pharmacyId);
 }
 
+export async function getPharmacyAssistantConsultThreadAction(
+  pharmacyId: string,
+  consultId: string,
+  options?: { markRead?: boolean }
+) {
+  return getPharmacyAssistantConsultThread(pharmacyId, consultId, options);
+}
+
 export async function replyPharmacyAssistantConsultAction(input: {
   pharmacyId: string;
   consultId: string;
@@ -46,6 +56,15 @@ export async function resolvePharmacyAssistantConsultAction(input: {
   consultId: string;
 }) {
   const result = await resolvePharmacyAssistantConsult(input);
+  if (result.ok) revalidateConsults(input.pharmacyId);
+  return result;
+}
+
+export async function reopenPharmacyAssistantConsultAction(input: {
+  pharmacyId: string;
+  consultId: string;
+}) {
+  const result = await reopenPharmacyAssistantConsult(input);
   if (result.ok) revalidateConsults(input.pharmacyId);
   return result;
 }

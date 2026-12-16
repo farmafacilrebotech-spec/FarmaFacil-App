@@ -37,8 +37,10 @@ type FormState = {
   name: string;
   sku: string;
   ean: string;
+  nationalCode: string;
   brand: string;
   category: string;
+  sourceFamily: string;
   description: string;
   price: string;
   stock: string;
@@ -53,8 +55,10 @@ function fromProduct(product: PharmacyProduct | null): FormState {
       name: '',
       sku: '',
       ean: '',
+      nationalCode: '',
       brand: '',
       category: '',
+      sourceFamily: '',
       description: '',
       // Vacío = PVP no informado (se guardará como 0 técnico / pendiente).
       price: '',
@@ -68,8 +72,10 @@ function fromProduct(product: PharmacyProduct | null): FormState {
     name: product.name,
     sku: product.sku ?? '',
     ean: product.ean ?? '',
+    nationalCode: product.nationalCode ?? '',
     brand: product.brand ?? '',
     category: product.category ?? '',
+    sourceFamily: product.sourceFamily ?? '',
     description: product.description ?? '',
     price: String(product.price),
     stock: String(product.stock),
@@ -85,12 +91,15 @@ export function ProductFormDialog({
   pharmacyId,
   product,
   writeCapability = 'manage',
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pharmacyId: string;
   product: PharmacyProduct | null;
   writeCapability?: CatalogWriteCapability;
+  /** Refresco inmediato del listado (conserva filtros). */
+  onSaved?: () => void;
 }) {
   const stockOnly = writeCapability === 'stock';
   const [form, setForm] = React.useState<FormState>(() => fromProduct(product));
@@ -112,8 +121,10 @@ export function ProductFormDialog({
       name: form.name,
       sku: form.sku || null,
       ean: form.ean || null,
+      nationalCode: form.nationalCode || null,
       brand: form.brand || null,
       category: form.category || null,
+      sourceFamily: form.sourceFamily || null,
       description: form.description || null,
       // Vacío o no numérico → 0 técnico = pendiente de valoración (no «gratis»).
       price: (() => {
@@ -138,6 +149,7 @@ export function ProductFormDialog({
       return;
     }
     toast.success(product ? 'Producto actualizado.' : 'Producto creado.');
+    onSaved?.();
     onOpenChange(false);
   }
 
@@ -166,7 +178,16 @@ export function ProductFormDialog({
                   maxLength={200}
                 />
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="nationalCode">Código Nacional</Label>
+                  <Input
+                    id="nationalCode"
+                    value={form.nationalCode}
+                    onChange={(e) => setField('nationalCode', e.target.value)}
+                    maxLength={200}
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="sku">SKU</Label>
                   <Input
@@ -196,7 +217,18 @@ export function ProductFormDialog({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Categoría</Label>
+                  <Label htmlFor="sourceFamily">Familia de origen</Label>
+                  <Input
+                    id="sourceFamily"
+                    value={form.sourceFamily}
+                    onChange={(e) => setField('sourceFamily', e.target.value)}
+                    placeholder="Grupo del fichero (opcional)"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Categoría FarmaFácil</Label>
                   <Select
                     value={form.category || '__none__'}
                     onValueChange={(v) =>
@@ -272,6 +304,10 @@ export function ProductFormDialog({
                 value={form.stock}
                 onChange={(e) => setField('stock', e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                Stock &gt; 0 → En stock. Stock 0 → Disponible bajo pedido. No
+                oculta ni desactiva el producto automáticamente.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="minStock">

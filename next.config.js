@@ -36,6 +36,11 @@ const nextConfig = {
       '/api/commercial/quote-pdf/route': CHROMIUM_TRACE,
       '/presupuestos/[quoteId]': CHROMIUM_TRACE,
       '/*': CHROMIUM_TRACE,
+      // FAR-12: manuales del Centro de ayuda (fs.readFile en runtime).
+      '/ayuda': ['./docs/manuales/**/*', './docs/pruebas/**/*', './docs/gobernanza/**/*', './docs/releases/**/*'],
+      '/ayuda/[docId]': ['./docs/manuales/**/*', './docs/pruebas/**/*', './docs/gobernanza/**/*', './docs/releases/**/*'],
+      '/f/[pharmacyId]/ayuda': ['./docs/manuales/**/*'],
+      '/f/[pharmacyId]/ayuda/[docId]': ['./docs/manuales/**/*'],
     },
     outputFileTracingRoot: path.join(__dirname),
   },

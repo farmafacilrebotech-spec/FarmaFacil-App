@@ -114,10 +114,10 @@ export async function resolvePharmacyAssistantConsult(input: {
       unchanged: payload!.unchanged === true,
     };
   }
-  if (status === 'reply_required') {
+  if (status === 'expired') {
     return {
       ok: false,
-      error: 'Responde la consulta antes de marcarla como resuelta.',
+      error: 'Esta consulta está caducada. Reábrela si debes continuar.',
     };
   }
   if (status === 'forbidden') {
@@ -127,4 +127,54 @@ export async function resolvePharmacyAssistantConsult(input: {
     return { ok: false, error: 'Consulta no encontrada.' };
   }
   return { ok: false, error: 'No se ha podido marcar como resuelta.' };
+}
+
+export async function reopenPharmacyAssistantConsult(input: {
+  pharmacyId: string;
+  consultId: string;
+}): Promise<
+  | { ok: true; status: PharmacistConsultStatus; unchanged: boolean }
+  | { ok: false; error: string }
+> {
+  const auth = await requireConsultsManage(input.pharmacyId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  if (!/^[0-9a-f-]{36}$/i.test(input.consultId)) {
+    return { ok: false, error: 'Consulta no válida.' };
+  }
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc(
+    'ff_pharmacy_assistant_reopen_consult_v1',
+    {
+      p_pharmacy_id: input.pharmacyId,
+      p_consult_id: input.consultId,
+    }
+  );
+
+  if (error) {
+    console.error('[assistant-consults] reopen', error.message);
+    return { ok: false, error: 'No se ha podido reabrir la consulta.' };
+  }
+
+  const payload =
+    data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+  const status = payload ? String(payload.status) : '';
+  if (status === 'ok') {
+    return {
+      ok: true,
+      status: String(payload!.consult_status) as PharmacistConsultStatus,
+      unchanged: payload!.unchanged === true,
+    };
+  }
+  if (status === 'forbidden') {
+    return { ok: false, error: 'No tienes permiso para reabrir consultas.' };
+  }
+  if (status === 'not_found') {
+    return { ok: false, error: 'Consulta no encontrada.' };
+  }
+  if (status === 'retained_expired') {
+    return { ok: false, error: 'La consulta ha superado el periodo de retención.' };
+  }
+  return { ok: false, error: 'No se ha podido reabrir la consulta.' };
 }

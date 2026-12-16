@@ -1,11 +1,11 @@
 # Manual de usuario — Farmacia (pilotos)
 
-**Versión documentada:** producción `https://app.farmafacil.solutions`  
-**Baseline:** `origin/main` · pruebas QR E2E-F: 03–05/11/2026.  
+**Versión documentada:** STAGING `https://farmafacil-staging.vercel.app` (producción solo tras validación).  
+**Actualizado:** 2026-12-16.  
 **Audiencia:** personal de farmacia (titular / administrador / farmacéutico / empleado).  
 **Índice:** [INDICE_PANTALLAS.md](INDICE_PANTALLAS.md) · **Pruebas:** [../pruebas/PLAN_MAESTRO_PRUEBAS.md](../pruebas/PLAN_MAESTRO_PRUEBAS.md)
 
-Este manual describe **solo funcionalidades disponibles en producción**. Lo no publicado o no probado está al final, en *Pendiente de publicación o validación*.
+Este manual describe los flujos vigentes en STAGING. Lo no publicado o no validado en dispositivo físico está al final, en *Pendiente de publicación o validación*.
 
 **Capturas (anonimizadas):** [capturas/farmacia/](capturas/farmacia/)  
 **Originales con PII:** `docs/pruebas/evidencias/interno/` (solo equipo local; **excluido de Git** vía `.gitignore`)  
@@ -87,10 +87,19 @@ SCR-AUTH-007 · SCR-AUTH-008 · SCR-FAR-002 · **Prueba** TC-FAR-073 (reutiliza 
 
 ## 2. Dashboard
 
-SCR-FAR-001 · **Prueba** TC-FAR-010 · **Captura pendiente**
+SCR-FAR-001 · **Prueba** TC-FAR-010 / FAR-07
 
-**Objetivo:** resumen del día y accesos a pedidos, catálogo y dispositivos.  
-**Resultado esperado:** datos coherentes con la actividad de la farmacia.
+**Objetivo:** resumen real de la farmacia activa (sin mezclar otras).
+
+| Indicador | Significado |
+|---|---|
+| Pedidos hoy | Creados hoy (todos los estados) |
+| Pendientes de atención | `request_pending` de cualquier día (≠ pedidos hoy) |
+| Clientes | Vinculados a esta farmacia |
+| Productos | Ítems activos del catálogo |
+| Operaciones FarmaFácil | Solo cobros de pedidos del canal app/QR/kiosko; no ventas ajenas |
+
+«—» = dato no disponible. «0» = cero real. Sin porcentajes ni gráficos inventados.
 
 ---
 
@@ -134,10 +143,10 @@ SQL: [SQL-0011](../pruebas/evidencias/sql/SQL-0011_vinculado_anonimizado.txt) ·
 
 ## 4. Catálogo y stock
 
-SCR-FAR-003 · **Prueba** TC-FAR-030 · **Captura pendiente**
+SCR-FAR-003 · **Prueba** TC-FAR-030 / FAR-05
 
 **Pasos:** buscar/filtrar → editar visibilidad, datos o stock → guardar.  
-**Resultado esperado:** cambio visible en catálogo QR/kiosko según configuración.
+**Resultado esperado:** el listado se actualiza al guardar **sin recarga manual** y **conserva filtros**. El cambio se refleja en catálogo QR/kiosko según configuración.
 
 ---
 
@@ -186,10 +195,24 @@ Si el invitado ya es OWNER de otra farmacia, el flujo de aceptación + selector 
 
 ---
 
-## 10. Asistente IA
+## 10. Asistente IA y consultas del cliente
 
 SCR-FAR-006 / SCR-FAR-007 · **Pruebas** TC-FAR-080, TC-FAR-081 · **Captura pendiente**  
 Solo si el módulo está contratado. Configurar mensajes/FAQs y atender consultas. Si el entitlement está apagado, la pantalla lo indica.
+
+### 10.1 Conversación con el cliente (STAGING)
+
+En **Asistente → Consultas** (o `/f/[pharmacyId]/consultas`):
+
+1. Estados: Pendiente de respuesta, Respondida, Finalizada, Caducada. El estado visible sigue el **último mensaje**: si escribe el cliente → Pendiente; si respondes tú → Respondida (el hilo sigue abierto).
+2. **Enviar mensaje** y **Finalizar** son acciones independientes. Puedes finalizar **sin escribir otro mensaje**. El historial se conserva; **Reabrir** vuelve a abrir el hilo.
+3. Tras enviar, el hilo permanece visible aunque el filtro activo sea «Pendiente» (pasa a «Todas» para no perder el contexto).
+4. En hilos largos, la vista abre en los mensajes recientes; si lees mensajes antiguos y llega uno nuevo, verás **Nuevos mensajes ↓**.
+5. Finalizar / Reabrir según permisos (`assistant.consults.manage`).
+6. Contador de pendientes: menú lateral y bandeja usan la **misma fuente** por farmacia; se actualiza al leer, responder y finalizar. Aviso sonoro ante mensaje nuevo (respeta silencio y permisos de audio).
+7. No registrar ni copiar contenido sanitario a logs técnicos.
+
+Pendiente de validación de piloto antes de producción.
 
 ---
 
