@@ -130,6 +130,8 @@ export async function getLatestAcceptedQuoteForPharmacy(
     return { ok: false, error: 'No se ha podido cargar el presupuesto.' };
   }
   if (!data) return { ok: true, quote: null };
+  const snapshot = data.snapshot as { internalTestSimulation?: boolean } | null;
+  if (snapshot?.internalTestSimulation) return { ok: true, quote: null };
 
   return {
     ok: true,

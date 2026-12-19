@@ -80,7 +80,7 @@ export const CONSULT_PHARMACIST_DIGITAL_HINT_REPLY =
  * Portal: digital solo si contratado + autorizado.
  */
 export function resolveConsultPharmacistReply(input: {
-  mode: 'demo' | 'contracted';
+  mode: 'demo' | 'trial_personalized' | 'contracted';
   pharmacistConsultEnabled: boolean;
   channel?: 'kiosk' | 'customer_portal';
 }): string {
@@ -88,7 +88,7 @@ export function resolveConsultPharmacistReply(input: {
     return CONSULT_PHARMACIST_QUICK_REPLY;
   }
   if (
-    input.mode === 'contracted' &&
+    (input.mode === 'contracted' || input.mode === 'trial_personalized') &&
     input.pharmacistConsultEnabled === true
   ) {
     return CONSULT_PHARMACIST_DIGITAL_HINT_REPLY;

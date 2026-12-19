@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 
 import {
+  applyBps,
   calculateQuote,
   buildCommercialYearProjection,
   getPlan,
@@ -25,6 +26,12 @@ import type {
   QuoteSnapshotPartyFiscal,
 } from '@/lib/commercial/quote-types';
 import { defaultValidUntilIso } from '@/lib/commercial/quote-document';
+import {
+  contractQuoteAfterPilot,
+  pilotOpening,
+  settlePilot,
+  type PilotScope,
+} from '@/lib/commercial/pilot-economics';
 import {
   filterQuotePharmacies,
   resolveSuggestedValue,
@@ -149,6 +156,14 @@ export function SimulatorPanel({
     editSnap?.cohortPricing === 'launch_2027' ? 'launch_2027' : 'normal'
   );
   const [kioskCount, setKioskCount] = React.useState(editSnap?.kioskCount ?? 1);
+  const [pilotIncludesKiosk, setPilotIncludesKiosk] = React.useState(
+    editSnap?.pilotSettlement?.scope === 'app_kiosk'
+  );
+  const [priorPilot, setPriorPilot] = React.useState<
+    'none' | PilotScope
+  >(editSnap?.pilotSettlement?.kind === 'conversion'
+    ? editSnap.pilotSettlement.scope
+    : 'none');
   const [onsiteIncluded, setOnsiteIncluded] = React.useState(
     editSnap?.onsiteInstallIncluded ?? false
   );
@@ -260,30 +275,55 @@ export function SimulatorPanel({
   }, [isPilot]);
 
   /** Simular/guardar no reserva plaza: cohortPricing solo fija el año 1 mostrado. */
-  const quote = React.useMemo(
-    () =>
-      calculateQuote(config, {
-        planId,
-        interval,
-        kioskCount: isPilot ? 0 : kioskCount,
-        onsiteInstallIncluded: isPilot ? false : onsiteIncluded,
-        cohortPricing: isPilot
-          ? 'normal'
-          : offer === 'launch_2027'
-            ? 'launch_2027'
-            : 'normal',
-        includeAppSignupFee: !isPilot,
-      }),
-    [
-      config,
+  const quote = React.useMemo(() => {
+    const raw = calculateQuote(config, {
       planId,
       interval,
-      offer,
-      kioskCount,
-      isPilot,
-      onsiteIncluded,
-    ]
-  );
+      kioskCount: isPilot ? 0 : kioskCount,
+      onsiteInstallIncluded: isPilot ? false : onsiteIncluded,
+      cohortPricing: isPilot
+        ? 'normal'
+        : offer === 'launch_2027'
+          ? 'launch_2027'
+          : 'normal',
+      includeAppSignupFee: true,
+      pilotIncludesKiosk: isPilot && pilotIncludesKiosk,
+    });
+    if (isPilot || priorPilot === 'none') return raw;
+    const adjusted = contractQuoteAfterPilot({
+      priorPilot,
+      contractsKiosk: raw.kioskCount > 0,
+      appSignupFeeCents: raw.appSignupFeeCents,
+      hardwareCents: raw.hardwareCents,
+    });
+    const oneTimeNetCents =
+      adjusted.appSignupFeeCents + adjusted.hardwareCents;
+    const oneTimeVatCents = applyBps(oneTimeNetCents, config.vatBps);
+    const firstYearNetCents =
+      oneTimeNetCents + raw.firstYearSubscriptionCents;
+    const firstYearVatCents = applyBps(firstYearNetCents, config.vatBps);
+    return {
+      ...raw,
+      appSignupFeeCents: adjusted.appSignupFeeCents,
+      hardwareCents: adjusted.hardwareCents,
+      oneTimeNetCents,
+      oneTimeVatCents,
+      oneTimeGrossCents: oneTimeNetCents + oneTimeVatCents,
+      firstYearNetCents,
+      firstYearVatCents,
+      firstYearGrossCents: firstYearNetCents + firstYearVatCents,
+    };
+  }, [
+    config,
+    planId,
+    interval,
+    offer,
+    kioskCount,
+    isPilot,
+    onsiteIncluded,
+    pilotIncludesKiosk,
+    priorPilot,
+  ]);
 
   const projection = React.useMemo(
     () =>
@@ -293,7 +333,8 @@ export function SimulatorPanel({
         interval,
         kioskCount: isPilot ? 0 : kioskCount,
         onsiteInstallIncluded: isPilot ? false : onsiteIncluded,
-        includeAppSignupFee: !isPilot,
+        includeAppSignupFee: true,
+        pilotIncludesKiosk: isPilot && pilotIncludesKiosk,
         serviceStartDate: serviceStart || null,
       }),
     [
@@ -305,6 +346,7 @@ export function SimulatorPanel({
       isPilot,
       onsiteIncluded,
       serviceStart,
+      pilotIncludesKiosk,
     ]
   );
 
@@ -343,7 +385,7 @@ export function SimulatorPanel({
   }
 
   async function onSave() {
-    if (!canSaveQuotes || lock.current || isPilot) return;
+    if (!canSaveQuotes || lock.current) return;
     if (draftUpdateUnavailable) {
       toast.error('Edición de borrador no disponible todavía.', {
         description:
@@ -366,6 +408,8 @@ export function SimulatorPanel({
         cohortPricing: offer === 'launch_2027' ? 'launch_2027' : 'normal',
         kioskCount,
         onsiteInstallIncluded: onsiteIncluded,
+        pilotIncludesKiosk: isPilot && pilotIncludesKiosk,
+        priorPilot: isPilot ? 'none' : priorPilot,
         notes,
         validUntil,
         paymentMethod: (paymentMethod || '') as CommercialQuotePaymentMethod | '',
@@ -714,10 +758,83 @@ export function SimulatorPanel({
         </div>
 
         {isPilot && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100">
-            Piloto: 15 días · 0 € · sin kioskos físicos ni alquiler. No se
-            guarda como presupuesto de contratación; actívalo solo en «Gestión
-            de pilotos».
+          <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100">
+            <p>
+              Piloto de 15 días sin cuotas mensuales. La implantación es de{' '}
+              {formatCentsEur(pilotOpening('app').implantationCents)}. Si
+              incluye kiosko, la fianza de{' '}
+              {formatCentsEur(pilotOpening('app_kiosk').depositCents)} no es
+              ingreso: personalización digital, sin personalización física
+              definitiva.
+            </p>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={pilotIncludesKiosk}
+                onChange={(e) => setPilotIncludesKiosk(e.target.checked)}
+              />
+              Incluir kiosko en la prueba (fianza, sin cuota ni 1.090 €)
+            </label>
+            <ul className="space-y-1 text-xs">
+              {(
+                [
+                  ['contract_app', 'Contrata solo aplicación'],
+                  ['contract_app_kiosk', 'Contrata aplicación y kiosko'],
+                  ['no_contract', 'No contrata'],
+                ] as const
+              ).map(([outcome, label]) => {
+                const settled = settlePilot({
+                  scope: pilotIncludesKiosk ? 'app_kiosk' : 'app',
+                  outcome,
+                  kioskRecoveredInGoodCondition:
+                    outcome === 'no_contract' ? true : null,
+                });
+                return (
+                  <li key={outcome}>
+                    {label}: se compensan{' '}
+                    {formatCentsEur(settled.implantationCompensatedCents)}
+                    {settled.implantationKeptCents > 0
+                      ? ` y se conservan ${formatCentsEur(settled.implantationKeptCents)}`
+                      : ''}
+                    {settled.depositAppliedCents > 0
+                      ? `; fianza aplicada ${formatCentsEur(settled.depositAppliedCents)}; pendiente de personalización ${formatCentsEur(settled.customizationPendingCents)}`
+                      : ''}
+                    {settled.depositRefundCents > 0
+                      ? `; fianza a devolver ${formatCentsEur(settled.depositRefundCents)}`
+                      : ''}
+                    .
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {!isPilot && (
+          <div className="space-y-1.5">
+            <Label>Si este presupuesto cierra un piloto</Label>
+            <Select
+              value={priorPilot}
+              onValueChange={(v) => setPriorPilot(v as 'none' | PilotScope)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No procede de un piloto</SelectItem>
+                <SelectItem value="app">
+                  Piloto solo aplicación (compensar 190 €)
+                </SelectItem>
+                <SelectItem value="app_kiosk">
+                  Piloto con kiosko (compensar 190 € y aplicar la fianza)
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">
+              Evita cobrar otra vez la implantación. La fianza no se resta de
+              la cuota ni se trata como ingreso. No registra el pago ni emite
+              factura.
+            </p>
           </div>
         )}
 
@@ -811,7 +928,7 @@ export function SimulatorPanel({
           type="button"
           className="w-full gap-1.5 sm:w-auto"
           disabled={
-            !canSaveQuotes || saving || isPilot || draftUpdateUnavailable
+            !canSaveQuotes || saving || draftUpdateUnavailable
           }
           onClick={() => void onSave()}
         >
@@ -847,6 +964,10 @@ export function SimulatorPanel({
             <Row
               label="Personalización kiosko"
               value={formatCentsEur(quote.hardwareCents)}
+            />
+            <Row
+              label="Fianza del kiosko (no es ingreso)"
+              value={formatCentsEur(quote.kioskDepositCents)}
             />
             <Row
               label="Instalación presencial"

@@ -35,6 +35,8 @@ export function NewPharmacyForm() {
   const [legalName, setLegalName] = React.useState('');
   const [cif, setCif] = React.useState('');
   const [titularColegiado, setTitularColegiado] = React.useState('');
+  const [titularFullName, setTitularFullName] = React.useState('');
+  const [titularAccessEmail, setTitularAccessEmail] = React.useState('');
   const [officialPharmacyCode, setOfficialPharmacyCode] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [phone, setPhone] = React.useState('');
@@ -84,6 +86,8 @@ export function NewPharmacyForm() {
       legal_name: legalName.trim() || undefined,
       cif: cif.trim() || undefined,
       titular_colegiado: titularColegiado.trim() || undefined,
+      titular_full_name: titularFullName.trim() || undefined,
+      titular_access_email: titularAccessEmail.trim() || undefined,
       official_pharmacy_code: officialPharmacyCode.trim() || undefined,
       email: email.trim() || undefined,
       phone: phone.trim() || undefined,
@@ -186,6 +190,21 @@ export function NewPharmacyForm() {
                 placeholder="B12345678"
               />
             </Field>
+            <Field label="Nombre y apellidos del titular" className="sm:col-span-2">
+              <Input
+                value={titularFullName}
+                onChange={(e) => setTitularFullName(e.target.value)}
+                placeholder="Se reutiliza en Usuarios y accesos y en el representante legal"
+              />
+            </Field>
+            <Field label="Email de acceso del titular">
+              <Input
+                type="email"
+                value={titularAccessEmail}
+                onChange={(e) => setTitularAccessEmail(e.target.value)}
+                placeholder="titular@farmacia.es"
+              />
+            </Field>
             <Field label="Nº colegiado/a titular">
               <Input
                 value={titularColegiado}
@@ -200,13 +219,17 @@ export function NewPharmacyForm() {
                 placeholder="Opcional · no es QR ni id interno"
               />
             </Field>
-            <Field label="Email">
+            <Field label="Email de contacto público" className="sm:col-span-2">
               <Input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="info@farmacia.es"
               />
+              <p className="text-xs text-muted-foreground">
+                El contacto público, el acceso del titular y el email de
+                facturación se guardan por separado.
+              </p>
             </Field>
             <Field label="Teléfono">
               <Input

@@ -161,7 +161,9 @@ export function PharmacyTenantDashboard({
         <KpiCard
           label="Productos en catálogo"
           value={String(stats.activeProducts)}
-          hint="Ítems activos de esta farmacia"
+          hint={`${stats.availableWithStock} disponibles con stock · catálogo ${
+            stats.catalogMode === 'own' ? 'propio' : 'genérico'
+          }`}
           icon="products"
           className="min-w-0"
         />

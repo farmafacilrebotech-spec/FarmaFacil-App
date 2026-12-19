@@ -138,6 +138,9 @@ export function QuotesPanel({
                       </Link>
                       <div className="text-xs text-muted-foreground">
                         {q.referenceCode ?? q.id.slice(0, 8)}
+                        {q.snapshot?.internalTestSimulation
+                          ? ' · Farmacia de pruebas internas'
+                          : ''}
                       </div>
                     </td>
                     <td className="px-4 py-2.5">

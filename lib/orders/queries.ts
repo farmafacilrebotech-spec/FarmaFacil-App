@@ -112,6 +112,7 @@ type ItemRow = {
   priced_by?: string | null;
   price_pending?: boolean | null;
   returned_quantity?: number | string | null;
+  indicative_unit_price?: number | string | null;
 };
 
 function mapOrder(row: OrderRow): PharmacyOrderSummary {
@@ -214,6 +215,12 @@ function mapItem(row: ItemRow): PharmacyOrderItem {
       row.returned_quantity == null
         ? undefined
         : Number(row.returned_quantity) || 0,
+    indicativeUnitPrice:
+      row.indicative_unit_price === undefined
+        ? undefined
+        : row.indicative_unit_price == null
+          ? null
+          : Number(row.indicative_unit_price),
   };
 }
 
@@ -309,6 +316,10 @@ export async function getPharmacyOrderDetail(
       price_pending,
       returned_quantity
     `;
+  const ITEM_SELECT_151 = `
+      ${ITEM_SELECT_106},
+      indicative_unit_price
+    `;
   const ITEM_SELECT_BASE = `
       id,
       order_id,
@@ -327,7 +338,12 @@ export async function getPharmacyOrderDetail(
     ORDER_SELECT_WITH_CONTACT,
     ORDER_SELECT_BASE,
   ];
-  const itemSelects = [ITEM_SELECT_106, ITEM_SELECT_FULL, ITEM_SELECT_BASE];
+  const itemSelects = [
+    ITEM_SELECT_151,
+    ITEM_SELECT_106,
+    ITEM_SELECT_FULL,
+    ITEM_SELECT_BASE,
+  ];
 
   // Pedido + líneas en paralelo (misma authz y pharmacy_id).
   const [orderSettled, itemsSettled, returnsSettled] = await Promise.all([

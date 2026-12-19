@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 
 import { unsavePharmacyAction } from '@/app/cuenta/actions';
+import { useCustomerAlertNotices } from '@/components/customer/customer-incoming-alerts-host';
 import type { SavedPharmacy } from '@/lib/customer/saved-pharmacies';
 import { PharmacyLogo } from '@/components/brand';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,7 @@ export function SavedPharmaciesList({
   preferAssistant?: boolean;
 }) {
   const router = useRouter();
+  const notices = useCustomerAlertNotices();
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -64,7 +66,11 @@ export function SavedPharmaciesList({
         </p>
       ) : null}
       <ul className="space-y-2">
-        {items.map((item) => (
+        {items.map((item) => {
+          const pharmacyNotices = notices.filter(
+            (notice) => notice.publicId === item.publicId.trim().toLowerCase()
+          );
+          return (
           <li
             key={item.id}
             className="rounded-2xl border border-border bg-card p-4 shadow-soft"
@@ -78,7 +84,16 @@ export function SavedPharmaciesList({
                 rounded="xl"
                 className="bg-white ring-1 ring-slate-100"
               />
-              <p className="font-medium text-[#0F2A2E]">{item.pharmacyName}</p>
+              <div className="min-w-0">
+                <p className="font-medium text-[#0F2A2E]">{item.pharmacyName}</p>
+                {pharmacyNotices.length > 0 ? (
+                  <p className="text-xs font-medium text-[#0F766E]">
+                    {pharmacyNotices.length === 1
+                      ? pharmacyNotices[0]?.title
+                      : `${pharmacyNotices.length} avisos pendientes`}
+                  </p>
+                ) : null}
+              </div>
             </div>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
               Guardada el{' '}
@@ -119,7 +134,8 @@ export function SavedPharmaciesList({
               </Button>
             </div>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <p className="text-[11px] text-muted-foreground">
         Quitar una farmacia no elimina tu cuenta ni tus pedidos.

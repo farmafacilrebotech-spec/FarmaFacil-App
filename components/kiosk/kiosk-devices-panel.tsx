@@ -42,6 +42,8 @@ export function KioskDevicesPanel({
   commercialUiState = 'not_contracted',
   entitlement = null,
   moduleUsable = false,
+  assetCode = null,
+  equipmentSerial = null,
   showAdminControls = false,
 }: {
   pharmacyId: string;
@@ -50,6 +52,8 @@ export function KioskDevicesPanel({
   commercialUiState?: KioskCommercialUiState;
   entitlement?: KioskEntitlementRecord | null;
   moduleUsable?: boolean;
+  assetCode?: string | null;
+  equipmentSerial?: string | null;
   /** Controles SuperAdmin de activación del add-on */
   showAdminControls?: boolean;
 }) {
@@ -122,6 +126,17 @@ export function KioskDevicesPanel({
           uiState={commercialUiState}
           entitlement={entitlement}
         />
+      )}
+
+      {assetCode ? (
+        <p className="text-sm">
+          Equipo {assetCode}
+          {equipmentSerial ? ` · serie ${equipmentSerial}` : ''}
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Ningún equipo KSK asociado a esta farmacia.
+        </p>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

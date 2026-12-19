@@ -8,8 +8,9 @@ import {
   matchDeterministicAutoFaq,
   matchDeterministicCustomFaq,
 } from '@/lib/assistant/auto-faqs';
-import { buildAssistantNoMatchFallback } from '@/lib/assistant/suggested-prompts';
 import { resolvePharmacistConsultEnabled } from '@/lib/kiosk/assistant/pharmacist-consult';
+import { isPersonalizedAssistantMode } from '@/lib/kiosk/assistant/personalized-mode';
+import { customerAssistantAvailabilityMessage } from '@/lib/assistant/customer-availability';
 import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
 import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 import { estimateAssistantCostCents } from '@/lib/kiosk/assistant/cost';
@@ -69,8 +70,7 @@ export async function sendCustomerAssistantMessage(input: {
     return {
       ok: false,
       code: 'module_disabled',
-      message:
-        'El asistente digital no está disponible. Acércate al mostrador.',
+      message: customerAssistantAvailabilityMessage('feature_disabled'),
     };
   }
 
@@ -98,7 +98,7 @@ export async function sendCustomerAssistantMessage(input: {
     }
     const runtime = await loadCustomerAssistantRuntimeStatus(publicId);
     const mode =
-      runtime.ok && runtime.context.mode === 'contracted'
+      runtime.ok && isPersonalizedAssistantMode(runtime.context.mode)
         ? 'contracted'
         : 'demo';
     const pharmacistConsultEnabled = resolvePharmacistConsultEnabled({
@@ -180,7 +180,7 @@ export async function sendCustomerAssistantMessage(input: {
         actions: auto.actions,
       };
     }
-    if (runtimePeek.context.mode === 'contracted') {
+    if (isPersonalizedAssistantMode(runtimePeek.context.mode)) {
       const custom = matchDeterministicCustomFaq(
         normalized.text,
         runtimePeek.context.settings.faqs
@@ -203,27 +203,11 @@ export async function sendCustomerAssistantMessage(input: {
     limitExceeded: false,
   });
   if (!preReserve.ok || !config.ok) {
-    // Sin IA: nunca dejar el mensaje del usuario sin respuesta útil.
-    const consultOn = resolvePharmacistConsultEnabled({
-      mode:
-        runtimePeek.ok && runtimePeek.context.mode === 'contracted'
-          ? 'contracted'
-          : 'demo',
-      entitlementFlag:
-        runtimePeek.ok && runtimePeek.context.pharmacistConsultEnabled === true,
-    });
-    const fallback = buildAssistantNoMatchFallback({
-      channel: 'customer_portal',
-      pharmacistConsultEnabled: consultOn,
-    });
+    // Sin modelo: no fingir una respuesta de IA. El fallback queda distinguible.
     return {
-      ok: true,
-      reply: fallback.reply,
-      escalated: false,
-      products: [],
-      actions: consultOn
-        ? [{ id: 'consult', label: 'Consultar al farmacéutico', kind: 'consult' }]
-        : [{ id: 'catalog', label: 'Ir al catálogo', kind: 'catalog', href: `/e/${publicId}/catalogo` }],
+      ok: false,
+      code: 'config_missing',
+      message: customerAssistantAvailabilityMessage('config_missing'),
     };
   }
 
@@ -287,7 +271,7 @@ export async function sendCustomerAssistantMessage(input: {
     entitlementFlag: turn.context.pharmacistConsultEnabled,
   });
   const ctxForPrompt =
-    publicCtx && turn.context.mode === 'contracted'
+    publicCtx && isPersonalizedAssistantMode(turn.context.mode)
       ? {
           ...publicCtx,
           pharmacistConsultEnabled: consultOn,
@@ -301,7 +285,7 @@ export async function sendCustomerAssistantMessage(input: {
       runtime: {
         mode: turn.context.mode,
         catalogAccess:
-          turn.context.mode === 'contracted' && turn.context.catalogAccess,
+          isPersonalizedAssistantMode(turn.context.mode) && turn.context.catalogAccess,
         pharmacistConsultEnabled: consultOn,
         settings: promptSettings,
         publicContextBlock: ctxForPrompt

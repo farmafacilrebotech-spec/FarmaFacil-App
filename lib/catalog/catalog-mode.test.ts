@@ -21,13 +21,17 @@ describe('catalog mode helpers', () => {
     assert.equal(ownCatalogImportAllowed('own'), true);
   });
 
-  it('farmacia no edita genéricos; platform sí', () => {
+  it('farmacia no edita genéricos; en catálogo propio tampoco la plataforma', () => {
     assert.equal(
       pharmacyMayEditProductSource('generic', 'generic', false),
       false
     );
     assert.equal(
       pharmacyMayEditProductSource('own', 'generic', false),
+      false
+    );
+    assert.equal(
+      pharmacyMayEditProductSource('own', 'generic', true),
       false
     );
     assert.equal(

@@ -37,6 +37,8 @@ interface DataTableProps<T> {
   pageSize?: number;
   toolbar?: React.ReactNode;
   empty?: React.ReactNode;
+  /** Filas tras búsqueda y orden, de todas las páginas. */
+  onVisibleRows?: (rows: T[]) => void;
 }
 
 export function DataTable<T>({
@@ -50,6 +52,7 @@ export function DataTable<T>({
   pageSize = 8,
   toolbar,
   empty,
+  onVisibleRows,
 }: DataTableProps<T>) {
   const [query, setQuery] = React.useState('');
   const [sortKey, setSortKey] = React.useState<string | null>(null);
@@ -84,6 +87,9 @@ export function DataTable<T>({
   );
 
   React.useEffect(() => setPage(1), [query]);
+  React.useEffect(() => {
+    onVisibleRows?.(sorted);
+  }, [sorted, onVisibleRows]);
 
   function toggleSort(key: string) {
     const col = columns.find((c) => c.key === key);

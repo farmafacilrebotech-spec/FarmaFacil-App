@@ -468,6 +468,11 @@ export function buildContractPreview(input: {
     farmafacil: input.farmafacil,
     pharmacy: input.pharmacy,
     amounts,
-    filledBody,
+    filledBody: input.snapshot.internalTestSimulation
+      ? `PRUEBA INTERNA — SIN VALIDEZ CONTRACTUAL\n\n${filledBody}`
+      : filledBody,
+    internalTestMark: input.snapshot.internalTestSimulation
+      ? 'PRUEBA INTERNA — SIN VALIDEZ CONTRACTUAL'
+      : null,
   };
 }

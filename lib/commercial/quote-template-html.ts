@@ -210,6 +210,35 @@ function buildConditions(s: CommercialQuoteSnapshot): string[] {
       `Compensación de implantaciones ya abonadas: −${formatQuoteEur(s.implantationCompensation.compensatedCents)} (neto; no es descuento comercial).`
     );
   }
+  const pilot = s.pilotSettlement;
+  if (pilot) {
+    out.push(pilot.fiscalNote);
+    out.push(
+      'Durante el piloto no hay cuotas mensuales. El kiosko de prueba lleva personalización digital y no incluye la personalización física definitiva.'
+    );
+    if (pilot.kind === 'pilot_offer' && pilot.depositCents > 0) {
+      out.push(
+        `Fianza reembolsable: ${formatQuoteEur(pilot.depositCents)}. No se suma al ingreso de implantación.`
+      );
+    }
+    if (pilot.kind === 'conversion') {
+      if (pilot.implantationCompensatedCents > 0) {
+        out.push(
+          `Los ${formatQuoteEur(pilot.implantationCompensatedCents)} de implantación ya abonados se compensan y no se vuelven a cobrar.`
+        );
+      }
+      if (pilot.depositAppliedCents > 0) {
+        out.push(
+          `La fianza de ${formatQuoteEur(pilot.depositAppliedCents)} se aplica a la personalización. Pendiente de ese concepto: ${formatQuoteEur(pilot.customizationPendingCents)}.`
+        );
+      }
+      if (pilot.depositRefundCents > 0) {
+        out.push(
+          `Fianza a devolver: ${formatQuoteEur(pilot.depositRefundCents)}, al margen de este presupuesto.`
+        );
+      }
+    }
+  }
   if (s.notes?.trim()) out.push(`Nota: ${s.notes.trim()}`);
   return out;
 }
@@ -253,6 +282,19 @@ export function mapCommercialQuoteToTemplateData(
     iniciales.push({
       label: 'Compensación implantaciones ya abonadas',
       valor: `−${formatQuoteEur(withVat(compensation.compensatedCents))}`,
+    });
+  }
+  const pilot = s.pilotSettlement;
+  if (pilot && pilot.depositCents > 0 && pilot.kind === 'pilot_offer') {
+    iniciales.push({
+      label: 'Fianza del kiosko (no es ingreso)',
+      valor: formatQuoteEur(pilot.depositCents),
+    });
+  }
+  if (pilot && pilot.kind === 'conversion' && pilot.depositAppliedCents > 0) {
+    iniciales.push({
+      label: 'Fianza aplicada a la personalización (no es ingreso)',
+      valor: `−${formatQuoteEur(pilot.depositAppliedCents)}`,
     });
   }
 
@@ -408,9 +450,11 @@ export function mapCommercialQuoteToTemplateData(
       : 'Emisor: datos fiscales pendientes en platform_issuer_profile',
     forma_pago: paymentLabel(s.paymentMethod),
     periodicidad: periodicityLabel(s.billingPeriodicity ?? s.interval),
-    staging_banner: isStaging
-      ? 'DOCUMENTO DE PRUEBAS (STAGING) — Sin validez fiscal ni contractual'
-      : '',
+    staging_banner: s.internalTestSimulation
+      ? 'PRUEBA INTERNA — SIN VALIDEZ CONTRACTUAL'
+      : isStaging
+        ? 'DOCUMENTO DE PRUEBAS (STAGING) — Sin validez fiscal ni contractual'
+        : '',
     plan: s.planName,
     modalidad,
     oferta: offerLabel(s.cohortPricing),

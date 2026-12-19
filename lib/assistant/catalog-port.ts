@@ -32,7 +32,7 @@ export type AssistantCatalogPort = {
   searchForAssistant(input: {
     userMessage: string;
     pharmacyId: string;
-    mode: 'demo' | 'contracted';
+    mode: 'demo' | 'trial_personalized' | 'contracted';
     catalogAccess: boolean;
     limit?: number;
   }): Promise<AssistantCatalogPortSearchResult>;

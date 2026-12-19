@@ -14,9 +14,7 @@ import { useRouter } from 'next/navigation';
 
 import { searchKioskCatalogAction } from '@/app/k/catalogo/actions';
 import { useKioskCart } from '@/components/kiosk/kiosk-cart-provider';
-import { resolveMasterCategoryIcon } from '@/lib/catalog/category-icons';
-import { resolveCatalogCategoryIcon } from '@/lib/catalog/taxonomy';
-import { resolveProductIllustration } from '@/lib/catalog/product-illustration';
+import { resolveCatalogProductVisual } from '@/lib/catalog/product-illustration';
 import type { KioskCatalogProduct } from '@/lib/kiosk/catalog';
 import {
   canAddKioskProductToCart,
@@ -41,19 +39,11 @@ function useDebounced(value: string, ms: number) {
 }
 
 function productIllustration(product: KioskCatalogProduct) {
-  const categoryIcon =
-    resolveCatalogCategoryIcon(product.category) ??
-    resolveMasterCategoryIcon(product.category);
-  return resolveProductIllustration(
-    {
-      name: product.name,
-      category: product.category,
-      subcategory: product.subcategory ?? null,
-    },
-    categoryIcon
-      ? { src: categoryIcon.iconSrc, slug: categoryIcon.slug }
-      : null
-  );
+  return resolveCatalogProductVisual({
+    name: product.name,
+    category: product.category,
+    subcategory: product.subcategory ?? null,
+  });
 }
 
 export function KioskCatalogView({

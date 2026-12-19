@@ -14,7 +14,7 @@ export async function transcribeKioskAssistantAudioAction(input: {
       ok: false as const,
       code: 'feature_disabled' as const,
       message:
-        'Dictado desactivado hasta autorizar STT en staging (ASSISTANT_VOICE_DICTATION).',
+        'El dictado por voz no está activado en este entorno. Puedes escribir tu mensaje.',
     };
   }
   const session = await requireValidKioskDeviceSession();

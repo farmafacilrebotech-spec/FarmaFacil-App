@@ -204,6 +204,15 @@ const CHECK_COPY: Record<string, CheckCopy> = {
           'No se exige catálogo propio con el plan General.'
         );
       }
+      const counted = /^(\d+)\/(\d+) productos propios activos$/.exec(
+        raw.detail ?? ''
+      );
+      if (raw.count != null && raw.required_count != null) {
+        return `${raw.count} productos propios activos (mínimo requerido: ${raw.required_count})`;
+      }
+      if (counted) {
+        return `${counted[1]} productos propios activos (mínimo requerido: ${counted[2]})`;
+      }
       return raw.ok
         ? raw.detail || 'Hay productos propios activos.'
         : raw.detail ||
@@ -275,15 +284,15 @@ const CHECK_COPY: Record<string, CheckCopy> = {
         : 'Hay una suscripción vigente. Finalízala o elige otra farmacia.',
   },
   no_kiosk_entitlement: {
-    title: 'Sin kiosko contratado en el piloto',
+    title: 'Sin kiosko contratado de pago',
     whyNeeded:
-      'El perfil de piloto no incluye kiosko contratado; debe estar desactivado.',
+      'Durante el piloto el kiosko puede habilitarse y vincularse en prueba. No puede quedar como complemento contratado ni generar una suscripción de pago.',
     fixHref: (id) => `/farmacias/${id}?tab=comercial`,
     fixLabel: 'Revisar módulos',
     explanation: (raw) =>
       raw.ok
-        ? 'No hay kiosko contratado activo (correcto para el piloto).'
-        : 'Hay un kiosko contratado activo. Desactívalo antes de activar el piloto.',
+        ? 'No hay kiosko contratado de pago. La prueba y la vinculación siguen permitidas.'
+        : 'Hay un kiosko contratado de pago. Pásalo a prueba o desactívalo antes de activar el piloto.',
   },
   no_assistant_contracted: {
     title: 'Asistente sin contratación de pago',

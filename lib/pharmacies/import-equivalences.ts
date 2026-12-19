@@ -70,36 +70,17 @@ export function findEquivalence(
   subfamily: string | null | undefined,
   equivalences: readonly CategoryEquivalence[]
 ): CategoryEquivalence | null {
-  const want = equivalenceLookupKey({
-    supplierKey: null,
-    sourceFormat: null,
-    sourceFamily: family,
-    sourceSubfamily: subfamily ?? null,
-  });
-  let fallback: CategoryEquivalence | null = null;
+  const familyKey = normalizeEquivalencePart(family);
+  const subKey = normalizeEquivalencePart(subfamily);
+  if (!familyKey) return null;
+  let sameFamily: CategoryEquivalence | null = null;
   for (const eq of equivalences) {
-    const exact = equivalenceLookupKey({
-      supplierKey: eq.supplierKey,
-      sourceFormat: eq.sourceFormat,
-      sourceFamily: eq.sourceFamily,
-      sourceSubfamily: eq.sourceSubfamily,
-    });
-    if (exact === want) return eq;
-    const familyOnly = equivalenceLookupKey({
-      supplierKey: eq.supplierKey,
-      sourceFormat: eq.sourceFormat,
-      sourceFamily: eq.sourceFamily,
-      sourceSubfamily: null,
-    });
-    const wantFamily = equivalenceLookupKey({
-      supplierKey: null,
-      sourceFormat: null,
-      sourceFamily: family,
-      sourceSubfamily: null,
-    });
-    if (!fallback && familyOnly === wantFamily) fallback = eq;
+    if (normalizeEquivalencePart(eq.sourceFamily) !== familyKey) continue;
+    const eqSub = normalizeEquivalencePart(eq.sourceSubfamily);
+    if (subKey && eqSub === subKey) return eq;
+    if (!eqSub && !sameFamily) sameFamily = eq;
   }
-  return fallback;
+  return sameFamily;
 }
 
 /** Aplica equivalencias a drafts: rellena category cuando hay mapa. */

@@ -86,6 +86,9 @@ export type KioskAssetSummary = {
   currentPharmacyId: string | null;
   currentPharmacyName: string | null;
   pairedDeviceId: string | null;
+  assignmentKind: string | null;
+  assignmentExpiresAt: string | null;
+  depositStatus: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -111,8 +114,41 @@ export type KioskAssetAssignment = {
   installedAt: string | null;
   endedAt: string | null;
   endReason: string | null;
+  assignmentKind: string | null;
+  depositStatus: string | null;
+  physicalCondition: string | null;
   createdBy: string | null;
 };
+
+export const KIOSK_ASSIGNMENT_KIND_LABELS: Record<string, string> = {
+  pilot_loan: 'Cesión en piloto',
+  definitive: 'Instalación definitiva',
+  internal_test: 'Pruebas internas',
+};
+
+export const KIOSK_DEPOSIT_STATUS_LABELS: Record<string, string> = {
+  held: 'Fianza retenida',
+  refund_due: 'Fianza pendiente de devolución',
+  applied: 'Fianza aplicada a la contratación',
+  none: 'Sin fianza',
+};
+
+export const KIOSK_HISTORY_STATUS_LABELS: Record<string, string> = {
+  pending_identification: 'Disponible',
+  warehouse: 'Disponible',
+  assigned: 'Asignado',
+  exhibition: 'En exposición',
+  repair: 'En reparación',
+  retired: 'Retirado',
+  returned: 'Devuelto',
+  reassigned: 'Reasignado',
+  device_replaced: 'Dispositivo sustituido',
+};
+
+export function kioskHistoryLabel(value: string | null | undefined): string {
+  if (!value) return '—';
+  return KIOSK_HISTORY_STATUS_LABELS[value] ?? value;
+}
 
 export type KioskAssetInsurance = {
   id: string;

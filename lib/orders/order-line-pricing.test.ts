@@ -4,7 +4,10 @@ import { describe, it } from 'node:test';
 import {
   formatValuationRequiredMessage,
   isLineAwaitingValuation,
+  kioskValuationDraftsFromItems,
   listLinesAwaitingValuation,
+  originalEstimatedTotal,
+  originalIndicativeUnitPrice,
   parseUnitPriceInput,
   previewKioskTotal,
   previewValuedSubtotal,
@@ -158,6 +161,94 @@ describe('previewValuedSubtotal', () => {
     assert.equal(r.valuedSubtotal, 10);
     assert.equal(r.hasPending, true);
     assert.deepEqual(r.pendingNames, ['Receta']);
+  });
+
+  it('precarga el orientativo guardado y permite confirmar sin reescribirlo', () => {
+    const items = [
+      {
+        id: 'aceite',
+        productName: 'Aceite o bálsamo limpiador facial',
+        quantity: 1,
+        unitPrice: 7.25,
+        pricePending: true,
+        indicativeUnitPrice: 7.25,
+      },
+      {
+        id: 'apositos',
+        productName: 'Apósitos resistentes al agua',
+        quantity: 1,
+        unitPrice: 5.3,
+        pricePending: true,
+        indicativeUnitPrice: 5.3,
+      },
+    ];
+    const drafts = kioskValuationDraftsFromItems(items);
+    assert.equal(drafts.aceite, '7,25');
+    assert.equal(drafts.apositos, '5,30');
+    const validated = validateKioskLinePrices({ items, drafts });
+    assert.equal(validated.ok, true);
+    const live = previewValuedSubtotal({ items, drafts });
+    assert.equal(live.valuedSubtotal, 12.55);
+    assert.equal(live.hasPending, false);
+    assert.equal(originalEstimatedTotal(items).total, 12.55);
+  });
+
+  it('si el farmacéutico cambia un precio, el total propuesto se recalcula y el original se conserva', () => {
+    const items = [
+      {
+        id: 'aceite',
+        productName: 'Aceite',
+        quantity: 1,
+        unitPrice: 7.25,
+        pricePending: true,
+        indicativeUnitPrice: 7.25,
+      },
+      {
+        id: 'apositos',
+        productName: 'Apósitos',
+        quantity: 1,
+        unitPrice: 5.3,
+        pricePending: true,
+        indicativeUnitPrice: 5.3,
+      },
+    ];
+    const drafts = { ...kioskValuationDraftsFromItems(items), aceite: '8,00' };
+    const live = previewValuedSubtotal({ items, drafts });
+    assert.equal(live.valuedSubtotal, 13.3);
+    assert.equal(originalEstimatedTotal(items).total, 12.55);
+    assert.equal(originalIndicativeUnitPrice(items[0]), 7.25);
+  });
+
+  it('sin precio orientativo deja la línea pendiente y no la trata como gratis', () => {
+    const items = [
+      {
+        id: 'sin',
+        productName: 'Sin precio',
+        quantity: 1,
+        unitPrice: 0,
+        pricePending: true,
+        indicativeUnitPrice: null,
+      },
+    ];
+    const drafts = kioskValuationDraftsFromItems(items);
+    assert.equal(drafts.sin, '');
+    assert.equal(originalIndicativeUnitPrice(items[0]), null);
+    const validated = validateKioskLinePrices({ items, drafts });
+    assert.equal(validated.ok, false);
+    assert.equal(originalEstimatedTotal(items).unpricedLines, 1);
+    assert.equal(originalEstimatedTotal(items).total, 0);
+  });
+
+  it('tras confirmar, el orientativo original no se sustituye por el precio definitivo', () => {
+    const item = {
+      id: 'aceite',
+      productName: 'Aceite',
+      unitPrice: 8,
+      pricePending: false,
+      indicativeUnitPrice: 7.25,
+    };
+    assert.equal(originalIndicativeUnitPrice(item), 7.25);
+    assert.equal(kioskValuationDraftsFromItems([item]).aceite, '8,00');
   });
 
   it('0 en borrador es gratis expreso, no pendiente', () => {

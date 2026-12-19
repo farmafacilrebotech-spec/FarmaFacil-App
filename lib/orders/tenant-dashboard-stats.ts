@@ -1,4 +1,8 @@
 import { createClient } from '@/lib/supabase/server';
+import {
+  parseDashboardCatalogMode,
+  type DashboardCatalogMode,
+} from '@/lib/orders/tenant-dashboard-catalog';
 
 export type PharmacyTenantDashboardRecentOrder = {
   id: string;
@@ -18,6 +22,9 @@ export type PharmacyTenantDashboardStats = {
   /** Clientes vinculados a esta farmacia; null = no disponible. */
   linkedClients: number | null;
   activeProducts: number;
+  /** Productos activos del catálogo efectivo con stock informado > 0. */
+  availableWithStock: number;
+  catalogMode: DashboardCatalogMode;
   /**
    * Importe de operaciones FarmaFácil cobradas (payment_status = paid)
    * en pedidos de esta farmacia. null = consulta fallida (no inventar).
@@ -48,7 +55,7 @@ export async function loadPharmacyTenantDashboardStats(
   const [
     ordersTodayRes,
     pendingRes,
-    productsRes,
+    catalogModeRes,
     clientsRes,
     paidRes,
     recentRes,
@@ -64,10 +71,10 @@ export async function loadPharmacyTenantDashboardStats(
       .eq('pharmacy_id', pharmacyId)
       .eq('status', 'request_pending'),
     supabase
-      .from('pharmacy_products')
-      .select('id', { count: 'exact', head: true })
+      .from('pharmacy_settings')
+      .select('catalog_mode')
       .eq('pharmacy_id', pharmacyId)
-      .eq('is_active', true),
+      .maybeSingle(),
     supabase.rpc('ff_list_pharmacy_linked_clients_v1', {
       p_pharmacy_id: pharmacyId,
       p_limit: 200,
@@ -121,6 +128,30 @@ export async function loadPharmacyTenantDashboardStats(
     }, 0);
   }
 
+  const catalogMode = parseDashboardCatalogMode(
+    catalogModeRes.data?.catalog_mode
+  );
+  const visibleSources =
+    catalogMode === 'own'
+      ? (['manual', 'import', 'demo'] as const)
+      : (['generic', 'demo'] as const);
+
+  const [productsRes, stockRes] = await Promise.all([
+    supabase
+      .from('pharmacy_products')
+      .select('id', { count: 'exact', head: true })
+      .eq('pharmacy_id', pharmacyId)
+      .eq('is_active', true)
+      .in('source', [...visibleSources]),
+    supabase
+      .from('pharmacy_products')
+      .select('id', { count: 'exact', head: true })
+      .eq('pharmacy_id', pharmacyId)
+      .eq('is_active', true)
+      .in('source', [...visibleSources])
+      .gt('stock', 0),
+  ]);
+
   const recentOrders: PharmacyTenantDashboardRecentOrder[] = (
     recentRes.data ?? []
   ).map((row) => ({
@@ -139,6 +170,8 @@ export async function loadPharmacyTenantDashboardStats(
     ordersTodayRes.error ||
       pendingRes.error ||
       productsRes.error ||
+      stockRes.error ||
+      catalogModeRes.error ||
       recentRes.error ||
       clientsFailed ||
       paidFailed
@@ -150,8 +183,17 @@ export async function loadPharmacyTenantDashboardStats(
   if (pendingRes.error) {
     console.error('[tenant-dashboard] pending', pendingRes.error.message);
   }
+  if (catalogModeRes.error) {
+    console.error(
+      '[tenant-dashboard] catalog mode',
+      catalogModeRes.error.message
+    );
+  }
   if (productsRes.error) {
     console.error('[tenant-dashboard] products', productsRes.error.message);
+  }
+  if (stockRes.error) {
+    console.error('[tenant-dashboard] stock', stockRes.error.message);
   }
   if (recentRes.error) {
     console.error('[tenant-dashboard] recent', recentRes.error.message);
@@ -162,6 +204,8 @@ export async function loadPharmacyTenantDashboardStats(
     pendingOrders: pendingRes.count ?? 0,
     linkedClients,
     activeProducts: productsRes.count ?? 0,
+    availableWithStock: stockRes.count ?? 0,
+    catalogMode,
     farmafacilPaidAmount,
     farmafacilPaidPeriodLabel:
       'Acumulado histórico · solo cobrados (paid) · canales QR / kiosko / online',

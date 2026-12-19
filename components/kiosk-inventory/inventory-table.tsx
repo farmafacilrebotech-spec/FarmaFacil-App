@@ -2,6 +2,10 @@
 
 import { InventoryStatusBadge } from '@/components/kiosk-inventory/inventory-status-badge';
 import type { KioskAssetSummary } from '@/lib/kiosk-inventory/types';
+import {
+  KIOSK_ASSIGNMENT_KIND_LABELS,
+  KIOSK_DEPOSIT_STATUS_LABELS,
+} from '@/lib/kiosk-inventory/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -50,6 +54,10 @@ export function InventoryTable({
             <th className="px-4 py-3 font-medium">Serie</th>
             <th className="px-4 py-3 font-medium">Estado</th>
             <th className="px-4 py-3 font-medium">Farmacia</th>
+            <th className="px-4 py-3 font-medium">Dispositivo</th>
+            <th className="px-4 py-3 font-medium">Modalidad</th>
+            <th className="px-4 py-3 font-medium">Vencimiento</th>
+            <th className="px-4 py-3 font-medium">Fianza</th>
             <th className="px-4 py-3 font-medium">Ubicación</th>
             <th className="px-4 py-3 font-medium">Recepción</th>
             <th className="px-4 py-3 font-medium">Acción</th>
@@ -112,6 +120,22 @@ export function InventoryTable({
               </td>
               <td className="px-4 py-3 text-muted-foreground">
                 {a.currentPharmacyName ?? '—'}
+              </td>
+              <td className="px-4 py-3 text-muted-foreground">
+                {a.pairedDeviceId ? 'Vinculado' : '—'}
+              </td>
+              <td className="px-4 py-3 text-muted-foreground">
+                {a.assignmentKind
+                  ? KIOSK_ASSIGNMENT_KIND_LABELS[a.assignmentKind] ?? a.assignmentKind
+                  : '—'}
+              </td>
+              <td className="px-4 py-3 text-muted-foreground">
+                {formatDate(a.assignmentExpiresAt)}
+              </td>
+              <td className="px-4 py-3 text-muted-foreground">
+                {a.depositStatus
+                  ? KIOSK_DEPOSIT_STATUS_LABELS[a.depositStatus] ?? a.depositStatus
+                  : '—'}
               </td>
               <td className="px-4 py-3 text-muted-foreground">
                 {a.locationLabel ?? '—'}

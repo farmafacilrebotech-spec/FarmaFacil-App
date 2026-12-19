@@ -18,8 +18,11 @@ import { InventoryStatusBadge } from '@/components/kiosk-inventory/inventory-sta
 import type { KioskAssetDetail } from '@/lib/kiosk-inventory/types';
 import {
   INVENTORY_UI_STATUS_LABELS,
+  KIOSK_ASSIGNMENT_KIND_LABELS,
+  KIOSK_DEPOSIT_STATUS_LABELS,
   appendAssetNote,
   assetStatusToUi,
+  kioskHistoryLabel,
 } from '@/lib/kiosk-inventory/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -122,7 +125,6 @@ export function AssetDetailPanels({
           <div className="flex flex-col items-start gap-1 sm:items-end">
             <p className="text-xs text-muted-foreground">Estado operativo</p>
             <InventoryStatusBadge uiStatus={uiStatus} />
-            <p className="text-xs font-medium text-foreground">{statusLabel}</p>
           </div>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
@@ -545,8 +547,8 @@ export function AssetDetailPanels({
               >
                 <p className="font-medium">
                   {e.fromStatus
-                    ? `${e.fromStatus} → ${e.toStatus}`
-                    : e.toStatus}
+                    ? `${kioskHistoryLabel(e.fromStatus)} → ${kioskHistoryLabel(e.toStatus)}`
+                    : kioskHistoryLabel(e.toStatus)}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {new Date(e.createdAt).toLocaleString('es-ES')}
@@ -583,7 +585,17 @@ export function AssetDetailPanels({
                     : ' → …'}
                   {a.shippedAt ? ` · Envío ${a.shippedAt}` : ''}
                   {a.installedAt ? ` · Instalación ${a.installedAt}` : ''}
-                  {a.endReason ? ` · ${a.endReason}` : ''}
+                  {a.assignmentKind
+                    ? ` · ${KIOSK_ASSIGNMENT_KIND_LABELS[a.assignmentKind] ?? a.assignmentKind}`
+                    : ''}
+                  {a.depositStatus
+                    ? ` · ${KIOSK_DEPOSIT_STATUS_LABELS[a.depositStatus] ?? a.depositStatus}`
+                    : ''}
+                  {a.physicalCondition ? ` · Estado físico: ${a.physicalCondition}` : ''}
+                  {a.pharmacyDeviceId
+                    ? ` · Dispositivo ${a.pharmacyDeviceId.slice(0, 8)}`
+                    : ''}
+                  {a.endReason ? ` · ${kioskHistoryLabel(a.endReason)}` : ''}
                 </p>
               </li>
             ))}

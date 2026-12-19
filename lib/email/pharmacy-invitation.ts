@@ -1,10 +1,14 @@
 import { createAdminClient } from '@/lib/supabase/admin';
-import { CANONICAL_PRODUCTION_APP_URL } from '@/lib/auth/app-url';
 import { buildInviteOpenUrl } from '@/lib/email/auth-callback-url';
 import { sendTransactionalEmail } from '@/lib/email/send';
 import { assertPharmacyInviteRecipientAllowed } from '@/lib/email/send-recipient-allowlist';
 import { applyStagingEmailSubjectPrefix } from '@/lib/email/send-config';
 import { isStagingAppEnv } from '@/lib/auth/app-url';
+import {
+  ffEmailFooterHtml,
+  ffEmailHeaderHtml,
+} from '@/lib/email/corporate-templates';
+import { pharmacyInviteFromHeader } from '@/lib/email/pharmacy-invite-from';
 
 export {
   buildAuthCallbackUrl,
@@ -34,9 +38,6 @@ const BRAND = {
   silver: '#E7EEF3',
   white: '#FFFFFF',
 };
-
-/** Logotipo oficial servido en el dominio canónico (verificado HTTPS). */
-const LOGO_URL = `${CANONICAL_PRODUCTION_APP_URL}/images/logos/farmafacil-mark.png`;
 
 function escapeHtml(value: string): string {
   return value
@@ -219,17 +220,32 @@ async function sendInviteContent(input: {
   }
 
   const finalSubject = applyStagingEmailSubjectPrefix(subject);
+  const from =
+    pharmacyInviteFromHeader(process.env.EMAIL_FROM) ?? undefined;
   const sent = await sendTransactionalEmail({
     to: input.to,
     subject: finalSubject,
     html,
     text,
+    ...(from ? { from } : {}),
   });
 
   if (!sent.ok) {
     return { ok: false, error: sent.error, code: sent.code };
   }
   return { ok: true };
+}
+
+export function previewPharmacyInviteEmailHtml(): string {
+  return buildInviteEmailHtml({
+    greeting: 'Hola Carmen,',
+    pharmacy: 'Farmacia de ejemplo',
+    actionUrl: 'https://app.farmafacil.solutions/auth/invite-open',
+    actionLabel: 'Completar acceso',
+    variant: 'new',
+    title: 'Invitación a Farmacia de ejemplo en FarmaFácil',
+    staging: false,
+  });
 }
 
 function buildInviteEmailHtml(input: {
@@ -246,7 +262,6 @@ function buildInviteEmailHtml(input: {
   const actionUrl = escapeHtml(input.actionUrl);
   const actionLabel = escapeHtml(input.actionLabel);
   const title = escapeHtml(input.title);
-  const logoUrl = escapeHtml(LOGO_URL);
   const font =
     "Arial, Helvetica, 'Helvetica Neue', sans-serif";
   const stagingBanner = input.staging
@@ -303,22 +318,7 @@ function buildInviteEmailHtml(input: {
       <td align="center" style="padding:32px 16px;">
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;width:100%;max-width:600px;background-color:${BRAND.card};border:1px solid ${BRAND.silver};">
           ${stagingBanner}
-          <!-- Cabecera negra corporativa + logotipo oficial -->
-          <tr>
-            <td align="center" style="background-color:${BRAND.header};padding:28px 32px;text-align:center;">
-              <img src="${logoUrl}" width="56" height="56" alt="FarmaFácil" style="display:block;margin:0 auto 12px auto;border:0;outline:none;text-decoration:none;height:56px;width:56px;" />
-              <div style="font-family:${font};font-size:20px;font-weight:700;color:${BRAND.white};letter-spacing:0.3px;line-height:1.3;">
-                FarmaFácil
-              </div>
-              <div style="font-family:${font};font-size:12px;color:${BRAND.silver};margin-top:6px;letter-spacing:0.2px;line-height:1.4;">
-                Tu farmacia, más cerca de tus clientes
-              </div>
-            </td>
-          </tr>
-          <!-- Acento turquesa -->
-          <tr>
-            <td style="background-color:${BRAND.turquoise};height:4px;font-size:0;line-height:0;">&nbsp;</td>
-          </tr>
+          ${ffEmailHeaderHtml()}
           <!-- Cuerpo -->
           <tr>
             <td style="padding:32px 32px 8px 32px;font-family:${font};color:${BRAND.text};">
@@ -336,11 +336,11 @@ function buildInviteEmailHtml(input: {
               </p>
               ${middle}
               <!-- CTA -->
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;margin:0 auto 28px auto;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" class="ff-cta" style="border-collapse:collapse;margin:0 auto 28px auto;">
                 <tr>
-                  <td align="center" bgcolor="${BRAND.turquoise}" style="background-color:${BRAND.turquoise};border-radius:8px;">
+                  <td align="center" bgcolor="#1ABBB3" style="background-color:#1ABBB3;border-radius:8px;">
                     <a href="${actionUrl}"
-                       style="display:inline-block;padding:14px 28px;font-family:${font};font-size:15px;font-weight:700;color:${BRAND.white};text-decoration:none;border-radius:8px;background-color:${BRAND.turquoise};">
+                       style="display:inline-block;padding:14px 28px;font-family:${font};font-size:15px;font-weight:700;color:${BRAND.white};text-decoration:none;border-radius:8px;background-color:#1ABBB3;">
                       ${actionLabel}
                     </a>
                   </td>
@@ -352,12 +352,12 @@ function buildInviteEmailHtml(input: {
               </p>
             </td>
           </tr>
-          <!-- Pie -->
           <tr>
-            <td style="padding:20px 32px 28px 32px;border-top:1px solid ${BRAND.silver};font-family:${font};font-size:12px;line-height:1.5;color:${BRAND.muted};text-align:center;">
+            <td style="padding:0 32px 8px;font-family:${font};font-size:12px;line-height:1.5;color:${BRAND.muted};text-align:center;">
               Este mensaje lo envía FarmaFácil. El enlace de acceso es personal y de un solo uso.
             </td>
           </tr>
+          ${ffEmailFooterHtml()}
         </table>
       </td>
     </tr>

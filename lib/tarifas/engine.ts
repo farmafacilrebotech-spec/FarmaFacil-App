@@ -251,9 +251,9 @@ export const DEFAULT_COMMERCIAL_TARIFF_CONFIG: CommercialTariffConfig = {
   plans: [
     {
       id: 'pilot',
-      name: 'Piloto gratuito',
+      name: 'Piloto 15 días',
       tagline:
-        'Modalidad temporal de acceso a General, Personalizado o Asistente IA · 15 días · ampliación excepcional +15 (1 vez)',
+        'Sin cuotas mensuales · implantación 190 € · kiosko opcional con fianza de 680 € (no es ingreso)',
       monthlyCents: 0,
       trialDays: 15,
       extensionDays: 15,
@@ -420,7 +420,7 @@ export const FEATURE_COMPARISON_ROWS: Array<{
     key: 'monthlyPrice',
     label: 'Precio mensual',
     values: {
-      pilot: 'SaaS gratuito',
+      pilot: 'Sin cuota mensual',
       general: '97,50 €',
       personalized: '172,50 €',
       ai_personalized: '247,50 €',
@@ -530,7 +530,7 @@ export const FEATURE_COMPARISON_ROWS: Array<{
     key: 'physicalKioskOptional',
     label: 'Kiosko físico (cuota de uso aparte)',
     values: {
-      pilot: 'Según condiciones del piloto',
+      pilot: 'Prueba digital con fianza; sin personalización física definitiva',
       general: true,
       personalized: true,
       ai_personalized: true,
@@ -575,8 +575,13 @@ export type SimulatorInput = {
   recurringExtraDiscountCents?: number;
   /** Cohorte / año de cuota SaaS. Por defecto tarifa normal. */
   cohortPricing?: SaasCohortPricing;
-  /** Incluir alta de aplicación (190 €). Default true fuera de piloto. */
+  /** Incluir alta de aplicación (190 €). Default true, también en el piloto. */
   includeAppSignupFee?: boolean;
+  /**
+   * Piloto con kiosko: fianza de 680 €, personalización digital y sin cuota.
+   * No carga los 1.090 € ni el alquiler.
+   */
+  pilotIncludesKiosk?: boolean;
 };
 
 export type SimulatorBreakdown = {
@@ -611,6 +616,9 @@ export type SimulatorBreakdown = {
   firstYearVatCents: number;
   firstYearGrossCents: number;
   laterYearsRecurringNetCents: number;
+  /** Fianza del kiosko en piloto. No entra en el neto comercial. */
+  kioskDepositCents: number;
+  pilotIncludesKiosk: boolean;
   hardwareSaleCents: number;
   hardwareCostCents: number;
   hardwareProfitCents: number;
@@ -652,9 +660,8 @@ export function normalizeSimulatorInput(
     oneTimeDiscountCents: 0,
     recurringExtraDiscountCents: 0,
     cohortPricing: isPilot ? 'normal' : input.cohortPricing ?? 'normal',
-    includeAppSignupFee: isPilot
-      ? false
-      : input.includeAppSignupFee !== false,
+    includeAppSignupFee: input.includeAppSignupFee !== false,
+    pilotIncludesKiosk: isPilot && input.pilotIncludesKiosk === true,
   };
 }
 
@@ -680,13 +687,14 @@ export function calculateQuote(
     : applySaleSurchargeBps(hardwareUnitRaw, surchargeBps);
   const hardwareCents = isPilot ? 0 : input.kioskCount * hardwareUnitSale;
 
-  const appSignupFeeCents =
-    !isPilot && input.includeAppSignupFee
-      ? applySaleSurchargeBps(
-          config.assumptions.appSignupFeeCents,
-          surchargeBps
-        )
-      : 0;
+  const appSignupFeeCents = input.includeAppSignupFee
+    ? applySaleSurchargeBps(
+        config.assumptions.appSignupFeeCents,
+        isPilot ? 0 : surchargeBps
+      )
+    : 0;
+  const kioskDepositCents =
+    isPilot && input.pilotIncludesKiosk ? eurosToCents(680) : 0;
 
   // Instalación presencial: solo indicador contractual (sin importe).
   const onsiteInstallIncluded = Boolean(input.onsiteInstallIncluded);
@@ -792,6 +800,8 @@ export function calculateQuote(
     firstYearVatCents,
     firstYearGrossCents,
     laterYearsRecurringNetCents,
+    kioskDepositCents,
+    pilotIncludesKiosk: Boolean(input.pilotIncludesKiosk),
     hardwareSaleCents,
     hardwareCostCents,
     hardwareProfitCents,
@@ -829,8 +839,10 @@ export type LaunchCohortProjection = {
   kioskCount: number;
   serviceStartDate: string | null;
   rows: YearProjectionRow[];
-  /** Suma de pagos iniciales (alta + personalización kioskos). */
+  /** Suma de pagos iniciales comerciales (alta + personalización). Sin fianza. */
   initialPaymentNetCents: number;
+  /** Fianza de piloto, fuera del ingreso del año. */
+  kioskDepositCents: number;
   /** Ahorro acumulado 3 años vs tarifa normal (solo SaaS; kiosko igual). */
   cumulativeSaasSavingsCents: number;
   tariffRevisionNote: typeof TARIFF_REVISION_NOTE_ES;
@@ -863,6 +875,7 @@ export function buildCommercialYearProjection(
     kioskCount: number;
     onsiteInstallIncluded?: boolean;
     includeAppSignupFee?: boolean;
+    pilotIncludesKiosk?: boolean;
     /** ISO date YYYY-MM-DD; null = simulación 12+12+12 meses completos. */
     serviceStartDate?: string | null;
   }
@@ -881,7 +894,14 @@ export function buildCommercialYearProjection(
   const rows: YearProjectionRow[] = [];
 
   let initialPaymentNetCents = 0;
-  if (!isPilot) {
+  let kioskDepositCents = 0;
+  if (isPilot) {
+    initialPaymentNetCents =
+      input.includeAppSignupFee !== false
+        ? config.assumptions.appSignupFeeCents
+        : 0;
+    kioskDepositCents = input.pilotIncludesKiosk ? eurosToCents(680) : 0;
+  } else {
     const signup =
       input.includeAppSignupFee !== false
         ? applySaleSurchargeBps(
@@ -1039,6 +1059,7 @@ export function buildCommercialYearProjection(
     serviceStartDate: input.serviceStartDate ?? null,
     rows,
     initialPaymentNetCents,
+    kioskDepositCents,
     cumulativeSaasSavingsCents,
     tariffRevisionNote: TARIFF_REVISION_NOTE_ES,
     kioskFeeLabel: KIOSK_USAGE_FEE_LABEL_ES,

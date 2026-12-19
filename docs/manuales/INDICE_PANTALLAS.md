@@ -42,6 +42,7 @@
 | SCR-SA-002 | Farmacias | `/farmacias` | SUPERADMIN, SOPORTE | produccion | Captura pendiente — prioridad piloto | Import/Export disabled |
 | SCR-SA-003 | Nueva farmacia | `/farmacias/nueva` | SUPERADMIN | produccion | Captura pendiente — sin UI en repo | |
 | SCR-SA-004 | Ficha farmacia | `/farmacias/[id]` | SUPERADMIN, SOPORTE | parcial | Captura pendiente — sin UI en repo | Tabs Clientes/Actividad no ready; Contrato mock |
+| SCR-SA-020 | Gestionar piloto | `/farmacias/[id]/piloto` | SUPERADMIN | parcial | Captura pendiente | La pantalla cambia según preparado, activo o finalizado |
 | SCR-SA-005 | Inventario kioskos | `/inventario-kioskos` | SUPERADMIN, SOPORTE | produccion | Captura pendiente — prioridad piloto | |
 | SCR-SA-006 | Detalle activo KSK | `/inventario-kioskos/[assetId]` | SUPERADMIN, SOPORTE | produccion | Captura pendiente — sin UI en repo | |
 | SCR-SA-007 | Pegatina activo | `/inventario-kioskos/[assetId]/pegatina` | SUPERADMIN, SOPORTE | produccion | Captura pendiente — sin UI en repo | |

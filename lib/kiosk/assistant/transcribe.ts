@@ -38,7 +38,7 @@ export async function transcribeAssistantAudio(input: {
       ok: false,
       code: 'feature_disabled',
       message:
-        'El dictado por voz está desactivado hasta autorizar el consumo de transcripción en staging.',
+        'El dictado por voz no está activado en este entorno. Puedes escribir tu mensaje.',
     };
   }
 

@@ -103,10 +103,6 @@ export function CustomerAssistantSheet({
   React.useEffect(() => {
     if (!open) return;
     void refreshStatus();
-    if (preferConsultForm) {
-      // Abrir el formulario de inmediato; el status ajusta permisos después.
-      setConsultOpen(true);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, preferConsultForm, publicId]);
 
@@ -125,10 +121,13 @@ export function CustomerAssistantSheet({
       status.context.settings.welcomeMessage ||
         'Puedo orientarte sobre el catálogo de esta farmacia. No sustituyo al farmacéutico.'
     );
-    setPharmacistConsultEnabled(
-      status.context.mode === 'contracted' &&
-        status.context.pharmacistConsultEnabled === true
-    );
+    const consultEnabled =
+      (status.context.mode === 'contracted' ||
+        status.context.mode === 'trial_personalized') &&
+      status.context.pharmacistConsultEnabled === true;
+    setPharmacistConsultEnabled(consultEnabled);
+    if (consultEnabled && preferConsultForm) setConsultOpen(true);
+    else if (!consultEnabled) setConsultOpen(false);
     setCustomerAuthenticated(status.customerAuthenticated === true);
   }
 
@@ -175,7 +174,7 @@ export function CustomerAssistantSheet({
         }}
       >
         {gateMessage ||
-          'El asistente digital no está disponible. Acércate al mostrador.'}
+          'El asistente digital no está disponible en este momento.'}
       </div>
     );
   }
@@ -271,6 +270,10 @@ export function CustomerAssistantSheet({
   function openConsult() {
     setConsultRef(null);
     setError(null);
+    if (!pharmacistConsultEnabled) {
+      setConsultOpen(false);
+      return;
+    }
     if (!customerAuthenticated) {
       setNeedsAccount(true);
       setConsultOpen(false);
@@ -415,20 +418,11 @@ export function CustomerAssistantSheet({
                   Abriendo…
                 </p>
               ) : null}
-              {ready && !available && !consultOpen ? (
-                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-                  <p>
-                    {gateMessage ||
-                      'El asistente virtual no está disponible en este momento.'}
-                  </p>
-                  <button
-                    type="button"
-                    className="rounded-full bg-[#1ABBB3] px-4 py-2 text-sm font-semibold text-white"
-                    onClick={() => setConsultOpen(true)}
-                  >
-                    Consultar al farmacéutico
-                  </button>
-                </div>
+              {ready && !available ? (
+                <p className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700">
+                  {gateMessage ||
+                    'El asistente digital no está disponible en este momento.'}
+                </p>
               ) : null}
               {available && messages.length === 0 && !consultOpen ? (
                 <div className="space-y-2">
@@ -543,7 +537,7 @@ export function CustomerAssistantSheet({
                 </p>
               ) : null}
 
-              {consultOpen ? (
+              {consultOpen && pharmacistConsultEnabled ? (
                 <div className="space-y-2 rounded-2xl border border-teal-100 bg-teal-50/60 p-3">
                   <p className="flex items-center gap-2 text-sm font-semibold text-teal-900">
                     <Stethoscope className="h-4 w-4" />
@@ -617,7 +611,7 @@ export function CustomerAssistantSheet({
               }}
             >
               <div className="flex flex-wrap items-center gap-2">
-                {pharmacistConsultEnabled || !available ? (
+                {available && pharmacistConsultEnabled ? (
                   <button
                     type="button"
                     disabled={busy || consultBusy}
@@ -626,17 +620,19 @@ export function CustomerAssistantSheet({
                   >
                     Consultar al farmacéutico
                   </button>
-                ) : (
-                  <span className="rounded-full border border-slate-100 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
-                    Consulta en mostrador
+                ) : available ? (
+                  <span className="text-xs text-slate-600">
+                    Si necesitas atención personalizada, contacta con la farmacia.
                   </span>
-                )}
-                <Link
-                  href={`/e/${publicId}/cuenta/consultas`}
-                  className="text-xs font-medium text-teal-700 underline"
-                >
-                  Mis consultas
-                </Link>
+                ) : null}
+                {pharmacistConsultEnabled ? (
+                  <Link
+                    href={`/e/${publicId}/cuenta/consultas`}
+                    className="text-xs font-medium text-teal-700 underline"
+                  >
+                    Mis consultas
+                  </Link>
+                ) : null}
                 {voiceEnabled && !consultOpen ? (
                   <VoiceDictationControl
                     disabled={busy}

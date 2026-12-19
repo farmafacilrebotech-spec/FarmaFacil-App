@@ -64,16 +64,16 @@ export function kioskCommercialUiCopy(state: KioskCommercialUiState): {
   switch (state) {
     case 'not_contracted':
       return {
-        title: 'Kiosko no contratado',
+        title: 'Pendiente de activación',
         description:
-          'Esta farmacia no tiene el módulo Kiosko. Contacta con FarmaFácil para contratarlo o solicitar una prueba.',
+          'El kiosko todavía no está habilitado. Se activa con el piloto de aplicación y kiosko, o al contratarlo.',
         tone: 'neutral',
       };
     case 'trial_active':
       return {
-        title: 'Prueba de Kiosko activa',
+        title: 'Kiosko habilitado en prueba',
         description:
-          'Puedes vincular dispositivos hasta la fecha de vencimiento de la prueba.',
+          'El servicio está habilitado en prueba, no contratado. Puedes vincular dispositivos hasta el vencimiento.',
         tone: 'ok',
       };
     case 'trial_expired':
@@ -85,9 +85,9 @@ export function kioskCommercialUiCopy(state: KioskCommercialUiState): {
       };
     case 'active':
       return {
-        title: 'Kiosko activo',
+        title: 'Kiosko contratado',
         description:
-          'El módulo está contratado. Puedes generar códigos y gestionar dispositivos.',
+          'Servicio contratado. Puedes generar códigos y gestionar dispositivos. No es una prueba.',
         tone: 'ok',
       };
     case 'suspended':

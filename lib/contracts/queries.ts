@@ -173,6 +173,11 @@ export async function loadAcceptedQuoteForContract(quoteId: string): Promise<
   if (!snapshot) {
     return { ok: false, error: 'Snapshot del presupuesto no válido.' };
   }
+  if (snapshot.internalTestSimulation) {
+    snapshot.notes = snapshot.notes?.includes('PRUEBA INTERNA')
+      ? snapshot.notes
+      : `${snapshot.notes ? `${snapshot.notes}\n` : ''}PRUEBA INTERNA — SIN VALIDEZ CONTRACTUAL`;
+  }
 
   const pharmacyJoin = data.pharmacy as
     | {

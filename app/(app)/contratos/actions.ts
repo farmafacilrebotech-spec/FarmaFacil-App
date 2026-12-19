@@ -383,6 +383,13 @@ export async function sendContractEmailAction(
   if (!previewResult.ok) return previewResult;
 
   const preview = previewResult.preview;
+  if (preview.internalTestMark) {
+    return {
+      ok: false,
+      error:
+        'PRUEBA INTERNA — SIN VALIDEZ CONTRACTUAL. No se envía este contrato.',
+    };
+  }
   const to = preview.pharmacy.contactEmail?.trim();
   if (!to) {
     return {
@@ -594,6 +601,14 @@ export async function markContractSignedAction(input: {
 
   if (!previewResult.ok) return previewResult;
   const preview = previewResult.preview;
+
+  if (preview.internalTestMark) {
+    return {
+      ok: false,
+      error:
+        'PRUEBA INTERNA — SIN VALIDEZ CONTRACTUAL. No se registra una firma real.',
+    };
+  }
 
   if (!preview.canMarkSigned || !preview.readyForSignature) {
     const detail =

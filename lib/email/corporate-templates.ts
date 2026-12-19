@@ -44,6 +44,15 @@ export const FF_APP_PUBLIC_ORIGIN = 'https://app.farmafacil.solutions';
 export const FF_EMAIL_FONT =
   "Arial, Helvetica, 'Helvetica Neue', sans-serif";
 
+/** Cromado común de los correos de la aplicación. No altera Auth de Supabase. */
+export const FF_EMAIL_CHROME = {
+  turquoise: '#1ABBB3',
+  slogan: 'Tu farmacia, más cerca',
+  footer: 'FarmaFácil · Una solución de ReBoTech Solutions',
+  logoUrl:
+    'https://app.farmafacil.solutions/images/logos/farmafacil-logo-circular.png',
+} as const;
+
 export type FfEmailImageMode = 'preview' | 'send';
 
 export type FfEmailContent = {
@@ -157,23 +166,23 @@ export function ffEmailHead(title: string): string {
 </head>`;
 }
 
-export function ffEmailHeaderHtml(logoUrl: string): string {
-  const B = FF_EMAIL_BRAND;
+export function ffEmailHeaderHtml(logoUrl: string = FF_EMAIL_CHROME.logoUrl): string {
   const font = FF_EMAIL_FONT;
   return `
           <tr>
-            <td align="center" style="background-color:${B.header};padding:22px 24px 18px 24px;text-align:center;">
-              <img src="${escapeHtml(logoUrl)}" width="100" height="100" alt="FarmaFácil" style="display:block;margin:0 auto;border:0;outline:none;text-decoration:none;width:100px;height:100px;max-width:100px;object-fit:contain;" />
-              <div style="font-family:${font};font-size:18px;font-weight:700;color:${B.white};letter-spacing:0.3px;line-height:1.3;margin-top:10px;">
-                FarmaFácil
-              </div>
-              <div style="font-family:${font};font-size:12px;color:${B.silverDark};margin-top:4px;letter-spacing:0.2px;line-height:1.4;">
-                Tu farmacia, más cerca de tus clientes
-              </div>
+            <td bgcolor="${FF_EMAIL_CHROME.turquoise}" style="background-color:${FF_EMAIL_CHROME.turquoise};padding:14px 20px;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td valign="middle" width="40" style="width:40px;padding-right:12px;">
+                    <img src="${escapeHtml(logoUrl)}" width="40" height="40" alt="FarmaFácil" style="display:block;border:0;outline:none;text-decoration:none;border-radius:50%;width:40px;height:40px;" />
+                  </td>
+                  <td valign="middle" style="font-family:${font};">
+                    <div style="font-size:18px;font-weight:700;line-height:1.2;color:#ffffff;">FarmaFácil</div>
+                    <div style="font-size:12px;line-height:1.3;margin-top:2px;color:#ccfbf1;">${FF_EMAIL_CHROME.slogan}</div>
+                  </td>
+                </tr>
+              </table>
             </td>
-          </tr>
-          <tr>
-            <td style="background-color:${B.turquoise};height:4px;font-size:0;line-height:0;">&nbsp;</td>
           </tr>`;
 }
 
@@ -211,14 +220,12 @@ export function ffEmailSignatureHtml(photoUrl: string): string {
 }
 
 export function ffEmailFooterHtml(): string {
-  const B = FF_EMAIL_BRAND;
-  const font = FF_EMAIL_FONT;
   return `
           <tr>
-            <td align="center" style="background-color:${B.header};padding:20px 24px;font-family:${font};font-size:12px;line-height:1.55;color:${B.silverDark};text-align:center;">
-              <strong style="color:${B.white};">FarmaFácil</strong><br />
-              Tu farmacia, más cerca de tus clientes.<br />
-              <a href="https://www.farmafacil.solutions" style="color:${B.turquoise};text-decoration:none;">www.farmafacil.solutions</a>
+            <td style="padding:16px 20px 20px;border-top:1px solid #e5e7eb;font-family:${FF_EMAIL_FONT};">
+              <p style="margin:0;font-size:12px;line-height:1.5;color:#6b7280;text-align:center;">
+                ${FF_EMAIL_CHROME.footer}
+              </p>
             </td>
           </tr>`;
 }
@@ -292,7 +299,7 @@ export function ffCtaButtonHtml(label: string, mailtoHref: string): string {
   return `
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:8px auto 0 auto;">
                 <tr>
-                  <td class="ff-cta" align="center" bgcolor="${B.turquoise}" style="border-radius:8px;background-color:${B.turquoise};">
+                  <td class="ff-cta" align="center" bgcolor="${FF_EMAIL_CHROME.turquoise}" style="border-radius:8px;background-color:${FF_EMAIL_CHROME.turquoise};">
                     <a href="${escapeHtml(mailtoHref)}" style="display:inline-block;padding:14px 28px;font-family:${font};font-size:15px;font-weight:700;color:${B.white};text-decoration:none;border-radius:8px;">
                       ${escapeHtml(label)}
                     </a>
@@ -593,7 +600,7 @@ export function buildPrintingQuoteEmail(
   const infoRowsHtml = printingBulletRowsHtml(PRINTING_INFO_REQUESTED, font, B);
 
   const inner = `
-${ffEmailHeaderHtml(FF_LOGO_URL)}
+${ffEmailHeaderHtml()}
           <tr>
             <td style="padding:32px 28px 8px 28px;font-family:${font};color:${B.text};">
               <p style="margin:0 0 6px 0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${B.turquoiseHover};">
@@ -775,7 +782,7 @@ export function buildPharmacyDemoEmail(
     : '';
 
   const inner = `
-${ffEmailHeaderHtml(FF_LOGO_URL)}
+${ffEmailHeaderHtml()}
           <tr>
             <td style="padding:32px 28px 8px 28px;font-family:${font};color:${B.text};">
               <h1 style="margin:0 0 18px 0;font-family:${font};font-size:22px;line-height:1.35;font-weight:700;color:${B.header};">
@@ -934,7 +941,7 @@ export function buildPharmacyPilotEmail(
   ).join('');
 
   const inner = `
-${ffEmailHeaderHtml(FF_LOGO_URL)}
+${ffEmailHeaderHtml()}
           <tr>
             <td style="padding:32px 28px 12px 28px;font-family:${font};color:${B.text};">
               <h1 style="margin:0 0 18px 0;font-family:${font};font-size:22px;line-height:1.35;font-weight:700;color:${B.header};">

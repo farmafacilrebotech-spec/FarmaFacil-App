@@ -185,7 +185,7 @@ export function ChangePlanDialog({
             </DialogTitle>
             <DialogDescription>
               {hasOpenTrial
-                ? 'Actualiza el plan del piloto sin crear suscripción de pago, sin reservar plaza y sin reiniciar el contador.'
+                ? 'Actualiza el plan del piloto, incluido Asistente IA, sin iniciar los 15 días si sigue preparado, sin crear suscripción de pago, sin reservar plaza y sin reiniciar el contador.'
                 : 'Asignación comercial. La reserva de plaza de lanzamiento se gestiona aparte.'}
             </DialogDescription>
           </DialogHeader>

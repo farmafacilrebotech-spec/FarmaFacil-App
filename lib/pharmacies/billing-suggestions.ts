@@ -27,6 +27,8 @@ export type PharmacySuggestionSeed = {
   legal_name?: string | null;
   cif?: string | null;
   email?: string | null;
+  /** Nombre y apellidos del titular recogidos en el alta. */
+  titular_full_name?: string | null;
   phone?: string | null;
   address_line?: string | null;
   postal_code?: string | null;
@@ -57,7 +59,8 @@ export function suggestionsFromPharmacy(
   put('establishmentCountry', pharmacy.country || 'ES');
   put('adminPhone', pharmacy.phone ?? '');
   put('adminEmail', pharmacy.email ?? '');
-  put('billingEmail', pharmacy.email ?? '');
+  put('representativeName', pharmacy.titular_full_name ?? '');
+  // El email de facturación no se rellena con el público ni con el de acceso.
   // Domicilio fiscal: no se copia automáticamente como verificado;
   // solo se sugiere mantener «igual que establecimiento» (flag, no dirección inventada).
   return out;

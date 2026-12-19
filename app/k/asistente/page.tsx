@@ -38,6 +38,14 @@ export default async function KioskAssistantPage() {
         />
       );
     }
+    if (runtime.code === 'trial_expired') {
+      return (
+        <KioskAssistantDisabled
+          pharmacyName={pharmacyName}
+          reason="trial_expired"
+        />
+      );
+    }
     if (runtime.code === 'limit_exceeded') {
       return (
         <KioskAssistantDisabled

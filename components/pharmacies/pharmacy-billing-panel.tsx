@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, Shield } from 'lucide-react';
 import { toast } from 'sonner';
@@ -54,6 +55,7 @@ type PharmacySeed = {
   legal_name: string | null;
   cif: string | null;
   email: string | null;
+  titular_full_name?: string | null;
   phone: string | null;
   address_line: string | null;
   postal_code: string | null;
@@ -248,9 +250,12 @@ export function PharmacyBillingPanel({
     <div className="space-y-8">
       {!issuerLegalComplete ? (
         <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
-          Datos del emisor incompletos en Sistema → Configuración → Datos del
-          emisor. Se permiten borradores; la firma y la emisión definitiva
-          quedan bloqueadas.
+          Datos del emisor incompletos en Sistema → Configuración →{' '}
+          <Link href="/configuracion/emisor" className="font-medium underline">
+            Datos del emisor
+          </Link>
+          . Se permiten borradores; la firma y la emisión definitiva quedan
+          bloqueadas.
         </p>
       ) : null}
 
@@ -481,6 +486,10 @@ export function PharmacyBillingPanel({
             sourceLabel={sourceOf('billingEmail')}
             required
           />
+          <p className="text-xs text-muted-foreground">
+            No se copia del contacto público ni del email de acceso del titular.
+            Puedes escribirlo y editarlo aquí.
+          </p>
         </Section>
 
         <Section title="Representante legal">
@@ -490,6 +499,8 @@ export function PharmacyBillingPanel({
               value={form.representativeName}
               onChange={(v) => setField('representativeName', v)}
               disabled={!canWrite}
+              suggested={isSuggested('representativeName')}
+              sourceLabel={sourceOf('representativeName')}
               required
             />
             <SuggestedField

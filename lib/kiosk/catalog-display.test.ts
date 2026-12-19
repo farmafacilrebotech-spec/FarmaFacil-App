@@ -53,7 +53,7 @@ describe('kiosk catalog display (stock no bloqueante)', () => {
     assert.doesNotMatch(formatKioskProductPrice(own), /0,00/);
   });
 
-  it('propio activo con stock 0 (on_request) es solicitabile bajo pedido', () => {
+  it('propio con stock 0 no se ofrece al cliente', () => {
     const own = {
       source: 'manual' as const,
       price: 12.5,
@@ -62,7 +62,7 @@ describe('kiosk catalog display (stock no bloqueante)', () => {
       availabilityStatus: 'on_request' as const,
     };
     assert.equal(isGenericCatalogProduct(own), false);
-    assert.equal(canAddKioskProductToCart(own), true);
+    assert.equal(canAddKioskProductToCart(own), false);
     assert.equal(
       formatKioskProductAvailability(own),
       KIOSK_CLIENT_AVAILABILITY.onRequest
@@ -75,7 +75,7 @@ describe('kiosk catalog display (stock no bloqueante)', () => {
     );
   });
 
-  it('propio con stock desconocido (confirm_with_pharmacy) es solicitabile', () => {
+  it('propio con stock desconocido no se ofrece al cliente', () => {
     const own = {
       source: 'import' as const,
       price: 8,
@@ -83,7 +83,7 @@ describe('kiosk catalog display (stock no bloqueante)', () => {
       available: true,
       availabilityStatus: 'confirm_with_pharmacy' as const,
     };
-    assert.equal(canAddKioskProductToCart(own), true);
+    assert.equal(canAddKioskProductToCart(own), false);
     assert.equal(
       formatKioskProductAvailability(own),
       KIOSK_CLIENT_AVAILABILITY.askAvailability

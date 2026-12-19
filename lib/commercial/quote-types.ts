@@ -134,12 +134,35 @@ export type CommercialQuoteSnapshot = {
   vatBps: number;
   saasAnnualDiscountBps: number;
   notes: string | null;
+  /**
+   * Presupuesto de una farmacia de pruebas internas.
+   * No cuenta como ingreso, no se envía, no genera factura ni contrato.
+   */
+  internalTestSimulation?: boolean;
   validUntil: string | null;
   commercialConditions: string[];
   /**
    * Compensación de implantaciones ya abonadas (no es descuento comercial).
    * Los importes de breakdown.oneTime* ya vienen netos de esta compensación.
    */
+  /**
+   * Cierre del piloto. La fianza no forma parte del neto comercial.
+   * No genera factura ni devolución por sí sola.
+   */
+  pilotSettlement?: {
+    kind: 'pilot_offer' | 'conversion';
+    scope: 'app' | 'app_kiosk';
+    implantationCents: number;
+    depositCents: number;
+    depositCountsAsIncome: false;
+    implantationCompensatedCents: number;
+    depositAppliedCents: number;
+    depositRefundCents: number;
+    customizationPendingCents: number;
+    monthlyCents: 0;
+    physicalCustomization: false;
+    fiscalNote: string;
+  } | null;
   implantationCompensation?: {
     originalOneTimeNetCents: number;
     compensatedCents: number;

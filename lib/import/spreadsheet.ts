@@ -38,23 +38,31 @@ export function autoMapColumns(
   const mapping: ColumnMapping = {};
   const used = new Set<number>();
 
-  for (const hint of hints) {
-    mapping[hint.field] = null;
-    for (let i = 0; i < normalized.length; i++) {
-      if (used.has(i)) continue;
-      const h = normalized[i];
-      if (!h) continue;
-      const hit = hint.aliases.some((alias) => {
-        const a = normalizeHeader(alias);
-        return h === a || h.includes(a) || a.includes(h);
-      });
-      if (hit) {
-        mapping[hint.field] = i;
-        used.add(i);
-        break;
+  for (const hint of hints) mapping[hint.field] = null;
+
+  function claim(match: (header: string, alias: string) => boolean) {
+    for (const hint of hints) {
+      if (mapping[hint.field] != null) continue;
+      for (let i = 0; i < normalized.length; i++) {
+        if (used.has(i)) continue;
+        const h = normalized[i];
+        if (!h) continue;
+        const hit = hint.aliases.some((alias) => match(h, normalizeHeader(alias)));
+        if (hit) {
+          mapping[hint.field] = i;
+          used.add(i);
+          break;
+        }
       }
     }
   }
+
+  // Primero el alias exacto: «Categoría FarmaFácil» es la taxonomía oficial
+  // y no debe caer en el alias corto «categoria» de la familia de origen.
+  claim((header, alias) => header === alias);
+  claim(
+    (header, alias) => header.includes(alias) || alias.includes(header)
+  );
 
   return mapping;
 }

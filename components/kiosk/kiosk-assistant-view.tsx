@@ -97,7 +97,7 @@ export function KioskAssistantView({
   pharmacyName: string;
   assistantName?: string;
   welcomeText: string;
-  mode?: 'demo' | 'contracted';
+  mode?: 'demo' | 'trial_personalized' | 'contracted';
   /** CONTRATADO + permiso comercial: habilita envío digital. */
   pharmacistConsultEnabled?: boolean;
   /** Dictado STT; off hasta ASSISTANT_VOICE_DICTATION. */

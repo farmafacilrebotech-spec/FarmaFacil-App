@@ -13,7 +13,10 @@ export const CUSTOMER_CONSULT_SOUND_KEY_LEGACY = (publicId: string) =>
 export const CUSTOMER_ALERTS_SOUNDED_KEY = (publicId: string) =>
   `ff:customer-alerts:${publicId}:sounded`;
 
-export type CustomerIncomingAlertKind = 'consult_reply' | 'order_ready';
+export type CustomerIncomingAlertKind =
+  | 'consult_reply'
+  | 'order_ready'
+  | 'express_quote';
 
 export type CustomerIncomingAlert = {
   kind: CustomerIncomingAlertKind;
@@ -21,7 +24,12 @@ export type CustomerIncomingAlert = {
   eventKey: string;
   title: string;
   href: string;
+  publicId: string;
+  pharmacyName: string;
 };
+
+/** Preferencia y avisos ya sonados, independientes de la farmacia abierta. */
+export const CUSTOMER_ALERTS_GLOBAL_SCOPE = 'global';
 
 export function readCustomerAlertsSoundOn(publicId: string): boolean {
   try {
@@ -94,4 +102,106 @@ export function consultReplyEventKey(input: {
 
 export function orderReadyEventKey(orderId: string, status: string): string {
   return `order:${orderId}:${status}`;
+}
+
+export function expressQuoteEventKey(orderId: string): string {
+  return `quote:${orderId}`;
+}
+
+export type CustomerNoticeOrder = {
+  id: string;
+  publicId: string;
+  pharmacyName: string;
+  status: string;
+  displayNumber: string;
+  expressQuotePending?: boolean;
+};
+
+export type CustomerNoticeConsult = {
+  id: string;
+  publicId: string;
+  pharmacyName: string;
+  unreadCount: number;
+  lastMessageAt?: string | null;
+  displayCode: string;
+};
+
+const EXPRESS_STATUSES = new Set([
+  'request_pending',
+  'pending_payment',
+  'preparing',
+  'ready',
+]);
+
+/**
+ * Avisos pendientes de leer, uno por consulta o pedido.
+ * Un pedido listo no se repite como presupuesto pendiente.
+ */
+export function buildCustomerNotices(input: {
+  orders: CustomerNoticeOrder[];
+  consults: CustomerNoticeConsult[];
+}): CustomerIncomingAlert[] {
+  const notices: CustomerIncomingAlert[] = [];
+  const seenKeys = new Set<string>();
+  const seenOrders = new Set<string>();
+
+  for (const consult of input.consults) {
+    const unread = Math.max(0, consult.unreadCount || 0);
+    if (unread < 1) continue;
+    const publicId = consult.publicId.trim();
+    if (!publicId) continue;
+    const eventKey = consultReplyEventKey(consult);
+    if (seenKeys.has(eventKey)) continue;
+    seenKeys.add(eventKey);
+    notices.push({
+      kind: 'consult_reply',
+      eventKey,
+      publicId,
+      pharmacyName: consult.pharmacyName.trim() || 'Farmacia',
+      title:
+        unread === 1
+          ? `Nuevo mensaje en ${consult.displayCode}`
+          : `${unread} mensajes nuevos en ${consult.displayCode}`,
+      href: `/e/${publicId}/cuenta/consultas?consult=${encodeURIComponent(consult.id)}`,
+    });
+  }
+
+  for (const order of input.orders) {
+    const publicId = order.publicId.trim();
+    if (!publicId || seenOrders.has(order.id)) continue;
+    if (order.status === 'ready') {
+      const eventKey = orderReadyEventKey(order.id, order.status);
+      if (seenKeys.has(eventKey)) continue;
+      seenKeys.add(eventKey);
+      seenOrders.add(order.id);
+      notices.push({
+        kind: 'order_ready',
+        eventKey,
+        publicId,
+        pharmacyName: order.pharmacyName.trim() || 'Farmacia',
+        title: `Pedido #${order.displayNumber} listo para recoger`,
+        href: `/e/${publicId}/cuenta/pedidos/${order.id}`,
+      });
+      continue;
+    }
+    if (
+      order.expressQuotePending === true &&
+      EXPRESS_STATUSES.has(order.status)
+    ) {
+      const eventKey = expressQuoteEventKey(order.id);
+      if (seenKeys.has(eventKey)) continue;
+      seenKeys.add(eventKey);
+      seenOrders.add(order.id);
+      notices.push({
+        kind: 'express_quote',
+        eventKey,
+        publicId,
+        pharmacyName: order.pharmacyName.trim() || 'Farmacia',
+        title: `Presupuesto #${order.displayNumber} por aceptar`,
+        href: `/e/${publicId}/cuenta/pedidos/${order.id}`,
+      });
+    }
+  }
+
+  return notices;
 }

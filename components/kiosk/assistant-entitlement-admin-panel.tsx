@@ -29,11 +29,11 @@ function defaultDemoEndLocal(): string {
 function stateLabel(uiState: AssistantCommercialUiState): string {
   switch (uiState) {
     case 'demo_active':
-      return 'Demo activa';
+      return 'Habilitado en prueba';
     case 'demo_expired':
-      return 'Demo caducada';
+      return 'Prueba caducada';
     case 'contracted_active':
-      return 'Contratado activo';
+      return 'Servicio contratado';
     case 'suspended':
       return 'Suspendido';
     case 'cancelled':
@@ -142,13 +142,18 @@ export function AssistantEntitlementAdminPanel({
         </p>
         {uiState === 'demo_active' && entitlement?.endsAt ? (
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Vencimiento demo:{' '}
+            Vencimiento de la prueba:{' '}
             {new Date(entitlement.endsAt).toLocaleString('es-ES')}
+          </p>
+        ) : null}
+        {uiState === 'demo_active' ? (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Habilitado en prueba. No es un servicio contratado y no genera cobro.
           </p>
         ) : null}
         {uiState === 'contracted_active' ? (
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Modalidad contratada seleccionada. No hay vencimiento de demo.
+            Servicio contratado. No es una prueba y no tiene vencimiento de demo.
           </p>
         ) : null}
         <p className="mt-0.5 text-xs text-muted-foreground">
@@ -256,7 +261,7 @@ export function AssistantEntitlementAdminPanel({
               {busy === 'activate_demo' ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : null}
-              Activar DEMO
+              Habilitar en prueba
             </Button>
           ) : null}
           {actions.showActivateContracted ? (
@@ -273,7 +278,7 @@ export function AssistantEntitlementAdminPanel({
               {busy === 'activate_contracted' ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : null}
-              Activar contratado
+              Activar servicio contratado
             </Button>
           ) : null}
           {actions.showSuspend ? (

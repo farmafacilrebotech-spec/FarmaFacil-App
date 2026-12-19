@@ -10,26 +10,20 @@ import { formatEuro } from '@/lib/orders/labels';
 import { PRICE_COPY } from '@/lib/catalog/price-display';
 import {
   isLineAwaitingValuation,
+  kioskValuationDraftsFromItems,
   listLinesAwaitingValuation,
+  originalEstimatedTotal,
+  originalIndicativeUnitPrice,
   parseUnitPriceInput,
   previewValuedSubtotal,
   validateKioskLinePrices,
 } from '@/lib/orders/order-line-pricing';
 import type { PharmacyOrderDetail } from '@/lib/orders/types';
 
-function draftsFromItems(order: PharmacyOrderDetail): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const item of order.items) {
-    next[item.id] = isLineAwaitingValuation(item)
-      ? ''
-      : item.unitPrice.toFixed(2).replace('.', ',');
-  }
-  return next;
-}
-
 /**
  * Valoración de líneas de pedido kiosko (RPC 106).
- * Todas las líneas deben tener precio; 0 = gratis expreso. No toca public_qr.
+ * Precarga el precio orientativo guardado al crear el pedido.
+ * 0 solo cuenta como gratis si el farmacéutico lo confirma. No toca public_qr.
  */
 export function OrderKioskValuationSection({
   pharmacyId,
@@ -42,14 +36,14 @@ export function OrderKioskValuationSection({
   onChanged: (message?: string) => Promise<void>;
 }) {
   const [drafts, setDrafts] = React.useState<Record<string, string>>(() =>
-    draftsFromItems(detail)
+    kioskValuationDraftsFromItems(detail.items)
   );
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   // Re-sincroniza al cambiar la versión del pedido en servidor.
   React.useEffect(() => {
-    setDrafts(draftsFromItems(detail));
+    setDrafts(kioskValuationDraftsFromItems(detail.items));
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.id, detail.updatedAt]);
@@ -60,6 +54,8 @@ export function OrderKioskValuationSection({
     drafts,
   });
   const live = previewValuedSubtotal({ items: detail.items, drafts });
+  const estimated = originalEstimatedTotal(detail.items);
+  const confirmed = pending.length === 0;
 
   async function save() {
     if (!validated.ok) {
@@ -85,7 +81,7 @@ export function OrderKioskValuationSection({
     await onChanged(
       result.unchanged
         ? 'Sin cambios en la valoración.'
-        : `Valoración guardada: ${formatEuro(result.totalAmount, detail.currency)}.`
+        : `Valoración confirmada: ${formatEuro(result.totalAmount, detail.currency)}.`
     );
     setBusy(false);
   }
@@ -99,7 +95,8 @@ export function OrderKioskValuationSection({
             variant="outline"
             className="border-amber-200 bg-amber-50 text-amber-900"
           >
-            {pending.length} sin valorar
+            {pending.length} pendiente{pending.length === 1 ? '' : 's'} de
+            confirmar
           </Badge>
         ) : (
           <Badge
@@ -116,13 +113,15 @@ export function OrderKioskValuationSection({
             <tr>
               <th className="px-3 py-2 font-medium">Producto</th>
               <th className="px-3 py-2 font-medium">Cant.</th>
-              <th className="px-3 py-2 font-medium">P. unitario</th>
+              <th className="px-3 py-2 font-medium">Orientativo</th>
+              <th className="px-3 py-2 font-medium">Precio definitivo</th>
               <th className="px-3 py-2 font-medium">Subtotal</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {detail.items.map((item) => {
               const awaiting = isLineAwaitingValuation(item);
+              const indicative = originalIndicativeUnitPrice(item);
               const raw = String(drafts[item.id] ?? '').trim();
               const fromDraft =
                 raw === '' ? null : parseUnitPriceInput(raw);
@@ -142,17 +141,29 @@ export function OrderKioskValuationSection({
                     <p className="font-medium text-foreground">
                       {item.productName}
                     </p>
-                    {awaiting && fromDraft == null ? (
+                    {awaiting && indicative == null ? (
                       <Badge
                         variant="outline"
                         className="mt-1 border-amber-200 bg-amber-50 text-[10px] text-amber-900"
                       >
-                        Sin valorar
+                        Sin precio orientativo
+                      </Badge>
+                    ) : awaiting ? (
+                      <Badge
+                        variant="outline"
+                        className="mt-1 border-amber-200 bg-amber-50 text-[10px] text-amber-900"
+                      >
+                        Propuesta orientativa
                       </Badge>
                     ) : null}
                   </td>
                   <td className="px-3 py-2 align-top tabular-nums">
                     {item.quantity}
+                  </td>
+                  <td className="px-3 py-2 align-top text-xs tabular-nums">
+                    {indicative != null
+                      ? formatEuro(indicative, detail.currency)
+                      : 'Sin precio'}
                   </td>
                   <td className="px-3 py-2 align-top">
                     <div className="flex items-center gap-1.5">
@@ -160,7 +171,7 @@ export function OrderKioskValuationSection({
                         type="text"
                         inputMode="decimal"
                         placeholder="Pendiente"
-                        aria-label={`Precio unitario ${item.productName}`}
+                        aria-label={`Precio definitivo ${item.productName}`}
                         disabled={busy}
                         value={drafts[item.id] ?? ''}
                         onChange={(e) =>
@@ -198,11 +209,22 @@ export function OrderKioskValuationSection({
       </div>
       <div className="space-y-1 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
         <div className="flex flex-wrap justify-between gap-2">
+          <span className="text-muted-foreground">Total estimado original</span>
+          <span className="tabular-nums font-semibold">
+            {estimated.pricedLines > 0
+              ? formatEuro(estimated.total, detail.currency)
+              : '—'}
+          </span>
+        </div>
+        <div className="flex flex-wrap justify-between gap-2">
           <span className="text-muted-foreground">
-            {live.hasPending ? PRICE_COPY.valuedSubtotal : 'Total'}
+            {confirmed ? 'Total definitivo' : 'Total propuesto'}
           </span>
           <span className="tabular-nums font-semibold">
-            {formatEuro(live.valuedSubtotal, detail.currency)}
+            {formatEuro(
+              confirmed ? detail.totalAmount : live.valuedSubtotal,
+              detail.currency
+            )}
           </span>
         </div>
         {live.hasPending ? (
@@ -217,6 +239,14 @@ export function OrderKioskValuationSection({
               : ''}
           </p>
         ) : null}
+        {estimated.unpricedLines > 0 ? (
+          <p className="text-xs text-amber-900">
+            {estimated.unpricedLines} línea
+            {estimated.unpricedLines === 1 ? '' : 's'} sin precio orientativo.
+            Hay que indicar el precio; un campo vacío no es un producto
+            gratuito.
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
         <Button
@@ -225,13 +255,13 @@ export function OrderKioskValuationSection({
           disabled={busy || !validated.ok}
           onClick={() => void save()}
         >
-          Guardar valoración
+          Confirmar valoración
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Las líneas con precio conocido muestran su subtotal desde el primer
-        momento. Un campo vacío = sin valorar; el botón «Gratis» (0) es
-        gratuidad expresa. No se realiza ningún cobro al guardar.
+        El precio orientativo es el registrado al crear el pedido. Se propone
+        como precio definitivo y se puede modificar. Confirmar la valoración no
+        registra un cobro ni cambia el estado del pedido.
       </p>
       {error ? (
         <p className="text-sm text-red-700" role="alert">

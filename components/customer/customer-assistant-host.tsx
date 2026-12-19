@@ -3,7 +3,6 @@
 import * as React from 'react';
 
 import { CustomerAssistantSheet } from '@/components/customer/customer-assistant-sheet';
-import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
 
 export const FF_OPEN_ASSISTANT_EVENT = 'ff-open-assistant';
 
@@ -48,9 +47,11 @@ export function useCustomerAssistantHost(): AssistantHostValue {
  */
 export function CustomerAssistantHost({
   publicId,
+  voiceEnabled = false,
   children,
 }: {
   publicId: string;
+  voiceEnabled?: boolean;
   children?: React.ReactNode;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -91,7 +92,7 @@ export function CustomerAssistantHost({
       {children}
       <CustomerAssistantSheet
         publicId={publicId}
-        voiceEnabled={isAssistantVoiceDictationEnabled()}
+        voiceEnabled={voiceEnabled}
         open={open}
         onOpenChange={(next) => {
           setOpen(next);

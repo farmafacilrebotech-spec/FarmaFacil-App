@@ -2,7 +2,9 @@
  * Política FarmaFácil: el stock físico es independiente de la visibilidad.
  *
  * FarmaFácil no sustituye al programa de gestión de la farmacia.
- * Stock cero, desconocido o positivo no oculta ni desactiva productos.
+ * El stock no archiva ni borra productos: la farmacia sigue viéndolos y editándolos.
+ * En el catálogo personalizado, el cliente (móvil, kiosko y asistente) no ve
+ * los productos propios con stock cero. El catálogo genérico no usa esta regla.
  * No se muestran cantidades de stock al cliente ni mensajes de «agotado».
  * No se genera stock negativo al solicitar bajo pedido.
  *
@@ -50,6 +52,20 @@ export function isStockBlockingAvailability(
   _stock: number | null | undefined
 ): boolean {
   return false;
+}
+
+/**
+ * Catálogo personalizado hacia el cliente.
+ * Stock 0 o no informado oculta el producto propio. No borra la fila.
+ * Genéricos y demo no usan esta regla.
+ */
+export function ownCatalogProductVisibleToCustomer(input: {
+  source: string | null | undefined;
+  stock: number | null | undefined;
+}): boolean {
+  if (input.source !== 'manual' && input.source !== 'import') return true;
+  if (input.stock == null) return false;
+  return input.stock > 0;
 }
 
 /**

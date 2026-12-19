@@ -9,8 +9,12 @@ import {
   resolveAssistantWelcomeMessage,
   type AssistantFaqItem,
 } from '@/lib/kiosk/assistant/settings-input';
+import {
+  isPersonalizedAssistantMode,
+  parseAssistantRuntimeMode,
+} from '@/lib/kiosk/assistant/personalized-mode';
 
-export type AssistantRuntimeMode = 'demo' | 'contracted';
+export type AssistantRuntimeMode = 'demo' | 'trial_personalized' | 'contracted';
 
 export type AssistantRuntimeSettings = {
   assistantName: string;
@@ -40,6 +44,7 @@ export type AssistantRuntimeFailure =
         | 'session_invalid'
         | 'commercially_blocked'
         | 'module_disabled'
+        | 'trial_expired'
         | 'limit_exceeded'
         | 'rpc_error';
       message: string;
@@ -83,12 +88,12 @@ function parseOkContext(
 ): AssistantRuntimeContext | null {
   const pharmacyId = String(payload.pharmacy_id ?? '');
   const deviceId = String(payload.device_id ?? '');
-  const mode = payload.mode === 'contracted' ? 'contracted' : 'demo';
+  const mode = parseAssistantRuntimeMode(payload.mode);
   if (!pharmacyId || !deviceId) return null;
 
   const settings = parseSettings(payload.settings);
   // Defensa en profundidad: DEMO nunca arrastra FAQs/instrucciones privadas.
-  if (mode === 'demo') {
+  if (!isPersonalizedAssistantMode(mode)) {
     settings.customInstructions = '';
     settings.faqs = [];
     settings.servicesInfo = '';
@@ -100,9 +105,11 @@ function parseOkContext(
     pharmacyId,
     deviceId,
     mode,
-    catalogAccess: mode === 'contracted' && payload.catalog_access === true,
+    catalogAccess:
+      isPersonalizedAssistantMode(mode) && payload.catalog_access === true,
     pharmacistConsultEnabled:
-      mode === 'contracted' && payload.pharmacist_consult_enabled === true,
+      isPersonalizedAssistantMode(mode) &&
+      payload.pharmacist_consult_enabled === true,
     monthlyRequestLimit: Number(payload.monthly_request_limit) || 0,
     requestCount: Number(payload.request_count) || 0,
     periodYm: String(payload.period_ym ?? ''),
@@ -134,6 +141,14 @@ function mapFailure(
       code: 'module_disabled',
       message:
         'El Asistente IA no está activado para esta farmacia. Puedes preguntar en el mostrador.',
+    };
+  }
+  if (status === 'trial_expired') {
+    return {
+      ok: false,
+      code: 'trial_expired',
+      message:
+        'La prueba del asistente de esta farmacia ha finalizado. Puedes preguntar en el mostrador.',
     };
   }
   if (status === 'limit_exceeded') {

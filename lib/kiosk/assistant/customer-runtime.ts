@@ -5,6 +5,11 @@ import {
   type AssistantFaqItem,
 } from '@/lib/kiosk/assistant/settings-input';
 import type { AssistantRuntimeContext } from '@/lib/kiosk/assistant/runtime';
+import { customerAssistantAvailabilityMessage } from '@/lib/assistant/customer-availability';
+import {
+  isPersonalizedAssistantMode,
+  parseAssistantRuntimeMode,
+} from '@/lib/kiosk/assistant/personalized-mode';
 
 export type CustomerAssistantRuntimeFailure =
   | {
@@ -12,6 +17,7 @@ export type CustomerAssistantRuntimeFailure =
       code:
         | 'entrypoint_invalid'
         | 'module_disabled'
+        | 'trial_expired'
         | 'limit_exceeded'
         | 'rpc_missing'
         | 'rpc_error'
@@ -65,10 +71,10 @@ function parseOk(
 ): Extract<CustomerAssistantRuntimeFailure, { ok: true }>['context'] | null {
   const pharmacyId = String(payload.pharmacy_id ?? '');
   const pharmacyName = String(payload.pharmacy_name ?? 'Tu farmacia');
-  const mode = payload.mode === 'contracted' ? 'contracted' : 'demo';
+  const mode = parseAssistantRuntimeMode(payload.mode);
   if (!pharmacyId) return null;
   const settings = parseSettings(payload.settings);
-  if (mode === 'demo') {
+  if (!isPersonalizedAssistantMode(mode)) {
     settings.customInstructions = '';
     settings.faqs = [];
     settings.servicesInfo = '';
@@ -81,9 +87,11 @@ function parseOk(
     publicId,
     pharmacyName,
     mode,
-    catalogAccess: mode === 'contracted' && payload.catalog_access === true,
+    catalogAccess:
+      isPersonalizedAssistantMode(mode) && payload.catalog_access === true,
     pharmacistConsultEnabled:
-      mode === 'contracted' && payload.pharmacist_consult_enabled === true,
+      isPersonalizedAssistantMode(mode) &&
+      payload.pharmacist_consult_enabled === true,
     monthlyRequestLimit: Number(payload.monthly_request_limit) || 0,
     requestCount: Number(payload.request_count) || 0,
     periodYm: String(payload.period_ym ?? ''),
@@ -99,16 +107,21 @@ function mapFailure(
     return {
       ok: false,
       code: 'module_disabled',
-      message:
-        'El asistente no está disponible. Acércate al mostrador de tu farmacia.',
+      message: customerAssistantAvailabilityMessage('module_disabled'),
+    };
+  }
+  if (status === 'trial_expired') {
+    return {
+      ok: false,
+      code: 'trial_expired',
+      message: customerAssistantAvailabilityMessage('trial_expired'),
     };
   }
   if (status === 'limit_exceeded') {
     return {
       ok: false,
       code: 'limit_exceeded',
-      message:
-        'Se ha alcanzado el límite mensual del asistente. Acércate al mostrador.',
+      message: customerAssistantAvailabilityMessage('limit_exceeded'),
       requestCount: Number(payload.request_count) || undefined,
       monthlyRequestLimit: Number(payload.monthly_request_limit) || undefined,
     };
@@ -123,7 +136,7 @@ function mapFailure(
   return {
     ok: false,
     code: 'rpc_error',
-    message: 'No se ha podido comprobar el asistente. Acércate al mostrador.',
+    message: customerAssistantAvailabilityMessage('rpc_error'),
   };
 }
 
@@ -159,14 +172,14 @@ export async function loadCustomerAssistantRuntimeStatus(
         ok: false,
         code: 'rpc_missing',
         message:
-          'El canal cliente del asistente aún no está activado en este entorno (falta migración 119).',
+          customerAssistantAvailabilityMessage('rpc_missing'),
       };
     }
     console.error('[assistant/customer] runtime status', error.message);
     return {
       ok: false,
       code: 'rpc_error',
-      message: 'No se ha podido comprobar el asistente. Acércate al mostrador.',
+      message: customerAssistantAvailabilityMessage('rpc_error'),
     };
   }
 
@@ -203,14 +216,14 @@ export async function beginCustomerAssistantTurn(
         ok: false,
         code: 'rpc_missing',
         message:
-          'El canal cliente del asistente aún no está activado (migración 119).',
+          customerAssistantAvailabilityMessage('rpc_missing'),
       };
     }
     console.error('[assistant/customer] begin turn', error.message);
     return {
       ok: false,
       code: 'rpc_error',
-      message: 'No se ha podido iniciar la consulta. Acércate al mostrador.',
+      message: customerAssistantAvailabilityMessage('rpc_error'),
     };
   }
 
