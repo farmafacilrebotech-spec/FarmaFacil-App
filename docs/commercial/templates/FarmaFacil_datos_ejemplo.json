@@ -1,0 +1,77 @@
+{
+  "referencia": "FF-PRE-20261118-BHP4",
+  "fecha": "18/11/2026",
+  "vigencia": "18/12/2026",
+  "farmacia": "Farmacia Nupre Personalizado",
+  "contacto": "Pablo",
+  "email": "pruebas@farmafacil.solutions",
+  "plan": "Personalizado",
+  "modalidad": "Cobro mensual",
+  "oferta": "Oferta Lanzamiento 2027",
+  "inicial_bruto": "1.548,80 €",
+  "cuota_destacada_label": "Cuota mensual",
+  "cuota_destacada": "142,78 €",
+  "cuota_destacada_neto": "",
+  "cuota_destacada_iva": "",
+  "cuota_destacada_nota": "IVA incluido · software + uso de un kiosko",
+  "cuota_extra_label": "",
+  "cuota_extra": "",
+  "cuota_extra_neto": "",
+  "cuota_extra_iva": "",
+  "ahorro_lanzamiento": "2.254,23 €",
+  "ahorro_lanzamiento_nota": "Oferta Lanzamiento 2027 · periodo 2027–2029 · base: tarifa normal de software (IVA incl.)",
+  "nota_iva": "Todos los importes incluyen IVA (21 %). El desglose fiscal neto/IVA está disponible en SuperAdmin.",
+  "iniciales": [
+    { "label": "Alta de la aplicación", "valor": "229,90 €" },
+    { "label": "Personalización del kiosko (1 unidad)", "valor": "1.318,90 €" },
+    { "label": "Instalación presencial incluida", "valor": "0,00 €" }
+  ],
+  "inicial_neto": "1.280,00 €",
+  "impuestos_label": "IVA (21 %)",
+  "inicial_impuestos": "268,80 €",
+  "cuotas": [
+    { "label": "Software Personalizado / mes", "valor": "83,49 €" },
+    {
+      "label": "Cuota mensual de uso del kiosko FarmaFácil / mes",
+      "valor": "59,29 €"
+    }
+  ],
+  "recurrente_anual_label": "",
+  "recurrente_anual": "",
+  "total_neto": "2.696,00 €",
+  "total_impuestos": "566,16 €",
+  "total_bruto": "3.262,16 €",
+  "nota_anualizacion": "",
+  "nota_evolucion": "Evolución de la cuota mensual por año natural. No sustituye al calendario de cobros.",
+  "nota_tarifa_vigente": "Desde 2029 se aplica la tarifa vigente sin descuento de lanzamiento. Las tarifas podrán revisarse conforme al contrato. Los importes de este presupuesto se mantienen para el periodo indicado.",
+  "anios": ["2027", "2028", "2029+"],
+  "evolucion": [
+    {
+      "label": "Descuento software",
+      "valores": ["60 %", "30 %", "0 %"],
+      "destacado": false
+    },
+    {
+      "label": "Software / mes",
+      "valores": ["83,49 €", "146,11 €", "208,73 €"],
+      "destacado": false
+    },
+    {
+      "label": "Cuota mensual de uso del kiosko FarmaFácil",
+      "valores": ["59,29 €", "59,29 €", "59,29 €"],
+      "destacado": false
+    },
+    {
+      "label": "Cuota mensual total",
+      "valores": ["142,78 €", "205,40 €", "268,02 €"],
+      "destacado": true
+    }
+  ],
+  "condiciones": [
+    "El alta de la aplicación y la personalización del kiosko son pagos únicos.",
+    "La cuota de uso del kiosko se cobra mensualmente y no entra en el descuento de software.",
+    "La instalación presencial está incluida sin importe adicional.",
+    "Pago: Por acordar. Facturación: Mensual.",
+    "Aceptar el presupuesto no firma el contrato ni activa el servicio."
+  ]
+}

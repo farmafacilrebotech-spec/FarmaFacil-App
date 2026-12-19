@@ -1,0 +1,35 @@
+                                                 relacl                                                  
+---------------------------------------------------------------------------------------------------------
+ {postgres=arwdDxtm/postgres,anon=Dxtm/postgres,authenticated=rDxtm/postgres,service_role=Dxtm/postgres}
+(1 row)
+
+             pharmacy_id              |    assistant_name    | welcome_message | custom_instructions | faqs | services_info | hours_info 
+--------------------------------------+----------------------+-----------------+---------------------+------+---------------+------------
+ 745cfe0e-d371-4189-8864-ff576e76ccde | Asistente FarmaFácil |                 |                     | []   |               | 
+(1 row)
+
+ status |            ends_at            |                        config                         |            limits             
+--------+-------------------------------+-------------------------------------------------------+-------------------------------
+ trial  | 2027-01-02 20:47:28.924086+00 | {"mode": "demo", "pharmacist_consult_enabled": false} | {"monthly_request_limit": 50}
+(1 row)
+
+ status | trial_plan_sku  |            ends_at            
+--------+-----------------+-------------------------------
+ active | ai_personalized | 2027-01-02 20:47:28.924086+00
+(1 row)
+
+ usage_rows 
+------------
+          0
+(1 row)
+
+                  id                  |       name       
+--------------------------------------+------------------
+ 82b2bfde-f7e2-4ae8-9ee0-6b11df24400e | Farmacia Aurelia
+(1 row)
+
+                       ff_customer_assistant_runtime_status_v1                        
+--------------------------------------------------------------------------------------
+ {"status": "module_disabled", "pharmacy_id": "82b2bfde-f7e2-4ae8-9ee0-6b11df24400e"}
+(1 row)
+

@@ -1,0 +1,22 @@
+# Upload hygiene — keep Vercel CLI under the 100 MB file limit.
+node_modules
+.next
+.next-build
+.next-perf-prod
+out
+coverage
+test-results
+playwright-report
+blob-report
+backups
+evidence
+android-kiosk
+docs/qa/share/ENTREGA_MUESTRAS_MATERIAL_2026-11-27
+docs/qa/share/ENTREGA_APK_TEST
+**/*.apk
+**/*.aab
+**/*.pdf
+**/*.pack
+.tsbuildinfo
+.env*
+!.env.example

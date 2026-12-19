@@ -1,0 +1,121 @@
+CREATE OR REPLACE FUNCTION public.ff_kiosk_assistant_runtime_status_v1(p_credential_hash text)
+  RETURNS jsonb
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path TO 'pg_catalog', 'public'
+ AS $function$
+ DECLARE
+   v_sess record;
+   v_ent record;
+   v_settings public.pharmacy_assistant_settings%ROWTYPE;
+   v_mode text;
+   v_limit integer;
+   v_period text := to_char(timezone('utc', now()), 'YYYY-MM');
+   v_count integer := 0;
+ BEGIN
+   SELECT * INTO v_sess
+   FROM public.ff_kiosk_assistant_resolve_session_(p_credential_hash);
+
+   IF v_sess.out_status = 'commercially_blocked' THEN
+     RETURN jsonb_build_object('status', 'commercially_blocked');
+   END IF;
+   IF v_sess.out_status IS DISTINCT FROM 'ok' THEN
+     RETURN jsonb_build_object('status', 'session_invalid');
+   END IF;
+
+   SELECT pe.status, pe.ends_at, pe.limits, pe.config
+   INTO v_ent
+   FROM public.pharmacy_entitlements pe
+   INNER JOIN public.modules m ON m.id = pe.module_id
+   WHERE pe.pharmacy_id = v_sess.out_pharmacy_id
+     AND m.key = 'assistant_ai'
+   LIMIT 1;
+
+   IF v_ent.status IS NULL
+      OR v_ent.status NOT IN ('active', 'trial')
+      OR (v_ent.ends_at IS NOT NULL AND v_ent.ends_at <= now())
+      OR NOT public.ff_pharmacy_has_module(v_sess.out_pharmacy_id, 'assistant_ai') THEN
+     RETURN jsonb_build_object(
+       'status', 'module_disabled',
+       'pharmacy_id', v_sess.out_pharmacy_id
+     );
+   END IF;
+
+   v_mode := coalesce(nullif(v_ent.config->>'mode', ''), 'demo');
+   IF v_mode NOT IN ('demo', 'contracted') THEN
+     v_mode := 'demo';
+   END IF;
+
+   v_limit := coalesce(nullif(v_ent.limits->>'monthly_request_limit', '')::integer, 50);
+   IF v_limit < 1 THEN
+     v_limit := 50;
+   END IF;
+
+   SELECT coalesce(u.request_count, 0) INTO v_count
+   FROM public.pharmacy_assistant_usage_monthly u
+   WHERE u.pharmacy_id = v_sess.out_pharmacy_id AND u.period_ym = v_period;
+
+   v_count := coalesce(v_count, 0);
+
+   IF v_count >= v_limit THEN
+     RETURN jsonb_build_object(
+       'status', 'limit_exceeded',
+       'pharmacy_id', v_sess.out_pharmacy_id,
+       'mode', v_mode,
+       'period_ym', v_period,
+       'request_count', v_count,
+       'monthly_request_limit', v_limit
+     );
+   END IF;
+
+   SELECT * INTO v_settings
+   FROM public.pharmacy_assistant_settings s
+   WHERE s.pharmacy_id = v_sess.out_pharmacy_id;
+
+   -- DEMO: no exponer configuración privada de la farmacia al kiosko.
+   RETURN jsonb_build_object(
+     'status', 'ok',
+     'pharmacy_id', v_sess.out_pharmacy_id,
+     'device_id', v_sess.out_device_id,
+     'mode', v_mode,
+     'catalog_access', (v_mode = 'contracted'),
+     'pharmacist_consult_enabled',
+       CASE
+         WHEN v_mode = 'contracted' THEN coalesce(
+           (v_ent.config->>'pharmacist_consult_enabled')::boolean,
+           coalesce(v_settings.pharmacist_consult_enabled, false)
+         )
+         ELSE false
+       END,
+     'monthly_request_limit', v_limit,
+     'request_count', v_count,
+     'period_ym', v_period,
+     'settings', CASE
+       WHEN v_mode = 'demo' THEN jsonb_build_object(
+         'assistant_name', 'Asistente FarmaFácil (demo)',
+         'welcome_message', '',
+         'custom_instructions', '',
+         'faqs', '[]'::jsonb,
+         'services_info', '',
+         'hours_info', ''
+       )
+       WHEN v_settings.pharmacy_id IS NULL THEN jsonb_build_object(
+         'assistant_name', 'Asistente FarmaFácil',
+         'welcome_message', '',
+         'custom_instructions', '',
+         'faqs', '[]'::jsonb,
+         'services_info', '',
+         'hours_info', ''
+       )
+       ELSE jsonb_build_object(
+         'assistant_name', v_settings.assistant_name,
+         'welcome_message', v_settings.welcome_message,
+         'custom_instructions', v_settings.custom_instructions,
+         'faqs', v_settings.faqs,
+         'services_info', v_settings.services_info,
+         'hours_info', v_settings.hours_info
+       )
+     END
+   );
+ END;
+ $function$;

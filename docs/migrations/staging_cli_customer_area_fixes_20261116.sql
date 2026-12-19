@@ -1,0 +1,21 @@
+-- =============================================================================
+-- STAGING ONLY — correcciones área cliente / pedidos (2026-11-16)
+-- Proyecto: dazfdcjscnpfvhcyjddt
+-- NO aplicar en producción sin autorización.
+--
+-- Cubre:
+--   CLI-03  listado Mis farmacias (saved_at + logo + visible_name + dual-role)
+--   CLI-04  nombre visible en resolve / catálogo / create request / orders
+--   CLI-16  líneas de pedido: policy customer sin SELECT customer_profile_id
+--   CLI-13  Mis pedidos: farmacia + conteos en RPC cliente
+--
+-- Dependencias previas en staging: 064, 067, 071, 072, staff_hide v1/v1b/v1c.
+-- =============================================================================
+--
+-- PROMOVIDO A MIGRACIÓN OFICIAL:
+--   supabase/migrations/098_cli_public_branding_order_items_rls_v1.sql
+--
+-- Este archivo queda como referencia de auditoría. Para entornos nuevos o
+-- reconstrucción, usar 098. En staging ya aplicado vía CLI el 2026-11-16;
+-- 098 es idempotente (CREATE OR REPLACE / DROP POLICY IF EXISTS).
+-- =============================================================================

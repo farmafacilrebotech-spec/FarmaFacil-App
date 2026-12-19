@@ -1,0 +1,26 @@
+[assert-staging] OK: target=staging env=.env.staging.local
+[assert-staging] OK: supabase project ref=dazfdcjscnpfvhcyjddt (≠ producción)
+ALTER TABLE
+psql:supabase/migrations/119_assistant_customer_portal_channel_stt_v1.sql:20: NOTICE:  constraint "pharmacy_assistant_usage_channel_nonneg_chk" of relation "pharmacy_assistant_usage_monthly" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+COMMENT
+COMMENT
+CREATE FUNCTION
+REVOKE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+COMMENT

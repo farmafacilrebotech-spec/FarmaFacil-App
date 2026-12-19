@@ -1,0 +1,5 @@
+[assert-staging] OK: target=staging env=.env.staging.local
+[assert-staging] OK: supabase project ref=dazfdcjscnpfvhcyjddt (≠ producción)
+UPDATE 1
+ERROR:  Solo FarmaFácil puede activar o desactivar las consultas al farmacéutico.
+CONTEXT:  PL/pgSQL function ff_pharmacy_assistant_settings_guard_commercial_() line 14 at RAISE

@@ -1,0 +1,7 @@
+[assert-staging] OK: target=staging env=.env.staging.local
+[assert-staging] OK: supabase project ref=dazfdcjscnpfvhcyjddt (≠ producción)
+                                                       relacl                                                       
+--------------------------------------------------------------------------------------------------------------------
+ {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+(1 row)
+

@@ -1,0 +1,17 @@
+                                                 relacl                                                  
+---------------------------------------------------------------------------------------------------------
+ {postgres=arwdDxtm/postgres,anon=Dxtm/postgres,authenticated=rDxtm/postgres,service_role=Dxtm/postgres}
+(1 row)
+
+ auth_update 
+-------------
+ f
+(1 row)
+
+             tgname              
+---------------------------------
+ profiles_protect_account_kind
+ profiles_set_updated_at
+ profiles_validate_last_pharmacy
+(3 rows)
+
