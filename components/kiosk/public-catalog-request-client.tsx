@@ -19,6 +19,7 @@ import {
 import { PharmacyLogo } from '@/components/brand';
 import type { PublicCatalogItem } from '@/lib/kiosk/public-catalog';
 import type { PharmacyCatalogMode } from '@/lib/catalog/catalog-mode';
+import { sanitizePublicCatalogNote } from '@/lib/kiosk/public-catalog-note';
 import {
   emptyPublicQrCart,
   filterPublicCatalogItems,
@@ -40,7 +41,7 @@ import {
   resolveMasterCategoryIcon,
 } from '@/lib/catalog/category-icons';
 import { resolveCatalogCategoryIcon } from '@/lib/catalog/taxonomy';
-import { resolveProductIllustration } from '@/lib/catalog/product-illustration';
+import { resolveCatalogProductVisual } from '@/lib/catalog/product-illustration';
 import { customerOrderStatusLabel } from '@/lib/customer/order-display';
 
 function detectOriginSurface(): 'qr_catalog' | 'customer_app' | 'other' {
@@ -109,6 +110,7 @@ export function PublicCatalogRequestClient({
   elevateCartAboveBottomNav = false,
 }: Props) {
   const isAuthenticatedCustomer = Boolean(authenticatedPrefill);
+  const visibleNote = sanitizePublicCatalogNote(note);
   const cartBarBottomStyle = elevateCartAboveBottomNav
     ? {
         bottom: 'calc(3.75rem + env(safe-area-inset-bottom))',
@@ -696,9 +698,14 @@ export function PublicCatalogRequestClient({
         </div>
       ) : null}
 
-      {note ? (
+      {visibleNote ? (
         <p className="mb-4 rounded-2xl border border-teal-100 bg-teal-50/60 px-4 py-3 text-sm text-teal-900">
-          {note}
+          {visibleNote}
+        </p>
+      ) : null}
+      {catalogMode !== 'generic' ? (
+        <p className="mb-4 rounded-2xl border border-teal-100 bg-teal-50/60 px-4 py-3 text-sm text-teal-900">
+          Tu farmacia te confirmará cuándo puedes recogerlo.
         </p>
       ) : null}
 
@@ -716,19 +723,11 @@ export function PublicCatalogRequestClient({
             const qty = qtyOf(item.id);
             const disabled =
               !item.requestable || item.availabilityStatus === 'unavailable';
-            const categoryIcon =
-              resolveCatalogCategoryIcon(item.category) ??
-              resolveMasterCategoryIcon(item.category);
-            const illustration = resolveProductIllustration(
-              {
-                name: item.name,
-                category: item.category,
-                subcategory: item.subcategory,
-              },
-              categoryIcon
-                ? { src: categoryIcon.iconSrc, slug: categoryIcon.slug }
-                : null
-            );
+            const illustration = resolveCatalogProductVisual({
+              name: item.name,
+              category: item.category,
+              subcategory: item.subcategory,
+            });
             return (
               <li
                 key={item.id}
@@ -764,19 +763,9 @@ export function PublicCatalogRequestClient({
                       {item.category}
                     </p>
                   ) : null}
-                  <p className="text-xs font-medium text-[#0F766E]">
-                    {item.availabilityStatus === 'unavailable'
-                      ? 'No disponible'
-                      : 'Disponible para solicitar.'}
-                  </p>
-                  {item.availabilityStatus !== 'unavailable' ? (
-                    <p className="text-[11px] text-slate-500">
-                      Tu farmacia te confirmará cuándo puedes recogerlo.
-                    </p>
-                  ) : null}
-                  {catalogMode === 'generic' ? (
-                    <p className="text-[11px] text-slate-400">
-                      Sin precio inventado. Sin cantidades de stock al cliente.
+                  {item.availabilityStatus === 'unavailable' ? (
+                    <p className="text-xs font-medium text-[#0F766E]">
+                      No disponible
                     </p>
                   ) : null}
                   <div className="mt-auto pt-1">
@@ -1168,15 +1157,11 @@ function ProductDetailSheet({
 }) {
   const disabled =
     !item.requestable || item.availabilityStatus === 'unavailable';
-  const categoryIcon = resolveMasterCategoryIcon(item.category);
-  const illustration = resolveProductIllustration(
-    {
-      name: item.name,
-      category: item.category,
-      subcategory: item.subcategory,
-    },
-    categoryIcon ? { src: categoryIcon.iconSrc, slug: categoryIcon.slug } : null
-  );
+  const illustration = resolveCatalogProductVisual({
+    name: item.name,
+    category: item.category,
+    subcategory: item.subcategory,
+  });
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
@@ -1223,14 +1208,13 @@ function ProductDetailSheet({
             <p className="text-xs text-slate-400">{item.subcategory}</p>
           ) : null}
           <p className="mt-3 text-sm font-medium text-[#0F766E]">
-            {availabilityLabel(item.availabilityStatus)}
+            {catalogMode === 'generic'
+              ? item.availabilityStatus === 'unavailable'
+                ? 'No disponible'
+                : 'Disponible para solicitar.'
+              : availabilityLabel(item.availabilityStatus)}
           </p>
-          {catalogMode === 'generic' ? (
-            <p className="mt-2 text-sm text-slate-600">
-              Producto del catálogo genérico FarmaFácil. La farmacia confirmará
-              la referencia concreta disponible.
-            </p>
-          ) : (
+          {catalogMode === 'generic' ? null : (
             <p className="mt-2 text-sm text-slate-600">
               Producto del catálogo de tu farmacia.
             </p>

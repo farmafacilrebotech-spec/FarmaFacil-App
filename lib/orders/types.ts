@@ -120,6 +120,11 @@ export type PharmacyOrderItem = {
   pricePending?: boolean;
   /** Migración 106. Unidades ya devueltas (0..quantity). */
   returnedQuantity?: number;
+  /**
+   * Precio orientativo registrado al crear el pedido.
+   * null = la línea no tenía precio. undefined = columna aún no disponible.
+   */
+  indicativeUnitPrice?: number | null;
 };
 
 /** Devolución registrada (panel farmacia; mig. 106). */

@@ -72,6 +72,9 @@ function mapAsset(
     currentPharmacyId: (row.current_pharmacy_id as string | null) ?? null,
     currentPharmacyName: pharmacyName,
     pairedDeviceId: (row.paired_device_id as string | null) ?? null,
+    assignmentKind: (row.current_assignment_kind as string | null) ?? null,
+    assignmentExpiresAt: (row.current_expires_at as string | null) ?? null,
+    depositStatus: (row.current_deposit_status as string | null) ?? null,
     notes,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -86,6 +89,7 @@ function mapAsset(
 const ASSET_SELECT = `
   id, asset_code, equipment_serial, model, vendor, received_at,
   purchase_order_ref, purchase_order_id, status, current_pharmacy_id, paired_device_id,
+  current_assignment_kind, current_expires_at, current_deposit_status,
   notes, created_at, updated_at,
   pharmacies:current_pharmacy_id ( name )
 `;
@@ -147,6 +151,9 @@ async function listPendingOrderSlots(input?: {
         currentPharmacyId: null,
         currentPharmacyName: null,
         pairedDeviceId: null,
+        assignmentKind: null,
+        assignmentExpiresAt: null,
+        depositStatus: null,
         notes: raw.notes == null ? null : String(raw.notes),
         createdAt,
         updatedAt,
@@ -385,7 +392,7 @@ async function hydrateDetail(
         .select(
           `
         id, pharmacy_id, pharmacy_device_id, started_at, shipped_at, installed_at,
-        ended_at, end_reason, created_by,
+        ended_at, end_reason, assignment_kind, deposit_status, physical_condition, created_by,
         pharmacies:pharmacy_id ( name )
       `
         )
@@ -419,6 +426,9 @@ async function hydrateDetail(
       installedAt: (a.installed_at as string | null) ?? null,
       endedAt: (a.ended_at as string | null) ?? null,
       endReason: (a.end_reason as string | null) ?? null,
+      assignmentKind: (a.assignment_kind as string | null) ?? null,
+      depositStatus: (a.deposit_status as string | null) ?? null,
+      physicalCondition: (a.physical_condition as string | null) ?? null,
       createdBy: (a.created_by as string | null) ?? null,
     };
   });

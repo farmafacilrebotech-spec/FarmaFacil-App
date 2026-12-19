@@ -5,6 +5,11 @@
  * y no está cableado a ninguna acción de producción.
  */
 
+import {
+  ffEmailFooterHtml,
+  ffEmailHeaderHtml,
+} from './corporate-templates.ts';
+
 /** Identidad visual Brand Book FarmaFácil. */
 export const LANZADERA_EMAIL_BRAND = {
   header: '#111827',
@@ -165,7 +170,6 @@ export function buildLanzaderaOutreachEmail(
   const font = "Arial, Helvetica, 'Helvetica Neue', sans-serif";
   const imageMode: LanzaderaImageMode = options?.imageMode ?? 'send';
 
-  const logoUrl = escapeHtml(LANZADERA_LOGO_URL);
   const photoResolved =
     imageMode === 'preview'
       ? resolveAppAsset(
@@ -268,21 +272,7 @@ export function buildLanzaderaOutreachEmail(
       <td align="center" style="padding:24px 12px;">
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;width:100%;max-width:600px;background-color:${B.card};border:1px solid ${B.silver};">
 
-          <!-- Cabecera negra compacta -->
-          <tr>
-            <td align="center" style="background-color:${B.header};padding:22px 24px 18px 24px;text-align:center;">
-              <img src="${logoUrl}" width="100" height="100" alt="FarmaFácil" style="display:block;margin:0 auto;border:0;outline:none;text-decoration:none;width:100px;height:100px;max-width:100px;object-fit:contain;" />
-              <div style="font-family:${font};font-size:18px;font-weight:700;color:${B.white};letter-spacing:0.3px;line-height:1.3;margin-top:10px;">
-                FarmaFácil
-              </div>
-              <div style="font-family:${font};font-size:12px;color:${B.silverDark};margin-top:4px;letter-spacing:0.2px;line-height:1.4;">
-                Tu farmacia, más cerca de tus clientes
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td style="background-color:${B.turquoise};height:4px;font-size:0;line-height:0;">&nbsp;</td>
-          </tr>
+          ${ffEmailHeaderHtml()}
 
           <!-- Presentación -->
           <tr>
@@ -467,14 +457,7 @@ export function buildLanzaderaOutreachEmail(
             </td>
           </tr>
 
-          <!-- Pie negro -->
-          <tr>
-            <td align="center" style="background-color:${B.header};padding:20px 24px;font-family:${font};font-size:12px;line-height:1.55;color:${B.silverDark};text-align:center;">
-              <strong style="color:${B.white};">FarmaFácil</strong><br />
-              Tu farmacia, más cerca de tus clientes.<br />
-              <a href="https://www.farmafacil.solutions" style="color:${B.turquoise};text-decoration:none;">www.farmafacil.solutions</a>
-            </td>
-          </tr>
+          ${ffEmailFooterHtml()}
         </table>
       </td>
     </tr>

@@ -13,11 +13,13 @@ export function CustomerAppChrome({
   publicId,
   activeNav,
   withBottom,
+  voiceEnabled = false,
   children,
 }: {
   publicId?: string | null;
   activeNav: 'catalogo' | 'farmacias' | 'asistente' | 'cuenta' | 'none';
   withBottom: boolean;
+  voiceEnabled?: boolean;
   children: React.ReactNode;
 }) {
   const navActive =
@@ -42,7 +44,7 @@ export function CustomerAppChrome({
   }
 
   return (
-    <CustomerAssistantHost publicId={publicId}>
+    <CustomerAssistantHost publicId={publicId} voiceEnabled={voiceEnabled}>
       {children}
       {bottom}
     </CustomerAssistantHost>

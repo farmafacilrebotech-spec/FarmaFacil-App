@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { resolvePharmacistConsultEnabled } from './pharmacist-consult.ts';
 
 describe('resolvePharmacistConsultEnabled', () => {
-  it('solo contracted + flag entitlement', () => {
+  it('contracted o trial_personalized + flag entitlement', () => {
     assert.equal(
       resolvePharmacistConsultEnabled({
         mode: 'contracted',
@@ -23,6 +23,20 @@ describe('resolvePharmacistConsultEnabled', () => {
       resolvePharmacistConsultEnabled({
         mode: 'demo',
         entitlementFlag: true,
+      }),
+      false
+    );
+    assert.equal(
+      resolvePharmacistConsultEnabled({
+        mode: 'trial_personalized',
+        entitlementFlag: true,
+      }),
+      true
+    );
+    assert.equal(
+      resolvePharmacistConsultEnabled({
+        mode: 'trial_personalized',
+        entitlementFlag: false,
       }),
       false
     );

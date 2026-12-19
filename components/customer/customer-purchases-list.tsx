@@ -20,7 +20,7 @@ import {
   detectForeignCartConflict,
   reorderBlockedMessage,
 } from '@/lib/customer/reorder';
-import { resolveProductIllustration } from '@/lib/catalog/product-illustration';
+import { resolveCatalogProductVisual } from '@/lib/catalog/product-illustration';
 import {
   emptyPublicQrCart,
   parsePublicQrCart,
@@ -367,14 +367,11 @@ export function CustomerPurchasesList({
           <ul className="space-y-3">
             {purchases.map((row) => {
               const returnLabel = purchaseReturnLabel(row.returnState);
-              const illustration = resolveProductIllustration(
-                {
-                  name: row.productName,
-                  category: row.category,
-                  subcategory: row.subcategory,
-                },
-                null
-              );
+              const illustration = resolveCatalogProductVisual({
+                name: row.productName,
+                category: row.category,
+                subcategory: row.subcategory,
+              });
               const canReorder = Boolean(row.productId && row.pharmacyPublicId);
               return (
                 <li

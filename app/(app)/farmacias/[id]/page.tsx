@@ -131,6 +131,19 @@ export default async function PharmacyDetailPage({
     notFound();
   }
 
+  const { data: kioskAssetRow } = await createClient()
+    .from('kiosk_assets')
+    .select('asset_code, equipment_serial')
+    .eq('current_pharmacy_id', pharmacyId)
+    .eq('status', 'assigned')
+    .maybeSingle();
+  const kioskAsset = kioskAssetRow
+    ? {
+        assetCode: String(kioskAssetRow.asset_code),
+        serial: (kioskAssetRow.equipment_serial as string | null) ?? null,
+      }
+    : null;
+
   let orders: PharmacyOrderSummary[] = [];
   let ordersError: string | null = null;
 
@@ -221,6 +234,7 @@ export default async function PharmacyDetailPage({
       kioskCommercialUiState={kioskEnt.uiState}
       kioskEntitlement={kioskEnt.entitlement}
       kioskModuleUsable={kioskEnt.moduleUsable}
+      kioskAsset={kioskAsset}
       assistantCommercialUiState={assistantEnt.uiState}
       assistantEntitlement={assistantEnt.entitlement}
       assistantUsageRequestCount={assistantUsage?.requestCount ?? 0}

@@ -3,6 +3,7 @@
 import type { PharmacyProduct } from '@/lib/pharmacies/products-types';
 import type { PharmacyCatalogMode } from '@/lib/pharmacies/catalog-mode';
 import { PharmacyCatalogView } from '@/components/pharmacy-catalog/pharmacy-catalog-view';
+import { PrepareOwnCatalogButton } from '@/components/pharmacies/prepare-own-catalog-button';
 import { SeedDemoCatalogButton } from '@/components/pharmacies/seed-demo-catalog-button';
 
 /**
@@ -45,10 +46,16 @@ export function CatalogoTab({
       catalogMode={catalogMode}
       variant="embedded"
       toolbarExtra={
-        <SeedDemoCatalogButton
-          pharmacyId={pharmacyId}
-          deprecated={hasMasterProjection || catalogMode === 'generic'}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <PrepareOwnCatalogButton
+            pharmacyId={pharmacyId}
+            catalogMode={catalogMode}
+          />
+          <SeedDemoCatalogButton
+            pharmacyId={pharmacyId}
+            deprecated={hasMasterProjection || catalogMode === 'generic'}
+          />
+        </div>
       }
     />
   );

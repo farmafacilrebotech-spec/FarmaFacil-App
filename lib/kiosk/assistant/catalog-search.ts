@@ -28,7 +28,7 @@ export type AssistantCatalogSearchResult = {
  */
 export async function searchAssistantCatalog(input: {
   userMessage: string;
-  mode: 'demo' | 'contracted';
+  mode: 'demo' | 'trial_personalized' | 'contracted';
   catalogAccess: boolean;
   pharmacyId: string;
   limit?: number;

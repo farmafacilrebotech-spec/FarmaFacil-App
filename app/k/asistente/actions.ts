@@ -39,10 +39,11 @@ import {
   matchDeterministicAutoFaq,
   matchDeterministicCustomFaq,
 } from '@/lib/assistant/auto-faqs';
-import { buildAssistantNoMatchFallback } from '@/lib/assistant/suggested-prompts';
+import { customerAssistantAvailabilityMessage } from '@/lib/assistant/customer-availability';
 import { formatPharmacyPublicContextForPrompt } from '@/lib/assistant/pharmacy-public-context';
 import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
 import { resolvePharmacistConsultEnabled } from '@/lib/kiosk/assistant/pharmacist-consult';
+import { isPersonalizedAssistantMode } from '@/lib/kiosk/assistant/personalized-mode';
 
 /**
  * Envía un turno al asistente. La farmacia sale solo de la sesión validada.
@@ -86,7 +87,7 @@ export async function sendKioskAssistantMessageAction(input: {
   if (input.intent === 'consult_pharmacist') {
     const runtime = await loadAssistantRuntimeStatus();
     const mode =
-      runtime.ok && runtime.context.mode === 'contracted'
+      runtime.ok && isPersonalizedAssistantMode(runtime.context.mode)
         ? 'contracted'
         : 'demo';
     const pharmacistConsultEnabled = resolvePharmacistConsultEnabled({
@@ -168,7 +169,7 @@ export async function sendKioskAssistantMessageAction(input: {
         actions: auto.actions,
       };
     }
-    if (runtimePeek.context.mode === 'contracted') {
+    if (isPersonalizedAssistantMode(runtimePeek.context.mode)) {
       const custom = matchDeterministicCustomFaq(
         normalized.text,
         runtimePeek.context.settings.faqs
@@ -191,28 +192,10 @@ export async function sendKioskAssistantMessageAction(input: {
     limitExceeded: false,
   });
   if (!preReserve.ok || !config.ok) {
-    const consultOn = resolvePharmacistConsultEnabled({
-      mode: runtimePeek.ok ? runtimePeek.context.mode : 'demo',
-      entitlementFlag:
-        runtimePeek.ok && runtimePeek.context.pharmacistConsultEnabled === true,
-    });
-    const fallback = buildAssistantNoMatchFallback({
-      channel: 'kiosk',
-      pharmacistConsultEnabled: consultOn,
-    });
     return {
-      ok: true,
-      reply: fallback.reply,
-      escalated: false,
-      products: [],
-      actions: [
-        {
-          id: 'catalog',
-          label: 'Ver catálogo en este kiosko',
-          kind: 'catalog',
-          href: '/k/catalogo',
-        },
-      ],
+      ok: false,
+      code: 'config_missing',
+      message: customerAssistantAvailabilityMessage('config_missing'),
     };
   }
 
@@ -295,14 +278,14 @@ export async function sendKioskAssistantMessageAction(input: {
     entitlementFlag: turn.context.pharmacistConsultEnabled,
   });
   const publicContextBlock =
-    turn.context.mode === 'contracted' && publicCtx
+    isPersonalizedAssistantMode(turn.context.mode) && publicCtx
       ? formatPharmacyPublicContextForPrompt({
           ...publicCtx,
           pharmacistConsultEnabled: consultOn,
         })
       : null;
   const autoFaqsBlock =
-    turn.context.mode === 'contracted' && publicCtx
+    isPersonalizedAssistantMode(turn.context.mode) && publicCtx
       ? formatAutoFaqsForPrompt(
           {
             ...publicCtx,
@@ -322,7 +305,8 @@ export async function sendKioskAssistantMessageAction(input: {
       runtime: {
         mode: turn.context.mode,
         catalogAccess:
-          turn.context.mode === 'contracted' && turn.context.catalogAccess,
+          isPersonalizedAssistantMode(turn.context.mode) &&
+          turn.context.catalogAccess,
         pharmacistConsultEnabled: consultOn,
         settings: promptSettings,
         publicContextBlock,

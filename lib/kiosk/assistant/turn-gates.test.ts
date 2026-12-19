@@ -91,6 +91,22 @@ describe('demoSafePromptSettings', () => {
     assert.match(s.assistantName, /demo/i);
   });
 
+  it('conserva settings en prueba personalizada', () => {
+    const s = demoSafePromptSettings({
+      mode: 'trial_personalized',
+      settings: {
+        assistantName: 'Lola',
+        customInstructions: 'Sé breve',
+        faqs: [{ question: '¿Horario?', answer: '9-21' }],
+        servicesInfo: 'Tensión',
+        hoursInfo: 'L-V',
+      },
+    });
+    assert.equal(s.assistantName, 'Lola');
+    assert.equal(s.faqs.length, 1);
+    assert.equal(s.hoursInfo, 'L-V');
+  });
+
   it('conserva settings en contratado', () => {
     const s = demoSafePromptSettings({
       mode: 'contracted',

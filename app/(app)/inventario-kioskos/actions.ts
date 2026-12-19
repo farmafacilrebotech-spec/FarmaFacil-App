@@ -38,6 +38,18 @@ function mapRpcStatus(status: string | undefined): string {
       return 'Farmacia no encontrada.';
     case 'device_mismatch':
       return 'El dispositivo no pertenece a esa farmacia o no está activo.';
+    case 'identity_required':
+      return 'Confirma la identidad física del equipo antes de asociarlo.';
+    case 'assigned_elsewhere':
+      return 'Este equipo ya está asignado a otra farmacia.';
+    case 'device_already_linked':
+      return 'Ese dispositivo ya está asociado a otro equipo.';
+    case 'invalid_kind':
+      return 'La modalidad de asignación no es válida.';
+    case 'condition_required':
+      return 'Registra el estado físico antes de devolver el equipo a disponible.';
+    case 'not_assigned':
+      return 'El equipo no tiene una asignación abierta.';
     case 'retired':
       return 'Un activo retirado no se puede asignar.';
     case 'invalid_status':
@@ -307,5 +319,96 @@ export async function setKioskAssetSerialsAction(input: {
     message: input.markPending
       ? 'Marcado como pendiente de identificar.'
       : 'Número de serie registrado. Si estaba pendiente, pasa a «En almacén».',
+  };
+}
+
+export async function linkKioskAssetToDeviceAction(input: {
+  assetId: string;
+  pharmacyId: string;
+  deviceId: string;
+  assignmentKind: 'pilot_loan' | 'definitive' | 'internal_test';
+  identityConfirmed: boolean;
+  expiresAt?: string | null;
+}): Promise<InventoryActionResult> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('ff_kiosk_link_existing_device_v1', {
+    p_asset_id: input.assetId,
+    p_pharmacy_id: input.pharmacyId,
+    p_device_id: input.deviceId,
+    p_assignment_kind: input.assignmentKind,
+    p_identity_confirmed: input.identityConfirmed === true,
+    p_expires_at: input.expiresAt ?? null,
+  });
+  if (error) {
+    console.error('[kiosk-inventory] link', error.message);
+    return { ok: false, error: 'No se ha podido asociar el equipo.' };
+  }
+  const payload = data as {
+    status?: string;
+    asset_code?: string;
+    reassociated?: boolean;
+  };
+  if (payload?.status !== 'ok') {
+    return { ok: false, error: mapRpcStatus(payload?.status) };
+  }
+  revalidateInventory(input.assetId);
+  revalidatePath(`/farmacias/${input.pharmacyId}`);
+  revalidatePath(`/farmacias/${input.pharmacyId}/piloto`);
+  return {
+    ok: true,
+    message: payload.reassociated
+      ? `${payload.asset_code ?? 'Equipo'} reasociado al dispositivo activo. El código KSK no cambia.`
+      : `${payload.asset_code ?? 'Equipo'} asociado al dispositivo vinculado.`,
+  };
+}
+
+export async function convertKioskAssignmentAction(input: {
+  assetId: string;
+  pharmacyId: string;
+  assignmentKind: 'definitive' | 'pilot_loan' | 'internal_test';
+  depositStatus: 'held' | 'refund_due' | 'applied' | 'none';
+}): Promise<InventoryActionResult> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('ff_kiosk_convert_assignment_v1', {
+    p_asset_id: input.assetId,
+    p_assignment_kind: input.assignmentKind,
+    p_deposit_status: input.depositStatus,
+  });
+  if (error) {
+    return { ok: false, error: 'No se ha podido actualizar la cesión.' };
+  }
+  const payload = data as { status?: string };
+  if (payload?.status !== 'ok') {
+    return { ok: false, error: mapRpcStatus(payload?.status) };
+  }
+  revalidateInventory(input.assetId);
+  revalidatePath(`/farmacias/${input.pharmacyId}/piloto`);
+  return { ok: true, message: 'Cesión actualizada. El dispositivo sigue vinculado.' };
+}
+
+export async function receiveReturnedKioskAction(input: {
+  assetId: string;
+  pharmacyId: string;
+  physicalCondition: string;
+  depositStatus: 'held' | 'refund_due' | 'applied' | 'none';
+}): Promise<InventoryActionResult> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('ff_kiosk_receive_return_v1', {
+    p_asset_id: input.assetId,
+    p_physical_condition: input.physicalCondition,
+    p_deposit_status: input.depositStatus,
+  });
+  if (error) {
+    return { ok: false, error: 'No se ha podido registrar la recepción.' };
+  }
+  const payload = data as { status?: string };
+  if (payload?.status !== 'ok') {
+    return { ok: false, error: mapRpcStatus(payload?.status) };
+  }
+  revalidateInventory(input.assetId);
+  revalidatePath(`/farmacias/${input.pharmacyId}/piloto`);
+  return {
+    ok: true,
+    message: 'Recepción registrada. El equipo vuelve a disponible. No hay transferencia.',
   };
 }

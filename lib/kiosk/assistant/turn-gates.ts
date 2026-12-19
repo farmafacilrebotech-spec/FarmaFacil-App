@@ -38,7 +38,7 @@ export function canReserveQuota(input: {
  * Settings seguros para el modelo: en DEMO nunca se usan datos privados.
  */
 export function demoSafePromptSettings(input: {
-  mode: 'demo' | 'contracted';
+  mode: 'demo' | 'trial_personalized' | 'contracted';
   settings: {
     assistantName: string;
     customInstructions: string;

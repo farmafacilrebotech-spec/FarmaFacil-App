@@ -323,8 +323,9 @@ export function pharmacyAccessCartelLayout(): PharmacyQrPosterLayout {
   const imgW = 1747;
   const imgH = 2480;
   const drawH = (imgH / imgW) * POSTER_PAGE_MM.a5.widthMm;
-  // QR medido sobre el arte sin blanco; posición en página = margen + norm×drawH.
-  const qrImg = { x: 0.3543, y: 0.415699, w: 0.2942, h: 0.205363 };
+  // Cuadrado blanco del marco luminoso, medido sobre 1747×2480
+  // (618,1052)–(1133,1559). El QR se centra ahí, sin invadir las esquinas.
+  const qrImg = { x: 0.35375, y: 0.424194, w: 0.29536, h: 0.204839 };
   const pageH = POSTER_PAGE_MM.a5.heightMm;
   return {
     backgroundSrc: ACCESS_CARTEL_BACKGROUND_SRC,
@@ -355,7 +356,7 @@ export function pharmacyAccessCartelLayout(): PharmacyQrPosterLayout {
         w: qrImg.w,
         h: (qrImg.h * drawH) / pageH,
       },
-      quietZoneRatio: 0.04,
+      quietZoneRatio: 0,
     },
     pdfDownloadEnabled: true,
     backgroundFit: 'a5-access',

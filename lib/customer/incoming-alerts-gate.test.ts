@@ -21,7 +21,7 @@ describe('avisos de cliente en el catálogo público', () => {
     );
   });
 
-  it('monta avisos solo con perfil de cliente y farmacia', () => {
+  it('monta avisos con perfil aunque no haya farmacia seleccionada', () => {
     assert.equal(
       shouldMountCustomerIncomingAlerts({
         publicId: 'huwxgb761bzu9w20',
@@ -34,7 +34,13 @@ describe('avisos de cliente en el catálogo público', () => {
         publicId: '  ',
         hasCustomerProfile: true,
       }),
-      false
+      true
+    );
+    assert.equal(
+      shouldMountCustomerIncomingAlerts({
+        hasCustomerProfile: true,
+      }),
+      true
     );
   });
 

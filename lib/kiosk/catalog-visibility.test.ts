@@ -6,7 +6,8 @@ import { isPendingClassificationCategory } from '../catalog/taxonomy.ts';
 
 /**
  * Reglas de publicación comercial (sin stock):
- * - activo + stock 0/null → visible/solicitabile
+ * - activo en administración sigue en ficha
+ * - stock 0 / null del catálogo propio no va al carrito del cliente
  * - archivado / pending → no comercial
  */
 function isCommerciallyVisible(row: {
@@ -21,7 +22,7 @@ function isCommerciallyVisible(row: {
 }
 
 describe('kiosk/client visibility (stock-independent)', () => {
-  it('activo stock 0 / null publicable', () => {
+  it('activo sigue en ficha; stock 0 del propio no va al cliente', () => {
     assert.equal(
       isCommerciallyVisible({
         isActive: true,
@@ -37,7 +38,7 @@ describe('kiosk/client visibility (stock-independent)', () => {
         available: true,
         availabilityStatus: 'available',
       }),
-      true
+      false
     );
     assert.equal(
       canAddKioskProductToCart({
@@ -47,7 +48,7 @@ describe('kiosk/client visibility (stock-independent)', () => {
         available: true,
         availabilityStatus: 'available',
       }),
-      true
+      false
     );
   });
 
@@ -90,7 +91,7 @@ describe('kiosk/client visibility (stock-independent)', () => {
         available: true,
         availabilityStatus: 'on_request',
       }),
-      true
+      false
     );
     assert.equal(
       canAddKioskProductToCart({

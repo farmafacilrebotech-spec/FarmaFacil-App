@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 
 import {
   IMPLANTATION_CONCEPTS,
-  implantationPendingCents,
   type ImplantationConcept,
   type ImplantationPaymentRow,
 } from '@/lib/commercial/implantation-payments';
@@ -16,6 +15,16 @@ import {
   recordPharmacyImplantationPaymentAction,
 } from '@/app/(app)/farmacias/implantation-actions';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Select,
   SelectContent,
@@ -39,6 +48,7 @@ export function ImplantationPaymentsPanel({
   const [loading, setLoading] = React.useState(true);
   const [concept, setConcept] = React.useState<ImplantationConcept>('app_setup');
   const [saving, setSaving] = React.useState(false);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
 
   const reload = React.useCallback(async () => {
     setLoading(true);
@@ -59,6 +69,7 @@ export function ImplantationPaymentsPanel({
       const result = await recordPharmacyImplantationPaymentAction({
         pharmacyId,
         concept,
+        confirmed: true,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -80,8 +91,8 @@ export function ImplantationPaymentsPanel({
           Implantaciones y pagos previos
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Registro de alta de app (190 €) y personalización de kiosko (1.090 €).
-          Al crear un presupuesto se compensan automáticamente sin doble cobro.
+          Implantación, fianza y personalización. Registrar un importe no emite
+          factura.
         </p>
       </header>
 
@@ -102,8 +113,8 @@ export function ImplantationPaymentsPanel({
                 ).map((key) => (
                   <SelectItem key={key} value={key}>
                     {IMPLANTATION_CONCEPTS[key].label} ·{' '}
-                    {formatCentsEur(IMPLANTATION_CONCEPTS[key].defaultNetCents)}{' '}
-                    + IVA
+                    {formatCentsEur(IMPLANTATION_CONCEPTS[key].defaultNetCents)}
+                    {IMPLANTATION_CONCEPTS[key].taxBps > 0 ? ' + IVA' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -112,7 +123,7 @@ export function ImplantationPaymentsPanel({
           <Button
             type="button"
             disabled={saving}
-            onClick={() => void handleRecord()}
+            onClick={() => setConfirmOpen(true)}
           >
             {saving ? (
               <>
@@ -135,7 +146,6 @@ export function ImplantationPaymentsPanel({
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {payments.map((p) => {
-            const pending = implantationPendingCents(p);
             return (
               <li
                 key={p.id}
@@ -146,29 +156,39 @@ export function ImplantationPaymentsPanel({
                     {IMPLANTATION_CONCEPTS[p.concept]?.label ?? p.concept}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {p.paymentDate} · pagado {formatCentsEur(p.amountPaidCents)} ·{' '}
-                    {p.paymentStatus}
-                    {p.documentRef ? ` · ref ${p.documentRef}` : ''}
+                    {p.paymentDate} · base {formatCentsEur(p.netCents)} · IVA{' '}
+                    {formatCentsEur(p.taxCents)} · total {formatCentsEur(p.totalCents)}
+                    {p.isSimulation ? ' · simulación' : ''}
+                    {p.paymentStatus === 'void' ? ' · rectificado' : ''}
                   </p>
                 </div>
-                <div className="text-right text-xs">
-                  <p className="text-foreground">
-                    Pendiente compensar:{' '}
-                    <span className="font-medium">
-                      {formatCentsEur(pending)}
-                    </span>
+                {p.appliedToQuoteId ? (
+                  <p className="text-xs text-muted-foreground">
+                    Aplicado a presupuesto
                   </p>
-                  {p.appliedToQuoteId ? (
-                    <p className="text-muted-foreground">
-                      Aplicado a presupuesto
-                    </p>
-                  ) : null}
-                </div>
+                ) : null}
               </li>
             );
           })}
         </ul>
       )}
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Registrar este pago?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {def.label}: base {formatCentsEur(def.defaultNetCents)}
+              {def.taxBps > 0 ? ' más IVA' : ''}. No se emite factura.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleRecord()}>
+              Confirmar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

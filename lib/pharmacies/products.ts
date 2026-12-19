@@ -5,6 +5,7 @@ import {
   PENDING_CLASSIFICATION_NAME,
   PENDING_CLASSIFICATION_SLUG,
 } from '@/lib/catalog/taxonomy';
+import { buildPharmacyCatalogSearchOrFilter } from '@/lib/pharmacies/catalog-search';
 import {
   mapPharmacyProduct,
   type PharmacyProduct,
@@ -34,6 +35,27 @@ const LIST_SELECT =
  */
 const IDENTITY_SELECT =
   'id, pharmacy_id, sku, ean, national_code, name, description, brand, category, source_family, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, created_at, updated_at';
+
+async function activeCatalogMode(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  pharmacyId: string
+): Promise<'generic' | 'own'> {
+  const { data } = await supabase
+    .from('pharmacy_settings')
+    .select('catalog_mode')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  return data?.catalog_mode === 'own' ? 'own' : 'generic';
+}
+
+function hideRetiredGenerics<T>(query: T, mode: 'generic' | 'own'): T {
+  if (mode !== 'own') return query;
+  return (query as { neq: (column: string, value: string) => T }).neq(
+    'source',
+    'generic'
+  );
+}
 
 function resolvePaging(filters: ProductListFilters): {
   page: number;
@@ -86,14 +108,9 @@ function applyProductFilters(
     query = query.eq('category', filters.category);
   }
 
-  const q = filters.q?.trim();
-  if (q) {
-    const escaped = q.replace(/[%_,]/g, '');
-    if (escaped) {
-      query = query.or(
-        `name.ilike.%${escaped}%,sku.ilike.%${escaped}%,ean.ilike.%${escaped}%,national_code.ilike.%${escaped}%,brand.ilike.%${escaped}%`
-      );
-    }
+  const searchOr = buildPharmacyCatalogSearchOrFilter(filters.q);
+  if (searchOr) {
+    query = query.or(searchOr);
   }
   return query;
 }
@@ -114,12 +131,52 @@ export async function listPharmacyProducts(
 
   const supabase = createClient();
   const { page, pageSize, offset } = resolvePaging(filters);
+  const mode = await activeCatalogMode(supabase, pharmacyId);
 
-  let query = supabase
-    .from('pharmacy_products')
-    .select(LIST_SELECT, { count: 'exact' })
-    .eq('pharmacy_id', pharmacyId)
-    .order('name', { ascending: true });
+  const searchTerm = filters.q?.trim();
+  if (searchTerm) {
+    const rpc = await supabase.rpc('ff_pharmacy_catalog_list_v1', {
+      p_pharmacy_id: pharmacyId,
+      p_query: searchTerm,
+      p_category: filters.category && filters.category !== 'all' ? filters.category : null,
+      p_status: filters.status ?? 'all',
+      p_limit: pageSize,
+      p_offset: offset,
+    });
+    if (!rpc.error && rpc.data && typeof rpc.data === 'object') {
+      const payload = rpc.data as Record<string, unknown>;
+      if (payload.status === 'forbidden') {
+        return { ok: false, error: 'No autorizado.' };
+      }
+      if (payload.status === 'ok') {
+        const rows = Array.isArray(payload.items) ? payload.items : [];
+        const products = rows.map((row) =>
+          mapPharmacyProduct({
+            ...(row as PharmacyProductRow),
+            description: (row as PharmacyProductRow).description ?? null,
+          })
+        );
+        const categories = await listPharmacyProductCategories(pharmacyId, mode);
+        return {
+          ok: true,
+          products,
+          categories,
+          total: typeof payload.total === 'number' ? payload.total : products.length,
+          page,
+          pageSize,
+        };
+      }
+    }
+  }
+
+  let query = hideRetiredGenerics(
+    supabase
+      .from('pharmacy_products')
+      .select(LIST_SELECT, { count: 'exact' })
+      .eq('pharmacy_id', pharmacyId)
+      .order('name', { ascending: true }),
+    mode
+  );
 
   query = applyProductFilters(query, filters);
   query = query.range(offset, offset + pageSize - 1);
@@ -137,14 +194,17 @@ export async function listPharmacyProducts(
       error.code === '42703' ||
       error.code === 'PGRST204')
   ) {
-    let fallback = supabase
-      .from('pharmacy_products')
-      .select(
-        'id, pharmacy_id, sku, ean, name, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, created_at, updated_at',
-        { count: 'exact' }
-      )
-      .eq('pharmacy_id', pharmacyId)
-      .order('name', { ascending: true });
+    let fallback = hideRetiredGenerics(
+      supabase
+        .from('pharmacy_products')
+        .select(
+          'id, pharmacy_id, sku, ean, name, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, created_at, updated_at',
+          { count: 'exact' }
+        )
+        .eq('pharmacy_id', pharmacyId)
+        .order('name', { ascending: true }),
+      mode
+    );
     fallback = applyProductFilters(fallback, filters);
     fallback = fallback.range(offset, offset + pageSize - 1);
     const retried = await fallback;
@@ -170,7 +230,7 @@ export async function listPharmacyProducts(
   );
 
   // Categorías del catálogo completo (no solo la página) para filtros.
-  const categories = await listPharmacyProductCategories(pharmacyId);
+  const categories = await listPharmacyProductCategories(pharmacyId, mode);
 
   return {
     ok: true,
@@ -197,15 +257,19 @@ export async function listPharmacyProductIdentities(
     return { ok: false, error: 'No autorizado.' };
   }
   const supabase = createClient();
+  const mode = await activeCatalogMode(supabase, pharmacyId);
   const pageSize = 1000;
   const products: PharmacyProduct[] = [];
   for (let offset = 0; offset < 20_000; offset += pageSize) {
-    let { data, error } = await supabase
-      .from('pharmacy_products')
-      .select(IDENTITY_SELECT)
-      .eq('pharmacy_id', pharmacyId)
-      .order('id', { ascending: true })
-      .range(offset, offset + pageSize - 1);
+    let { data, error } = await hideRetiredGenerics(
+      supabase
+        .from('pharmacy_products')
+        .select(IDENTITY_SELECT)
+        .eq('pharmacy_id', pharmacyId)
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1),
+      mode
+    );
     if (
       error &&
       (error.message.includes('national_code') ||
@@ -213,14 +277,17 @@ export async function listPharmacyProductIdentities(
         error.code === '42703' ||
         error.code === 'PGRST204')
     ) {
-      const fallback = await supabase
-        .from('pharmacy_products')
-        .select(
-          'id, pharmacy_id, sku, ean, name, description, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, created_at, updated_at'
-        )
-        .eq('pharmacy_id', pharmacyId)
-        .order('id', { ascending: true })
-        .range(offset, offset + pageSize - 1);
+      const fallback = await hideRetiredGenerics(
+        supabase
+          .from('pharmacy_products')
+          .select(
+            'id, pharmacy_id, sku, ean, name, description, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, created_at, updated_at'
+          )
+          .eq('pharmacy_id', pharmacyId)
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1),
+        mode
+      );
       data = fallback.data as typeof data;
       error = fallback.error;
     }
@@ -241,15 +308,20 @@ export async function listPharmacyProductIdentities(
 
 /** Categorías distintas de la farmacia (payload ligero). */
 export async function listPharmacyProductCategories(
-  pharmacyId: string
+  pharmacyId: string,
+  mode?: 'generic' | 'own'
 ): Promise<string[]> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from('pharmacy_products')
-    .select('category')
-    .eq('pharmacy_id', pharmacyId)
-    .not('category', 'is', null)
-    .limit(5000);
+  const catalogMode = mode ?? (await activeCatalogMode(supabase, pharmacyId));
+  const { data, error } = await hideRetiredGenerics(
+    supabase
+      .from('pharmacy_products')
+      .select('category')
+      .eq('pharmacy_id', pharmacyId)
+      .not('category', 'is', null)
+      .limit(5000),
+    catalogMode
+  );
 
   if (error || !data) {
     console.error('[products] categories', error?.code, error?.message);
@@ -275,14 +347,17 @@ export async function getPharmacyProduct(
   }
 
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from('pharmacy_products')
-    .select(
-      'id, pharmacy_id, sku, ean, name, description, brand, category, price, stock, min_stock, is_active, is_featured, source, source_ref, created_at, updated_at'
-    )
-    .eq('pharmacy_id', pharmacyId)
-    .eq('id', productId)
-    .maybeSingle();
+  const mode = await activeCatalogMode(supabase, pharmacyId);
+  const { data, error } = await hideRetiredGenerics(
+    supabase
+      .from('pharmacy_products')
+      .select(
+        'id, pharmacy_id, sku, ean, national_code, name, description, brand, category, source_family, subcategory, price, stock, min_stock, is_active, is_featured, source, source_ref, availability_status, master_catalog_id, created_at, updated_at'
+      )
+      .eq('pharmacy_id', pharmacyId)
+      .eq('id', productId),
+    mode
+  ).maybeSingle();
 
   if (error || !data) {
     return { ok: false, error: 'Producto no encontrado.' };

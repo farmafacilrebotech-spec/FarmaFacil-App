@@ -74,9 +74,8 @@ export function KioskEntitlementAdminPanel({
           Gestión comercial (SuperAdmin)
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          El Kiosko es un servicio add-on independiente del plan SaaS. Estas
-          acciones activan o suspenden el módulo; no firman el contrato
-          comercial ni registran cobros.
+          Durante el piloto el kiosko se habilita en prueba y se pueden vincular
+          dispositivos.
         </p>
       </div>
 
@@ -113,7 +112,7 @@ export function KioskEntitlementAdminPanel({
           {busy === 'activate_trial' ? (
             <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
           ) : null}
-          Iniciar prueba gratuita
+          Habilitar en prueba
         </Button>
         <Button
           type="button"
@@ -125,7 +124,7 @@ export function KioskEntitlementAdminPanel({
           {busy === 'activate_addon' ? (
             <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
           ) : null}
-          Activar servicio Kiosko
+          Activar complemento contratado
         </Button>
         <Button
           type="button"

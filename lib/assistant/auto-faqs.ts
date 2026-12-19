@@ -783,12 +783,30 @@ export function matchDeterministicCustomFaq(
     if (norm === q) score = 20;
     else if (norm.includes(q) || q.includes(norm)) score = 12;
     else {
-      const terms = q.split(' ').filter((t) => t.length >= 3);
+      const stop = new Set([
+        'prueba',
+        'farmacia',
+        'producto',
+        'ficticio',
+        'hola',
+        'gracias',
+        'para',
+        'como',
+        'cual',
+        'tiene',
+        'teneis',
+      ]);
+      const terms = q.split(' ').filter((t) => t.length >= 3 && !stop.has(t));
+      let matched = 0;
       for (const t of terms) {
-        if (norm.includes(t)) score += t.length >= 5 ? 3 : 2;
+        if (norm.includes(t)) {
+          matched += 1;
+          score += t.length >= 5 ? 3 : 2;
+        }
       }
+      if (matched < 2) score = 0;
     }
-    if (score >= 3 && (!best || score > best.score)) {
+    if (score >= 6 && (!best || score > best.score)) {
       best = { question: faq.question, answer: a, score };
     }
   }

@@ -203,6 +203,23 @@ Imprima o muestre la pegatina; el código redirige al detalle.
 
 ---
 
+## 10 bis. Gestionar piloto
+
+| | |
+|---|---|
+| **Pantalla** | SCR-SA-020 `/farmacias/[id]/piloto` |
+| **Prueba** | TC-SA-021, TC-SA-022, TC-SA-023 |
+
+La guía distingue la fase del piloto:
+
+1. **Preparado:** muestra los requisitos previos y el botón para iniciar los 15 días.
+2. **Activo o ampliado:** muestra el resumen de activación, fechas, días restantes, plan, modalidad y servicios. La suscripción de prueba se nombra como tal. No vuelve a presentar como pendientes el paso de la farmacia a activa, el piloto ya iniciado ni la suscripción de prueba.
+3. **Finalizado:** muestra el resumen histórico y el resultado.
+
+En el paso Kiosko se separan el servicio, el dispositivo vinculado y el equipo físico KSK. El paso no queda hecho mientras falte la asociación del equipo, cuando el piloto incluye kiosko.
+
+---
+
 ## 11. Catálogo maestro
 
 | | |

@@ -36,9 +36,8 @@ import {
 } from '@/lib/commercial/quote-types';
 import {
   applyImplantationCompensation,
+  compensableImplantationRows,
   IMPLANTATION_CONCEPTS,
-  implantationPendingCents,
-  type ImplantationConcept,
 } from '@/lib/commercial/implantation-payments';
 import {
   type BillingInterval,
@@ -48,7 +47,10 @@ import {
 } from '@/lib/tarifas';
 import { loadTariffConfigForSession } from '@/lib/commercial/tariff-queries';
 import { sendTransactionalEmail } from '@/lib/email/send';
-import { buildCommercialQuoteEmailBodies } from '@/lib/email/commercial-quote-email';
+import {
+  COMMERCIAL_QUOTE_EMAIL_FROM,
+  buildCommercialQuoteEmailBodies,
+} from '@/lib/email/commercial-quote-email';
 import {
   applyStagingEmailSubjectPrefix,
   getCorporateEmailSendMode,
@@ -62,6 +64,31 @@ import type {
 
 function vatFromNet(netCents: number, vatBps: number): number {
   return Math.round((Math.max(0, netCents) * vatBps) / 10_000);
+}
+
+async function pharmacyIsInternalTest(pharmacyId: string): Promise<boolean> {
+  const supabase = createClient();
+  const { data } = await supabase
+    .from('pharmacy_settings')
+    .select('extra')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  const extra = data?.extra;
+  return Boolean(
+    extra &&
+      typeof extra === 'object' &&
+      !Array.isArray(extra) &&
+      (extra as Record<string, unknown>).internal_test === true
+  );
+}
+
+function markInternalTestSnapshot(snapshot: CommercialQuoteSnapshot): void {
+  snapshot.internalTestSimulation = true;
+  const mark =
+    'Simulación de farmacia de pruebas internas. No es ingreso, ni factura, ni contrato.';
+  if (!snapshot.notes?.includes(mark)) {
+    snapshot.notes = snapshot.notes ? `${snapshot.notes}\n${mark}` : mark;
+  }
 }
 
 export type QuoteActionResult<T = Record<string, unknown>> =
@@ -142,6 +169,8 @@ type SaveCommercialQuoteFields = {
   cohortPricing: SaasCohortPricing;
   kioskCount: number;
   onsiteInstallIncluded: boolean;
+  pilotIncludesKiosk?: boolean;
+  priorPilot?: 'none' | 'app' | 'app_kiosk';
   notes?: string | null;
   validUntil?: string | null;
   paymentMethod?: CommercialQuotePaymentMethod | '' | null;
@@ -172,14 +201,6 @@ export async function saveCommercialQuoteAction(
   if (!contactEmail || !isValidEmail(contactEmail)) {
     return { ok: false, error: 'Indica un email de contacto válido.' };
   }
-  if (input.planId === 'pilot') {
-    return {
-      ok: false,
-      error:
-        'El piloto de 15 días no se guarda como presupuesto de contratación. Actívalo solo desde Gestión de pilotos.',
-    };
-  }
-
   const profile = await getCurrentProfile();
   const createdBy = profile.profile?.id ?? null;
 
@@ -210,6 +231,8 @@ export async function saveCommercialQuoteAction(
     cohortPricing: input.cohortPricing,
     kioskCount: input.kioskCount,
     onsiteInstallIncluded: input.onsiteInstallIncluded,
+    pilotIncludesKiosk: input.pilotIncludesKiosk === true,
+    priorPilot: input.priorPilot ?? 'none',
     notes: input.notes ?? null,
     validUntil: input.validUntil?.trim() || defaultValidUntilIso(),
     paymentMethod: input.paymentMethod || null,
@@ -229,37 +252,39 @@ export async function saveCommercialQuoteAction(
   const breakdown = buildQuoteBreakdown(docInput);
   const snapshot = buildCommercialQuoteSnapshot(docInput, breakdown);
   const referenceCode = makeReferenceCode();
+  const internalTest = pharmacyId
+    ? await pharmacyIsInternalTest(pharmacyId)
+    : false;
+  if (internalTest) markInternalTestSnapshot(snapshot);
 
   // Compensación de implantaciones ya abonadas (farmacia vinculada).
   let compensationAllocations: Array<{
     paymentId: string;
     appliedCents: number;
   }> = [];
-  if (pharmacyId) {
+  const priorPilot = input.priorPilot ?? 'none';
+  const skipPaymentCompensation =
+    input.planId === 'pilot' || priorPilot !== 'none';
+  if (pharmacyId && !skipPaymentCompensation) {
     const { data: payRows } = await supabase
       .from('pharmacy_implantation_payments')
       .select(
-        'id, concept, amount_paid_cents, applied_cents, payment_status'
+        'id, concept, net_cents, applied_cents, payment_status, is_simulation, counts_as_commercial_income'
       )
       .eq('pharmacy_id', pharmacyId);
 
-    const pendingPayments = (payRows ?? [])
-      .filter((r) => {
-        const st = String(r.payment_status ?? '');
-        return st !== 'void' && st !== 'refunded';
-      })
-      .map((r) => {
-        const pending = implantationPendingCents({
-          amountPaidCents: Number(r.amount_paid_cents) || 0,
-          appliedCents: Number(r.applied_cents) || 0,
-        });
-        return {
-          id: String(r.id),
-          concept: r.concept as ImplantationConcept,
-          pendingCents: pending,
-        };
-      })
-      .filter((p) => p.pendingCents > 0);
+    const pendingPayments = compensableImplantationRows(
+      (payRows ?? []).map((r) => ({
+        id: String(r.id),
+        concept: String(r.concept ?? ''),
+        paymentStatus: String(r.payment_status ?? ''),
+        netCents: Number(r.net_cents) || 0,
+        appliedCents: Number(r.applied_cents) || 0,
+        isSimulation: r.is_simulation === true,
+        countsAsCommercialIncome: r.counts_as_commercial_income !== false,
+      })),
+      { includeSimulation: internalTest }
+    );
 
     if (pendingPayments.length > 0) {
       const applied = applyImplantationCompensation({
@@ -316,7 +341,9 @@ export async function saveCommercialQuoteAction(
   ) {
     lines.push({
       lineType: 'one_time_discount',
-      description: 'Compensación implantaciones ya abonadas',
+      description: snapshot.internalTestSimulation
+        ? 'Compensación simulada de implantación. No es ingreso.'
+        : 'Compensación implantaciones ya abonadas',
       quantity: 1,
       unitCents: -snapshot.implantationCompensation.compensatedCents,
       lineNetCents: -snapshot.implantationCompensation.compensatedCents,
@@ -712,6 +739,14 @@ export async function sendCommercialQuoteEmailAction(input: {
   if (!snapshot || snapshot.v !== 1) {
     return { ok: false, error: 'Snapshot inválido.' };
   }
+  if (snapshot.internalTestSimulation) {
+    return {
+      ok: true,
+      emailStatus: 'simulated',
+      to: snapshot.contactEmail?.trim().toLowerCase() || '',
+      dryRun: true,
+    };
+  }
 
   const to = snapshot.contactEmail?.trim().toLowerCase();
   if (!to || !isValidEmail(to)) {
@@ -854,7 +889,7 @@ export async function sendCommercialQuoteEmailAction(input: {
     subject: applyStagingEmailSubjectPrefix(bodies.subject),
     html: bodies.html,
     text: bodies.text,
-    from: readiness.fromConfigured ?? undefined,
+    from: COMMERCIAL_QUOTE_EMAIL_FROM,
     attachments: [
       {
         filename: pdf.filename,
@@ -879,7 +914,7 @@ export async function sendCommercialQuoteEmailAction(input: {
           p_text_body: bodies.text,
           p_recipient_email: to,
           p_recipient_name: snapshot.contactName || null,
-          p_from_address: readiness.fromConfigured,
+          p_from_address: COMMERCIAL_QUOTE_EMAIL_FROM,
           p_reply_to: null,
           p_purpose: 'commercial',
           p_legal_basis: 'legitimate_interest_documented',
@@ -1022,14 +1057,6 @@ export async function updateCommercialQuoteDraftAction(
   if (!contactEmail || !isValidEmail(contactEmail)) {
     return { ok: false, error: 'Indica un email de contacto válido.' };
   }
-  if (input.planId === 'pilot') {
-    return {
-      ok: false,
-      error:
-        'El piloto de 15 días no se guarda como presupuesto de contratación.',
-    };
-  }
-
   const profile = await getCurrentProfile();
   const actorId = profile.profile?.id ?? null;
   const tariffLoad = await loadTariffConfigForSession();
@@ -1075,6 +1102,8 @@ export async function updateCommercialQuoteDraftAction(
     cohortPricing: input.cohortPricing,
     kioskCount: input.kioskCount,
     onsiteInstallIncluded: input.onsiteInstallIncluded,
+    pilotIncludesKiosk: input.pilotIncludesKiosk === true,
+    priorPilot: input.priorPilot ?? 'none',
     notes: input.notes ?? null,
     validUntil: input.validUntil?.trim() || defaultValidUntilIso(),
     paymentMethod: input.paymentMethod || null,
@@ -1093,6 +1122,9 @@ export async function updateCommercialQuoteDraftAction(
 
   const breakdown = buildQuoteBreakdown(docInput);
   const snapshot = buildCommercialQuoteSnapshot(docInput, breakdown);
+  if (pharmacyId && (await pharmacyIsInternalTest(pharmacyId))) {
+    markInternalTestSnapshot(snapshot);
+  }
   const meta = appendStatusHistory(
     parseQuoteInternalMeta(existing.internal_notes as string | null),
     {

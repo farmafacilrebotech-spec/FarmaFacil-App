@@ -5,6 +5,7 @@ import {
   Archive,
   ArchiveRestore,
   Download,
+  Eye,
   Pencil,
   Plus,
   Search,
@@ -39,10 +40,12 @@ import {
 import {
   bulkSetPharmacyProductsActiveAction,
   bulkSetPharmacyProductsCategoryAction,
+  getPharmacyProductAction,
   searchPharmacyCatalogAction,
   setPharmacyProductActiveAction,
 } from '@/app/f/[pharmacyId]/catalogo/actions';
 import { ProductFormDialog } from '@/components/pharmacy-catalog/product-form-dialog';
+import { ProductViewDialog } from '@/components/pharmacy-catalog/product-view-dialog';
 import { ProductImportDialog } from '@/components/pharmacy-catalog/product-import-dialog';
 import { buildProductTemplateCsv } from '@/lib/pharmacies/product-import';
 import {
@@ -97,6 +100,9 @@ export function PharmacyCatalogView({
   >('all');
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<PharmacyProduct | null>(null);
+  const [viewOpen, setViewOpen] = React.useState(false);
+  const [viewing, setViewing] = React.useState<PharmacyProduct | null>(null);
+  const [viewLoading, setViewLoading] = React.useState(false);
   const [importOpen, setImportOpen] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -234,6 +240,17 @@ export function PharmacyCatalogView({
     a.download = 'farmafacil-plantilla-catalogo.csv';
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function openProductView(product: PharmacyProduct) {
+    setViewing(product);
+    setViewOpen(true);
+    setViewLoading(true);
+    const result = await getPharmacyProductAction(pharmacyId, product.id);
+    setViewLoading(false);
+    if (result.ok) {
+      setViewing(result.product);
+    }
   }
 
   async function toggleActive(product: PharmacyProduct) {
@@ -385,7 +402,7 @@ export function PharmacyCatalogView({
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar por nombre, SKU, EAN o marca…"
+                placeholder="Buscar por nombre, SKU, CN, EAN, marca o categoría…"
                 className="pl-9"
               />
             </div>
@@ -541,16 +558,17 @@ export function PharmacyCatalogView({
                       </TableHead>
                     )}
                     <TableHead>Estado</TableHead>
-                    {showWriteActions ? (
-                      <TableHead className="text-right">Acciones</TableHead>
-                    ) : null}
+                    <TableHead className="text-right">Acciones</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {paged.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={isGeneric ? 5 : 8}
+                        colSpan={
+                          (showWriteActions && !isGeneric ? 1 : 0) +
+                          (isGeneric ? 6 : showStockColumn ? 7 : 6)
+                        }
                         className="py-10 text-center text-sm text-muted-foreground"
                       >
                         No hay productos con estos filtros.
@@ -570,9 +588,13 @@ export function PharmacyCatalogView({
                         ) : null}
                         <TableCell>
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground">
+                            <button
+                              type="button"
+                              className="block max-w-full truncate text-left font-medium text-foreground underline-offset-2 hover:underline"
+                              onClick={() => void openProductView(p)}
+                            >
                               {p.name}
-                            </p>
+                            </button>
                             {p.brand && !isGeneric ? (
                               <p className="truncate text-xs text-muted-foreground">
                                 {p.brand}
@@ -632,51 +654,60 @@ export function PharmacyCatalogView({
                             {p.isActive ? 'Activo' : 'Archivado'}
                           </Badge>
                         </TableCell>
-                        {showWriteActions ? (
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              {(ui.canEditCommercial || ui.canEditStock) &&
-                              (ui.canEditCommercial || !isGeneric) ? (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  onClick={() => {
-                                    setEditing(p);
-                                    setFormOpen(true);
-                                  }}
-                                  aria-label={
-                                    ui.canEditCommercial
-                                      ? 'Editar'
-                                      : 'Actualizar stock'
-                                  }
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                              ) : null}
-                              {ui.canToggleActive ? (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  disabled={busyId === p.id}
-                                  onClick={() => void toggleActive(p)}
-                                  aria-label={
-                                    p.isActive ? 'Archivar' : 'Reactivar'
-                                  }
-                                >
-                                  {p.isActive ? (
-                                    <Archive className="h-4 w-4" />
-                                  ) : (
-                                    <ArchiveRestore className="h-4 w-4" />
-                                  )}
-                                </Button>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                        ) : null}
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => void openProductView(p)}
+                              aria-label={`Consultar ${p.name}`}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            {showWriteActions &&
+                            (ui.canEditCommercial || ui.canEditStock) &&
+                            (ui.canEditCommercial || !isGeneric) ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => {
+                                  setEditing(p);
+                                  setFormOpen(true);
+                                }}
+                                aria-label={
+                                  ui.canEditCommercial
+                                    ? 'Editar'
+                                    : 'Actualizar stock'
+                                }
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            ) : null}
+                            {showWriteActions && ui.canToggleActive ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                disabled={busyId === p.id}
+                                onClick={() => void toggleActive(p)}
+                                aria-label={
+                                  p.isActive ? 'Archivar' : 'Reactivar'
+                                }
+                              >
+                                {p.isActive ? (
+                                  <Archive className="h-4 w-4" />
+                                ) : (
+                                  <ArchiveRestore className="h-4 w-4" />
+                                )}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </TableCell>
                       </TableRow>
                     ))
                   )}
@@ -687,6 +718,19 @@ export function PharmacyCatalogView({
         </>
       )}
 
+      <ProductViewDialog
+        open={viewOpen}
+        onOpenChange={(open) => {
+          setViewOpen(open);
+          if (!open) {
+            setViewing(null);
+            setViewLoading(false);
+          }
+        }}
+        product={viewing}
+        catalogMode={catalogMode}
+        loading={viewLoading}
+      />
       {!isGeneric && showWriteActions ? (
         <ProductFormDialog
           open={formOpen}

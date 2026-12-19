@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { mergeTitularExtra } from '@/lib/pharmacies/titular-access';
 import { createClient } from '@/lib/supabase/server';
 import { hasPlatformPermission } from '@/lib/auth/platform';
 import { mapCommercialRpcError } from '@/lib/commercial/rpc-errors';
@@ -68,6 +69,27 @@ function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+async function saveTitularAccess(
+  pharmacyId: string,
+  userId: string,
+  titular: { fullName?: string | null; accessEmail?: string | null }
+): Promise<void> {
+  const supabase = createClient();
+  const { data: row } = await supabase
+    .from('pharmacy_settings')
+    .select('extra')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  const extra = mergeTitularExtra(row?.extra, titular);
+  const { error } = await supabase
+    .from('pharmacy_settings')
+    .update({ extra, updated_by: userId })
+    .eq('pharmacy_id', pharmacyId);
+  if (error) {
+    console.error('[pharmacies] titular access', error.code, error.message);
+  }
+}
+
 function isValidCif(value: string): boolean {
   // Validación ligera ES: letra + 7–8 dígitos + control opcional, o NIF numérico.
   const v = value.trim().toUpperCase().replace(/[\s-]/g, '');
@@ -108,7 +130,11 @@ export async function createPharmacyAction(
 
   const email = input.email?.trim() ?? '';
   if (email && !isValidEmail(email)) {
-    return { ok: false, error: 'El email no es válido.' };
+    return { ok: false, error: 'El email de contacto público no es válido.' };
+  }
+  const titularAccessEmail = input.titular_access_email?.trim() ?? '';
+  if (titularAccessEmail && !isValidEmail(titularAccessEmail)) {
+    return { ok: false, error: 'El email de acceso del titular no es válido.' };
   }
 
   const cif = input.cif?.trim() ?? '';
@@ -187,6 +213,13 @@ export async function createPharmacyAction(
   }
 
   const createdPharmacyId = String(payload.pharmacy_id ?? '');
+  const titularName = input.titular_full_name?.trim() || null;
+  if (createdPharmacyId && (titularName || titularAccessEmail)) {
+    await saveTitularAccess(createdPharmacyId, user.id, {
+      fullName: titularName,
+      accessEmail: titularAccessEmail || null,
+    });
+  }
   const titularColegiado = input.titular_colegiado?.trim() || null;
   const officialCode = input.official_pharmacy_code?.trim() || null;
   if (createdPharmacyId && (titularColegiado || officialCode)) {
@@ -262,7 +295,11 @@ export async function updatePharmacyGeneralAction(
 
   const email = emptyToNull(input.email);
   if (email && !isValidEmail(email)) {
-    return { ok: false, error: 'El email no es válido.' };
+    return { ok: false, error: 'El email de contacto público no es válido.' };
+  }
+  const titularAccessEmail = emptyToNull(input.titular_access_email);
+  if (titularAccessEmail && !isValidEmail(titularAccessEmail)) {
+    return { ok: false, error: 'El email de acceso del titular no es válido.' };
   }
 
   const cif = emptyToNull(input.cif);
@@ -310,6 +347,23 @@ export async function updatePharmacyGeneralAction(
     .eq('id', pharmacyId)
     .select('id')
     .maybeSingle();
+
+  if (
+    !error &&
+    (input.titular_full_name !== undefined ||
+      input.titular_access_email !== undefined)
+  ) {
+    await saveTitularAccess(pharmacyId, user.id, {
+      fullName:
+        input.titular_full_name === undefined
+          ? undefined
+          : emptyToNull(input.titular_full_name),
+      accessEmail:
+        input.titular_access_email === undefined
+          ? undefined
+          : titularAccessEmail,
+    });
+  }
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {

@@ -6,21 +6,25 @@ export function KioskAssistantDisabled({
   reason,
 }: {
   pharmacyName: string;
-  reason: 'module_disabled' | 'limit_exceeded' | 'error';
+  reason: 'module_disabled' | 'trial_expired' | 'limit_exceeded' | 'error';
 }) {
   const title =
     reason === 'limit_exceeded'
       ? 'Límite mensual alcanzado'
-      : reason === 'error'
-        ? 'Asistente no disponible'
-        : 'Asistente no activado';
+      : reason === 'trial_expired'
+        ? 'Prueba finalizada'
+        : reason === 'error'
+          ? 'Asistente no disponible'
+          : 'Asistente no activado';
 
   const body =
     reason === 'limit_exceeded'
       ? 'Esta farmacia ha alcanzado el límite mensual del Asistente IA. Puedes consultar al farmacéutico en el mostrador o usar el buscador del kiosko.'
-      : reason === 'error'
-        ? 'No se ha podido comprobar el estado del asistente. Puedes preguntar en el mostrador.'
-        : 'El Asistente IA no está contratado ni autorizado en modo demo para esta farmacia. Pregunta en el mostrador o usa las otras opciones del kiosko.';
+      : reason === 'trial_expired'
+        ? 'La prueba del asistente de esta farmacia ha finalizado. Puedes preguntar en el mostrador o usar las otras opciones del kiosko.'
+        : reason === 'error'
+          ? 'No se ha podido comprobar el estado del asistente. Puedes preguntar en el mostrador.'
+          : 'El Asistente IA no está contratado ni autorizado en modo demo para esta farmacia. Pregunta en el mostrador o usa las otras opciones del kiosko.';
 
   return (
     <div className="mx-auto flex min-h-[70dvh] w-full max-w-lg flex-col px-4 py-6">

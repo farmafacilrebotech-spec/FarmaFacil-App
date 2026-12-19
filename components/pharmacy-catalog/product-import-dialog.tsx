@@ -16,6 +16,7 @@ import {
   listImportEquivalencesAction,
   parseProductImportHeadersAction,
   previewProductImportAction,
+  saveImportColumnProfileAction,
   previewStockUnknownCorrectionAction,
   revertCatalogImportJobAction,
   upsertImportEquivalencesAction,
@@ -41,6 +42,14 @@ import {
   uniqueSourceFamilies,
   type CategoryEquivalence,
 } from '@/lib/pharmacies/import-equivalences';
+import {
+  columnMappingIsConfident,
+  loadLocalColumnProfiles,
+  mappingFromProfile,
+  matchingColumnProfile,
+  profileFromMapping,
+  saveLocalColumnProfile,
+} from '@/lib/pharmacies/import-column-profile';
 import { listCommercialCategories } from '@/lib/catalog/taxonomy';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -168,13 +177,14 @@ export function ProductImportDialog({
     URL.revokeObjectURL(url);
   }
 
-  async function runPreview(nextMapping?: ColumnMapping) {
-    if (!file) return;
+  async function runPreview(nextMapping?: ColumnMapping, sourceFile?: File) {
+    const currentFile = sourceFile ?? file;
+    if (!currentFile) return;
     setBusy(true);
     setProgressPct(5);
     setProgressLabel('Leyendo archivo y contrastando catálogo…');
     const fd = new FormData();
-    fd.set('file', file);
+    fd.set('file', currentFile);
     const map = nextMapping ?? mapping;
     fd.set('mapping', JSON.stringify(map));
     const res = await previewProductImportAction(pharmacyId, fd);
@@ -212,10 +222,20 @@ export function ProductImportDialog({
       if (hit?.categorySlug) nextMap[key] = hit.categorySlug;
     }
     setFamilyMap(nextMap);
+    rememberMapping(res.headers, map);
     setBusy(false);
     setProgressLabel(null);
     setProgressPct(0);
-    setStep(families.length ? 'equivalences' : 'preview');
+    const unresolved = families.filter((family) =>
+      res.preview.rows.some(
+        (row) =>
+          row.action === 'pending_classification' &&
+          row.draft.sourceFamily?.toLowerCase() ===
+            family.sourceFamily.toLowerCase() &&
+          (row.draft.sourceSubfamily ?? '') === (family.sourceSubfamily ?? '')
+      )
+    );
+    setStep(unresolved.length ? 'equivalences' : 'preview');
   }
 
   function detectSourceFormat(fileName: string): string {
@@ -247,9 +267,32 @@ export function ProductImportDialog({
       return;
     }
     setHeaders(res.headers);
-    setMapping(res.suggestedMapping);
+    const local = matchingColumnProfile(
+      res.headers,
+      loadLocalColumnProfiles(pharmacyId)
+    );
+    const localMapping = local
+      ? mappingFromProfile(res.headers, local)
+      : null;
+    const nextMapping =
+      localMapping && localMapping.name != null
+        ? localMapping
+        : res.suggestedMapping;
+    setMapping(nextMapping);
+    const confident =
+      columnMappingIsConfident(res.headers, nextMapping) &&
+      (res.confident || localMapping?.name != null);
+    if (confident) {
+      toast.message(
+        res.fromSavedProfile || localMapping
+          ? `${res.rowsInFile} filas. Formato ya conocido: se prepara la vista previa.`
+          : `${res.rowsInFile} filas. Columnas reconocidas: se prepara la vista previa.`
+      );
+      await runPreview(nextMapping, f);
+      return;
+    }
     toast.message(
-      `${res.rowsInFile} filas leídas · formato ${detectSourceFormat(f.name || '')}. Revisa el mapeo y pulsa Siguiente.`
+      'No se ha reconocido la columna del producto o el mapeo es ambiguo. Elige las columnas antes de la vista previa.'
     );
     setStep('mapping');
   }
@@ -360,6 +403,13 @@ export function ProductImportDialog({
     setStep('preview');
   }
 
+  function rememberMapping(headersToSave: string[], map: ColumnMapping) {
+    if (map.name == null) return;
+    const profile = profileFromMapping(headersToSave, map);
+    saveLocalColumnProfile(pharmacyId, profile);
+    void saveImportColumnProfileAction(pharmacyId, headersToSave, map);
+  }
+
   async function onConfirm() {
     if (!preview) return;
     setBusy(true);
@@ -452,6 +502,15 @@ export function ProductImportDialog({
   const families = preview
     ? uniqueSourceFamilies(preview.rows.map((r) => r.draft))
     : [];
+  const unresolvedFamilies = families.filter((family) =>
+    preview?.rows.some(
+      (row) =>
+        row.action === 'pending_classification' &&
+        row.draft.sourceFamily?.toLowerCase() ===
+          family.sourceFamily.toLowerCase() &&
+        (row.draft.sourceSubfamily ?? '') === (family.sourceSubfamily ?? '')
+    )
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -477,8 +536,10 @@ export function ProductImportDialog({
         {step === 'upload' && (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Sube un archivo .xlsx o .csv. No se guardará nada hasta que
-              confirmes la importación.
+              Sube el Excel o CSV original del programa de gestión. No hace
+              falta pasarlo a la plantilla de FarmaFácil. Si las columnas se
+              reconocen, irás directo a la vista previa. No se guarda ningún
+              producto hasta que confirmes.
             </p>
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/30 px-6 py-12 text-center transition-colors hover:bg-muted/50">
               <Upload className="h-8 w-8 text-muted-foreground" />
@@ -515,8 +576,9 @@ export function ProductImportDialog({
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Revisa el mapeo (CN, EAN, SKU, marca, familia de origen y categoría
-              FarmaFácil). Cancelar o cerrar aquí no modifica ningún producto.
+              Falta reconocer el nombre del producto o hay una columna ambigua.
+              El resto de columnas habituales (CN, EAN, código interno, PVP y
+              stock) se proponen solas. Cerrar aquí no modifica ningún producto.
             </p>
             {busy || progressLabel ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -586,8 +648,9 @@ export function ProductImportDialog({
         {step === 'equivalences' && preview && (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Mapea familias del proveedor a la taxonomía FarmaFácil (26). Se
-              guardan por farmacia, proveedor y formato.
+              Estas familias no coinciden con el maestro ni con una equivalencia
+              ya guardada. Asígnelas solo si quieres clasificarlas ahora. Se
+              recuerdan para el próximo archivo del mismo formato.
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -612,12 +675,12 @@ export function ProductImportDialog({
                 </div>
             </div>
             <div className="max-h-64 space-y-3 overflow-auto rounded-lg border border-border p-3">
-              {families.length === 0 ? (
+              {unresolvedFamilies.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No hay familias de origen en el archivo.
+                  No quedan familias sin categoría propuesta.
                 </p>
               ) : (
-                families.map((f) => {
+                unresolvedFamilies.map((f) => {
                   const key = `${f.sourceFamily}||${f.sourceSubfamily ?? ''}`;
                   return (
                     <div

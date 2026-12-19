@@ -463,7 +463,9 @@ export function CommercialPrepDialog({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Editable aunque venga sugerido por un presupuesto.
+                Editable aunque venga sugerido por un presupuesto. Elegir
+                Asistente IA prepara el catálogo personalizado, no inicia los
+                15 días y no crea una suscripción de pago.
               </p>
             )}
           </div>

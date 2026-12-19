@@ -1,6 +1,6 @@
 # Registro PR → pruebas y evidencias
 
-**Actualizado:** 2026-11-12  
+**Actualizado:** 2026-12-19 · Gestionar piloto por fases: pendiente de validación en staging.  
 **Regla:** no marcar `publicado_produccion` ni `validado_usuario` sin evidencia y registro explícito.
 
 | PR | Commit tip (aprox.) | Módulo | Evidencia documental | Estado documental |

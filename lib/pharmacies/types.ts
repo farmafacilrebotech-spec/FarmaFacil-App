@@ -66,6 +66,10 @@ export interface PharmacySettings {
   whatsapp: string | null;
   email: string | null;
   timezone: string;
+  /** Nombre y apellidos del titular (alta). No es el contacto público. */
+  titular_full_name?: string | null;
+  /** Email con el que el titular entra. Distinto del público y del de facturación. */
+  titular_access_email?: string | null;
 }
 
 export interface PharmacySubscription {
@@ -164,6 +168,10 @@ export interface CreatePharmacyInput {
   legal_name?: string;
   cif?: string;
   titular_colegiado?: string;
+  /** Nombre y apellidos del titular. No sustituye al email público. */
+  titular_full_name?: string;
+  /** Email de acceso del titular. No es contacto público ni facturación. */
+  titular_access_email?: string;
   official_pharmacy_code?: string;
   email?: string;
   phone?: string;
@@ -187,6 +195,8 @@ export interface CreatePharmacyInput {
 /** Campos editables de pharmacies (sin plan, status ni archivado). */
 export interface UpdatePharmacyGeneralInput {
   titular_colegiado?: string | null;
+  titular_full_name?: string | null;
+  titular_access_email?: string | null;
   official_pharmacy_code?: string | null;
   name: string;
   legal_name?: string | null;

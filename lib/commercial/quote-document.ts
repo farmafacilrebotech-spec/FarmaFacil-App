@@ -1,5 +1,11 @@
 import {
+  PILOT_DEPOSIT_FISCAL_NOTE,
+  contractQuoteAfterPilot,
+  pilotOpening,
+} from '@/lib/commercial/pilot-economics';
+import {
   calculateQuote,
+  applyBps,
   formatCentsEur,
   getPlan,
   KIOSK_USAGE_FEE_LABEL_ES,
@@ -36,6 +42,9 @@ export type BuildQuoteDocumentInput = {
   cohortPricing: SaasCohortPricing;
   kioskCount: number;
   onsiteInstallIncluded: boolean;
+  pilotIncludesKiosk?: boolean;
+  /** Presupuesto de contratación que viene de un piloto ya iniciado. */
+  priorPilot?: 'none' | 'app' | 'app_kiosk';
   notes?: string | null;
   validUntil?: string | null;
   validityDays?: number;
@@ -58,14 +67,96 @@ export function buildQuoteBreakdown(
   input: BuildQuoteDocumentInput
 ): SimulatorBreakdown {
   const isPilot = input.planId === 'pilot';
-  return calculateQuote(input.config, {
+  const quote = calculateQuote(input.config, {
     planId: input.planId,
     interval: input.interval,
     kioskCount: isPilot ? 0 : input.kioskCount,
     onsiteInstallIncluded: isPilot ? false : input.onsiteInstallIncluded,
     cohortPricing: isPilot ? 'normal' : input.cohortPricing,
-    includeAppSignupFee: !isPilot,
+    includeAppSignupFee: true,
+    pilotIncludesKiosk: isPilot && input.pilotIncludesKiosk === true,
   });
+  const prior = input.priorPilot ?? 'none';
+  if (isPilot || prior === 'none' || quote.kioskCount < 0) return quote;
+  const adjusted = contractQuoteAfterPilot({
+    priorPilot: prior,
+    contractsKiosk: quote.kioskCount > 0,
+    appSignupFeeCents: quote.appSignupFeeCents,
+    hardwareCents: quote.hardwareCents,
+  });
+  const oneTimeNetCents = adjusted.appSignupFeeCents + adjusted.hardwareCents;
+  const oneTimeVatCents = applyBps(oneTimeNetCents, input.config.vatBps);
+  const firstYearNetCents =
+    oneTimeNetCents + quote.firstYearSubscriptionCents;
+  const firstYearVatCents = applyBps(firstYearNetCents, input.config.vatBps);
+  return {
+    ...quote,
+    appSignupFeeCents: adjusted.appSignupFeeCents,
+    hardwareCents: adjusted.hardwareCents,
+    hardwareSaleCents: adjusted.hardwareCents,
+    oneTimeNetCents,
+    oneTimeVatCents,
+    oneTimeGrossCents: oneTimeNetCents + oneTimeVatCents,
+    firstYearNetCents,
+    firstYearVatCents,
+    firstYearGrossCents: firstYearNetCents + firstYearVatCents,
+  };
+}
+
+function pilotSettlementFor(
+  input: BuildQuoteDocumentInput,
+  quote: SimulatorBreakdown
+): CommercialQuoteSnapshot['pilotSettlement'] {
+  if (input.planId === 'pilot') {
+    const opening = pilotOpening(
+      input.pilotIncludesKiosk ? 'app_kiosk' : 'app'
+    );
+    return {
+      kind: 'pilot_offer',
+      scope: opening.scope,
+      implantationCents: opening.implantationCents,
+      depositCents: opening.depositCents,
+      depositCountsAsIncome: false,
+      implantationCompensatedCents: 0,
+      depositAppliedCents: 0,
+      depositRefundCents: 0,
+      customizationPendingCents: 0,
+      monthlyCents: 0,
+      physicalCustomization: false,
+      fiscalNote: PILOT_DEPOSIT_FISCAL_NOTE,
+    };
+  }
+  const prior = input.priorPilot ?? 'none';
+  if (prior === 'none') return null;
+  const raw = calculateQuote(input.config, {
+    planId: input.planId,
+    interval: input.interval,
+    kioskCount: input.kioskCount,
+    onsiteInstallIncluded: input.onsiteInstallIncluded,
+    cohortPricing: input.cohortPricing,
+    includeAppSignupFee: true,
+  });
+  const settled = contractQuoteAfterPilot({
+    priorPilot: prior,
+    contractsKiosk: raw.kioskCount > 0,
+    appSignupFeeCents: raw.appSignupFeeCents,
+    hardwareCents: raw.hardwareCents,
+  });
+  void quote;
+  return {
+    kind: 'conversion',
+    scope: prior,
+    implantationCents: settled.implantationCompensatedCents,
+    depositCents: settled.depositAppliedCents + settled.depositRefundCents,
+    depositCountsAsIncome: false,
+    implantationCompensatedCents: settled.implantationCompensatedCents,
+    depositAppliedCents: settled.depositAppliedCents,
+    depositRefundCents: settled.depositRefundCents,
+    customizationPendingCents: settled.hardwareCents,
+    monthlyCents: 0,
+    physicalCustomization: false,
+    fiscalNote: PILOT_DEPOSIT_FISCAL_NOTE,
+  };
 }
 
 export function buildCommercialQuoteSnapshot(
@@ -105,6 +196,7 @@ export function buildCommercialQuoteSnapshot(
     notes: input.notes?.trim() || null,
     validUntil,
     commercialConditions: [...DEFAULT_COMMERCIAL_CONDITIONS],
+    pilotSettlement: pilotSettlementFor(input, quote),
     breakdown: {
       oneTimeNetCents: quote.oneTimeNetCents,
       oneTimeVatCents: quote.oneTimeVatCents,
@@ -172,13 +264,25 @@ export function buildCommercialQuoteLines(
   if (!snapshot.planId || snapshot.planId === 'pilot') {
     lines.push({
       lineType: 'plan',
-      description: `${snapshot.planName} · piloto 15 días (0 €)`,
+      description: `${snapshot.planName} · 15 días · sin cuota mensual`,
       quantity: 1,
       unitCents: 0,
       lineNetCents: 0,
       sortOrder: order++,
       metadata: { interval: snapshot.interval },
     });
+    const deposit = snapshot.pilotSettlement?.depositCents ?? 0;
+    if (deposit > 0) {
+      lines.push({
+        lineType: 'other',
+        description: `Fianza del kiosko ${formatCentsEur(deposit)} (no es ingreso comercial; personalización digital, sin personalización física definitiva)`,
+        quantity: 1,
+        unitCents: 0,
+        lineNetCents: 0,
+        sortOrder: order++,
+        metadata: { kind: 'kiosk_deposit', cents: deposit, countsAsIncome: false },
+      });
+    }
   } else {
     lines.push({
       lineType: 'plan',

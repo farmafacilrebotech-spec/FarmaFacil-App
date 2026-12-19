@@ -87,6 +87,19 @@ describe('auto faqs', () => {
     assert.equal(hit, null);
   });
 
+  it('no usa una FAQ personalizada por una sola palabra genérica', () => {
+    const hit = matchDeterministicCustomFaq(
+      'Busco un producto ficticio XYZ123 de prueba.',
+      [
+        {
+          question: '¿Cual es el horario de prueba?',
+          answer: 'Horario ficticio QA',
+        },
+      ]
+    );
+    assert.equal(hit, null);
+  });
+
   it('resuelve FAQ personalizada sin OpenAI', () => {
     const hit = matchDeterministicCustomFaq(
       '¿Ofrecéis sistemas personalizados de dosificación?',

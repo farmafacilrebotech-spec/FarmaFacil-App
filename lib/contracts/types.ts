@@ -156,4 +156,5 @@ export type ContractPreviewModel = {
   pharmacy: ContractPartyPharmacy;
   amounts: ContractCommercialAmounts;
   filledBody: string;
+  internalTestMark?: string | null;
 };

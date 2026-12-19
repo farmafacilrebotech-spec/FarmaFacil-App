@@ -294,7 +294,7 @@ export function PilotsPanel({
         toast.error(result.error);
         return;
       }
-      toast.success('Piloto finalizado (sin conversión automática).');
+      toast.success('Piloto cerrado.');
       router.refresh();
     } finally {
       setBusyId(null);
@@ -319,12 +319,7 @@ export function PilotsPanel({
               Pilotos comerciales (15 días + ampliación única)
             </p>
             <p>
-              Puedes preparar una farmacia{' '}
-              <span className="font-medium text-foreground">existente</span>{' '}
-              (p. ej. Registrada) o crear una nueva. El piloto queda en{' '}
-              <span className="font-medium text-foreground">Preparado</span>; el
-              reloj solo arranca con «Activar». Separado de reserva promocional,
-              contratación y facturación.
+              El piloto queda preparado. Los 15 días solo empiezan al activarlo.
             </p>
           </div>
         </div>
@@ -349,9 +344,6 @@ export function PilotsPanel({
             <h3 className="text-sm font-semibold text-foreground">
               Listado de pilotos
             </h3>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Datos en vivo desde pharmacy_commercial_trials.
-            </p>
           </div>
           <Button
             type="button"
@@ -476,6 +468,16 @@ export function PilotsPanel({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-1">
+                            <Button
+                              asChild
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2"
+                            >
+                              <Link href={`/farmacias/${row.pharmacyId}/piloto`}>
+                                Gestionar piloto
+                              </Link>
+                            </Button>
                             <Button
                               type="button"
                               size="sm"

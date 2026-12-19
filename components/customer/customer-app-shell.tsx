@@ -1,15 +1,20 @@
 import Link from 'next/link';
-import { Bell, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 
 import { BrandLogo, PharmacyLogo } from '@/components/brand';
 import { CustomerAppChrome } from '@/components/customer/customer-app-chrome';
-import { CustomerIncomingAlertsHost } from '@/components/customer/customer-incoming-alerts-host';
+import {
+  CustomerAlertsBell,
+  CustomerAlertsBanners,
+  CustomerIncomingAlertsHost,
+} from '@/components/customer/customer-incoming-alerts-host';
 import { CustomerPwaRegister } from '@/components/customer/customer-pwa-register';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
 import { customerGreetingLabel } from '@/lib/customer/account-hub';
 import { shouldMountCustomerIncomingAlerts } from '@/lib/customer/incoming-alerts-gate';
 import type { CustomerProfile } from '@/lib/customer/queries';
 import { isStagingAppEnv } from '@/lib/env/staging-runtime-guard';
+import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
 import { cn } from '@/lib/utils';
 
 export type CustomerAppNavActive =
@@ -35,7 +40,6 @@ export function CustomerAppShell({
   pharmacyLogoUrl,
   profile,
   showGreeting = false,
-  notificationCount = 0,
   activeNav = 'cuenta',
   showInstallHint = false,
   showBottomNav = true,
@@ -67,6 +71,10 @@ export function CustomerAppShell({
   const greeting = profile && showGreeting ? customerGreetingLabel(profile) : null;
   const withBottom = showBottomNav && activeNav !== 'none';
   const staging = isStagingAppEnv();
+  const alertsOn = shouldMountCustomerIncomingAlerts({
+    publicId,
+    hasCustomerProfile: profile != null,
+  });
 
   const body = (
     <div
@@ -164,41 +172,14 @@ export function CustomerAppShell({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {headerRight}
-            {publicId ? (
-              <>
-                <Link
-                  href={`/e/${publicId}/cuenta/pedidos`}
-                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
-                  aria-label={
-                    notificationCount > 0
-                      ? `${notificationCount} avisos de pedidos`
-                      : 'Notificaciones de pedidos'
-                  }
-                >
-                  <Bell className="h-4 w-4" aria-hidden />
-                  {notificationCount > 0 ? (
-                    <span className="absolute -right-0.5 -top-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#1ABBB3] px-0.5 text-[9px] font-bold text-[#0B0B0B]">
-                      {notificationCount > 9 ? '9+' : notificationCount}
-                    </span>
-                  ) : null}
-                </Link>
-                <Link
-                  href={`/e/${publicId}/cuenta/perfil`}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
-                  aria-label="Ajustes / perfil"
-                >
-                  <Settings className="h-4 w-4" aria-hidden />
-                </Link>
-              </>
-            ) : (
-              <Link
-                href="/cuenta"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10"
-                aria-label="Mi cuenta"
-              >
-                <Settings className="h-4 w-4" aria-hidden />
-              </Link>
-            )}
+            {alertsOn ? <CustomerAlertsBell /> : null}
+            <Link
+              href={publicId ? `/e/${publicId}/cuenta/perfil` : '/cuenta'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-[#C5CCD3] ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
+              aria-label={publicId ? 'Ajustes / perfil' : 'Mi cuenta'}
+            >
+              <Settings className="h-4 w-4" aria-hidden />
+            </Link>
           </div>
         </div>
       </header>
@@ -222,12 +203,7 @@ export function CustomerAppShell({
             <InstallPwaHint compact />
           </div>
         ) : null}
-        {shouldMountCustomerIncomingAlerts({
-          publicId,
-          hasCustomerProfile: profile != null,
-        }) && publicId ? (
-          <CustomerIncomingAlertsHost publicId={publicId} />
-        ) : null}
+        {alertsOn ? <CustomerAlertsBanners /> : null}
         {children}
         {!publicId ? (
           <p className="mt-6 text-center text-xs text-slate-400">
@@ -240,13 +216,20 @@ export function CustomerAppShell({
     </div>
   );
 
+  const framed = alertsOn ? (
+    <CustomerIncomingAlertsHost publicId={publicId}>{body}</CustomerIncomingAlertsHost>
+  ) : (
+    body
+  );
+
   return (
     <CustomerAppChrome
       publicId={publicId}
       activeNav={activeNav}
       withBottom={withBottom}
+      voiceEnabled={isAssistantVoiceDictationEnabled()}
     >
-      {body}
+      {framed}
     </CustomerAppChrome>
   );
 }

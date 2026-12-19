@@ -14,6 +14,8 @@ export type PricedLineLike = {
   pricePending?: boolean;
   availabilityStatus?: string | null;
   pricedAt?: string | null;
+  /** Precio orientativo guardado al crear el pedido. No es el catálogo actual. */
+  indicativeUnitPrice?: number | null;
 };
 
 /**
@@ -31,6 +33,94 @@ export function listLinesAwaitingValuation<T extends PricedLineLike>(
   items: readonly T[]
 ): T[] {
   return items.filter(isLineAwaitingValuation);
+}
+
+/**
+ * Precio orientativo original de la línea.
+ * Prioriza el importe conservado al crear el pedido. Si esa columna aún no
+ * existe, usa el unit_price guardado mientras la línea sigue pendiente.
+ * Un 0 pendiente no es un precio: la línea sigue sin valorar.
+ */
+export function originalIndicativeUnitPrice(item: {
+  unitPrice: number;
+  pricePending?: boolean;
+  indicativeUnitPrice?: number | null;
+}): number | null {
+  const stored = item.indicativeUnitPrice;
+  if (stored != null && Number.isFinite(stored) && stored > 0) {
+    return Math.round(stored * 100) / 100;
+  }
+  if (
+    item.pricePending !== false &&
+    Number.isFinite(item.unitPrice) &&
+    item.unitPrice > 0
+  ) {
+    return Math.round(item.unitPrice * 100) / 100;
+  }
+  return null;
+}
+
+function formatDraftPrice(amount: number): string {
+  return amount.toFixed(2).replace('.', ',');
+}
+
+/**
+ * Borrador de valoración kiosko.
+ * Precarga el orientativo original como propuesta editable.
+ * Sin precio orientativo, el campo queda vacío (no se interpreta como gratis).
+ * Línea ya confirmada: muestra el precio definitivo, incluido 0 = gratis.
+ */
+export function kioskValuationDraftsFromItems(
+  items: ReadonlyArray<{
+    id: string;
+    unitPrice: number;
+    pricePending?: boolean;
+    availabilityStatus?: string | null;
+    pricedAt?: string | null;
+    indicativeUnitPrice?: number | null;
+    productName?: string;
+  }>
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const item of items) {
+    if (item.availabilityStatus === 'unavailable') {
+      next[item.id] = '';
+      continue;
+    }
+    if (!isLineAwaitingValuation({ ...item, productName: item.productName ?? '' })) {
+      next[item.id] = formatDraftPrice(item.unitPrice);
+      continue;
+    }
+    const indicative = originalIndicativeUnitPrice(item);
+    next[item.id] = indicative == null ? '' : formatDraftPrice(indicative);
+  }
+  return next;
+}
+
+/** Suma de precios orientativos originales. Las líneas sin precio no suman 0. */
+export function originalEstimatedTotal(
+  items: ReadonlyArray<{
+    quantity: number;
+    unitPrice: number;
+    pricePending?: boolean;
+    indicativeUnitPrice?: number | null;
+    availabilityStatus?: string | null;
+  }>
+): { total: number; pricedLines: number; unpricedLines: number } {
+  let cents = 0;
+  let pricedLines = 0;
+  let unpricedLines = 0;
+  for (const item of items) {
+    if (item.availabilityStatus === 'unavailable') continue;
+    const indicative = originalIndicativeUnitPrice(item);
+    if (indicative == null) {
+      unpricedLines += 1;
+      continue;
+    }
+    pricedLines += 1;
+    cents += Math.round(indicative * item.quantity * 100);
+  }
+  return { total: cents / 100, pricedLines, unpricedLines };
 }
 
 /**

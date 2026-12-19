@@ -19,7 +19,10 @@ import { CustomerAppShell } from '@/components/customer/customer-app-shell';
 import { InstallPwaHint } from '@/components/customer/install-pwa-hint';
 import { PendingPharmacyBanner } from '@/components/customer/pending-pharmacy-banner';
 import { SavePharmacyButton } from '@/components/customer/save-pharmacy-button';
-import { collectHubOrderNotices } from '@/lib/customer/account-hub';
+import {
+  collectHubOrderNotices,
+  isActiveCustomerOrder,
+} from '@/lib/customer/account-hub';
 import type {
   CustomerOrderSummary,
   CustomerProfile,
@@ -123,15 +126,21 @@ export function CustomerAccountHub({
   });
 
   const notices = collectHubOrderNotices(orders);
-  const notifCount = notices.ready.length + notices.expressPending.length;
+  const noticedOrderIds = new Set([
+    ...notices.ready.map((order) => order.id),
+    ...notices.expressPending.map((order) => order.id),
+  ]);
+  const otherActiveCount = orders.filter(
+    (order) =>
+      isActiveCustomerOrder(order.status) && !noticedOrderIds.has(order.id)
+  ).length;
 
   const tiles: Tile[] = [
     {
       href: '/cuenta/mis-farmacias',
       title: 'Mis farmacias',
-      description: 'Farmacias guardadas en tu cuenta',
+      description: 'Farmacias guardadas y avisos pendientes',
       Icon: Building2,
-      count: counts.pharmacies,
     },
     {
       href: `/e/${publicId}/cuenta/pedidos`,
@@ -177,63 +186,21 @@ export function CustomerAccountHub({
       showGreeting
       pharmacyLabel={pharmacyLabel}
       pharmacyLogoUrl={pharmacyLogoUrl}
-      notificationCount={notifCount}
       activeNav="cuenta"
       showInstallHint={false}
     >
       <div className="space-y-3">
         <PendingPharmacyBanner />
 
-        {notices.ready.length > 0 || notices.expressPending.length > 0 ? (
-          <section className="space-y-2" aria-live="polite">
-            {notices.ready.map((o) => (
-              <Link
-                key={`ready-${o.id}`}
-                href={`/e/${publicId}/cuenta/pedidos/${o.id}`}
-                className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100"
-              >
-                <span className="min-w-0">
-                  <span className="font-semibold">
-                    Pedido #{o.displayNumber} listo para recoger
-                  </span>
-                  {o.pharmacyName ? (
-                    <span className="mt-0.5 block text-[11px] opacity-80">
-                      {o.pharmacyName}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="shrink-0 text-[11px] font-medium">Ver →</span>
-              </Link>
-            ))}
-            {notices.expressPending.map((o) => (
-              <Link
-                key={`quote-${o.id}`}
-                href={`/e/${publicId}/cuenta/pedidos/${o.id}`}
-                className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
-              >
-                <span className="min-w-0">
-                  <span className="font-semibold">
-                    Presupuesto #{o.displayNumber} por aceptar
-                  </span>
-                  {o.pharmacyName ? (
-                    <span className="mt-0.5 block text-[11px] opacity-80">
-                      {o.pharmacyName}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="shrink-0 text-[11px] font-medium">Ver →</span>
-              </Link>
-            ))}
-          </section>
-        ) : notices.activeCount > 0 ? (
+        {otherActiveCount > 0 ? (
           <Link
             href={`/e/${publicId}/cuenta/pedidos`}
             className="flex items-center justify-between gap-3 rounded-2xl border border-[#1ABBB3]/30 bg-[#1ABBB3]/10 px-3.5 py-2.5 text-sm text-[#0B0B0B] dark:border-[#1ABBB3]/25 dark:bg-[#1ABBB3]/10 dark:text-white"
           >
             <span className="font-medium">
-              {notices.activeCount === 1
+              {otherActiveCount === 1
                 ? '1 pedido en curso'
-                : `${notices.activeCount} pedidos en curso`}
+                : `${otherActiveCount} pedidos en curso`}
             </span>
             <span className="text-[11px] font-semibold text-[#0B6F6A] dark:text-[#1ABBB3]">
               Ver →

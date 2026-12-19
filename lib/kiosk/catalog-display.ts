@@ -2,6 +2,7 @@ import {
   CLIENT_AVAILABILITY_COPY,
   formatClientAvailabilityMessage,
   isRequestableAvailabilityStatus,
+  ownCatalogProductVisibleToCustomer,
 } from '../catalog/stock-policy.ts';
 import {
   PRICE_COPY,
@@ -81,8 +82,8 @@ export function formatKioskProductAvailabilityHint(
 
 /**
  * Productos propios pueden ir al carrito aunque el PVP esté pendiente.
- * Stock 0 / null no bloquea. Genéricos no.
- * on_request y confirm_with_pharmacy siguen siendo solicitables.
+ * En catálogo personalizado, stock 0 o no informado no se ofrece al cliente.
+ * Genéricos no.
  */
 export function canAddKioskProductToCart(
   product: Pick<
@@ -91,6 +92,14 @@ export function canAddKioskProductToCart(
   >
 ): boolean {
   if (isGenericCatalogProduct(product)) return false;
+  if (
+    !ownCatalogProductVisibleToCustomer({
+      source: product.source,
+      stock: product.stock,
+    })
+  ) {
+    return false;
+  }
   if (!isRequestableAvailabilityStatus(product.availabilityStatus)) {
     return false;
   }

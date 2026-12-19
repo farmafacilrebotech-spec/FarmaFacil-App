@@ -1,6 +1,7 @@
 import { cache } from 'react';
 
 import { createClient } from '@/lib/supabase/server';
+import { titularFromExtra } from '@/lib/pharmacies/titular-access';
 import type {
   PharmacyDetail,
   PharmacyListItem,
@@ -368,7 +369,8 @@ export async function getPharmacyById(
         phone,
         whatsapp,
         email,
-        timezone
+        timezone,
+        extra
       )
     `;
 
@@ -435,7 +437,24 @@ export async function getPharmacyById(
   const brandingRaw = data.branding as PharmacyBranding | PharmacyBranding[] | null;
   const settingsRaw = data.settings as PharmacySettings | PharmacySettings[] | null;
   const branding = Array.isArray(brandingRaw) ? brandingRaw[0] ?? null : brandingRaw;
-  const settings = Array.isArray(settingsRaw) ? settingsRaw[0] ?? null : settingsRaw;
+  const settingsRow = Array.isArray(settingsRaw)
+    ? settingsRaw[0] ?? null
+    : settingsRaw;
+  const titular = titularFromExtra(
+    (settingsRow as { extra?: unknown } | null)?.extra
+  );
+  const settings = settingsRow
+    ? (() => {
+        const { extra: _extra, ...rest } = settingsRow as PharmacySettings & {
+          extra?: unknown;
+        };
+        return {
+          ...rest,
+          titular_full_name: titular.fullName || null,
+          titular_access_email: titular.accessEmail || null,
+        };
+      })()
+    : null;
 
   return {
     id: data.id as string,

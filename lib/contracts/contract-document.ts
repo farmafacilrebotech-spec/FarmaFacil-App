@@ -35,6 +35,9 @@ export function buildContractDocumentHtml(
   const draftBanner = preview.isDraft
     ? `<div class="draft">BORRADOR — No firmable · Sin cobros · Sin activación automática · Aprobación jurídica pendiente</div>`
     : '';
+  const testBanner = preview.internalTestMark
+    ? `<div class="draft">${escapeHtml(preview.internalTestMark)}</div>`
+    : '';
 
   const missing =
     preview.missingFields.filter((m) => m.required).length > 0
@@ -138,6 +141,7 @@ export function buildContractDocumentHtml(
         <p class="meta" style="margin:2px 0 0">${escapeHtml(preview.templateLabel)} · ${escapeHtml(preview.masterTemplateVersion)}</p>
       </div>
     </div>
+    ${testBanner}
     ${draftBanner}
     <p class="meta">Presupuesto ${escapeHtml(preview.quoteReference ?? preview.quoteId)} · Snapshot v${preview.snapshotVersion} · ${escapeHtml(preview.pharmacy.legalName || 'Farmacia')}</p>
     ${missing}

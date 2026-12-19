@@ -15,6 +15,7 @@ export function resolvePharmacistConsultEnabled(input: {
   entitlementFlag?: boolean | null;
 }): boolean {
   return (
-    input.mode === 'contracted' && input.entitlementFlag === true
+    (input.mode === 'contracted' || input.mode === 'trial_personalized') &&
+    input.entitlementFlag === true
   );
 }

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2, UserPlus } from 'lucide-react';
+import { CheckCircle2, Loader2, UserPlus } from 'lucide-react';
 
 import {
   registerCustomerAction,
@@ -41,6 +41,7 @@ export function CustomerRegisterForm({
   const [pendingConfirmEmail, setPendingConfirmEmail] = React.useState<
     string | null
   >(null);
+  const [resendNotice, setResendNotice] = React.useState<string | null>(null);
   const [resendBusy, setResendBusy] = React.useState(false);
 
   const afterRegister =
@@ -76,9 +77,8 @@ export function CustomerRegisterForm({
       }
       if (result.needsEmailConfirmation) {
         setPendingConfirmEmail(result.email);
-        setSuccess(
-          `Cuenta creada. Te hemos enviado un email a ${result.email} para confirmarla. Hasta entonces no has iniciado sesión. Si ya tenías cuenta, inicia sesión y activa Cliente desde Mi cuenta.`
-        );
+        setResendNotice(null);
+        setSuccess(null);
         return;
       }
       setPendingConfirmEmail(null);
@@ -94,6 +94,7 @@ export function CustomerRegisterForm({
     if (!pendingConfirmEmail || resendBusy) return;
     setResendBusy(true);
     setError(null);
+    setResendNotice(null);
     try {
       const result = await resendCustomerConfirmationAction({
         email: pendingConfirmEmail,
@@ -103,12 +104,76 @@ export function CustomerRegisterForm({
         setError(result.error);
         return;
       }
-      setSuccess(
+      setResendNotice(
         `Hemos reenviado el correo de confirmación a ${result.email}. Revisa la bandeja de entrada y spam.`
       );
     } finally {
       setResendBusy(false);
     }
+  }
+
+  if (pendingConfirmEmail) {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-6 shadow-soft-lg sm:p-8">
+        <div className="flex flex-col items-center text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success/10 text-success">
+            <CheckCircle2 className="h-8 w-8" aria-hidden />
+          </div>
+          <h1 className="mt-5 text-2xl font-semibold tracking-tight text-foreground">
+            Cuenta creada
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Te hemos enviado un correo a{' '}
+            <span className="font-medium text-foreground">
+              {pendingConfirmEmail}
+            </span>{' '}
+            para confirmarla. Ábrelo y pulsa el botón de confirmación. Hasta
+            entonces no has iniciado sesión.
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Una vez confirmado tu correo, podrás acceder a tu cuenta.
+          </p>
+          {error ? (
+            <p
+              role="alert"
+              className="mt-4 w-full rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          ) : null}
+          {resendNotice ? (
+            <p className="mt-4 text-sm text-emerald-800 dark:text-emerald-200">
+              {resendNotice}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-6 h-11 w-full gap-1.5"
+            disabled={resendBusy}
+            onClick={() => void onResendConfirmation()}
+          >
+            {resendBusy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Reenviando…
+              </>
+            ) : (
+              'Reenviar correo de confirmación'
+            )}
+          </Button>
+        </div>
+        <p className="relative z-10 mt-4 text-center text-sm text-muted-foreground">
+          ¿Ya tienes cuenta?{' '}
+          <CustomerAuthLink
+            href={loginHref}
+            className="inline min-h-0 font-medium text-primary hover:underline"
+          >
+            Iniciar sesión
+          </CustomerAuthLink>
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -259,21 +324,9 @@ export function CustomerRegisterForm({
           </p>
         ) : null}
         {success ? (
-          <div className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-900">
-            <p>{success}</p>
-            {pendingConfirmEmail ? (
-              <button
-                type="button"
-                className="text-left text-sm font-medium text-primary underline disabled:opacity-60"
-                disabled={resendBusy}
-                onClick={() => void onResendConfirmation()}
-              >
-                {resendBusy
-                  ? 'Reenviando…'
-                  : 'Reenviar correo de confirmación'}
-              </button>
-            ) : null}
-          </div>
+          <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-900">
+            {success}
+          </p>
         ) : null}
 
         <Button

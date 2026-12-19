@@ -1,3 +1,7 @@
+import { headerLooksLikeCostPrice } from './import-column-profile.ts';
+import { proposeImportCategory } from './import-category-proposal.ts';
+import type { CategoryEquivalence } from './import-equivalences.ts';
+import { resolveCategoryLabel } from '../catalog/taxonomy.ts';
 import {
   CLIENT_AVAILABILITY_COPY,
   resolveAvailabilityFromStock,
@@ -33,6 +37,13 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
       'articulo',
       'artículo',
       'nombre',
+      'nombre articulo',
+      'nombre del articulo',
+      'nombre comercial',
+      'descripcion',
+      'descripcion articulo',
+      'descripcion del articulo',
+      'denominacion',
       'name',
       'product',
       'item',
@@ -44,9 +55,11 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
     aliases: [
       'codigo nacional',
       'código nacional',
+      'cod nacional',
+      'codigo nac',
+      'cod nac',
       'cn',
       'national code',
-      'cod nacional',
     ],
   },
   {
@@ -55,8 +68,12 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
     aliases: [
       'ean',
       'ean13',
+      'ean 13',
       'codigo de barras',
       'código de barras',
+      'codigo barras',
+      'cod barras',
+      'codigo ean',
       'barcode',
       'gtin',
     ],
@@ -68,11 +85,16 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
       'sku',
       'codigo interno',
       'código interno',
+      'codigo articulo',
+      'cod articulo',
+      'id articulo',
+      'referencia interna',
       'referencia',
       'ref',
       'ref interna',
       'codigo origen',
       'código origen',
+      'codigo',
     ],
   },
   {
@@ -80,9 +102,16 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
     label: 'PVP',
     aliases: [
       'pvp',
-      'precio',
+      'p v p',
+      'pvp iva',
+      'pvp con iva',
+      'precio pvp',
+      'precio publico',
+      'precio venta publico',
       'precio venta',
       'precio de venta',
+      'precio con iva',
+      'precio',
       'price',
       'importe',
     ],
@@ -91,9 +120,14 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
     field: 'stock',
     label: 'Stock (opcional)',
     aliases: [
+      'stock actual',
+      'stock disponible',
+      'existencias actuales',
+      'unidades stock',
       'stock',
       'existencias',
       'unidades',
+      'uds',
       'cantidad',
       'inventory',
       'qty',
@@ -114,21 +148,30 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
     field: 'sourceFamily',
     label: 'Familia / grupo de origen',
     aliases: [
+      'familia comercial',
       'familia',
       'familia original',
       'family',
+      'seccion',
+      'grupo comercial',
       'grupo',
       'grupo origen',
-      'categoria',
-      'categoría',
       'categoria origen',
       'categoría origen',
+      'categoria',
+      'categoría',
     ],
   },
   {
     field: 'sourceSubfamily',
     label: 'Subfamilia original',
-    aliases: ['subfamilia', 'subfamilia original', 'subfamily'],
+    aliases: [
+      'subfamilia',
+      'subfamilia original',
+      'subgrupo',
+      'subseccion',
+      'subfamily',
+    ],
   },
   {
     field: 'category',
@@ -146,19 +189,23 @@ export const PRODUCT_COLUMN_HINTS: ColumnMappingHint[] = [
     field: 'brand',
     label: 'Marca',
     // No mapear «laboratorio» aquí: es un campo distinto.
-    aliases: ['marca', 'brand', 'nombre marca'],
+    aliases: ['marca comercial', 'marca', 'brand', 'nombre marca'],
   },
   {
     field: 'laboratory',
     label: 'Laboratorio',
-    aliases: ['laboratorio', 'lab', 'fabricante', 'laboratory'],
+    aliases: [
+      'laboratorio fabricante',
+      'laboratorio',
+      'lab',
+      'fabricante',
+      'laboratory',
+    ],
   },
   {
     field: 'description',
     label: 'Descripción',
     aliases: [
-      'descripcion',
-      'descripción',
       'descripcion larga',
       'detalle',
       'notas',
@@ -331,13 +378,29 @@ export type ProductImportPreview = {
 };
 
 export function suggestProductColumnMapping(headers: string[]): ColumnMapping {
-  return autoMapColumns(headers, PRODUCT_COLUMN_HINTS);
+  const mapping = autoMapColumns(headers, PRODUCT_COLUMN_HINTS);
+  const priceIndex = mapping.price;
+  if (
+    priceIndex != null &&
+    headerLooksLikeCostPrice(headers[priceIndex] ?? '')
+  ) {
+    mapping.price = null;
+  }
+  return mapping;
 }
 
 function emptyToNull(value: string): string | null {
   const t = value.trim();
   if (!t || isBlankCell(t)) return null;
   return t;
+}
+
+/** Nombre oficial de una categoría comercial. Null si no es taxonomía FarmaFácil. */
+function officialCommercialCategory(raw: string | null): string | null {
+  if (!raw) return null;
+  const resolved = resolveCategoryLabel(raw);
+  if (!resolved?.isCommercial) return null;
+  return resolved.name;
 }
 
 export function buildProductDrafts(
@@ -352,8 +415,12 @@ export function buildProductDrafts(
     let nationalCode = normalizeIdentifier(cellAt(row, mapping.nationalCode));
     const brand = emptyToNull(cellAt(row, mapping.brand));
     const laboratory = emptyToNull(cellAt(row, mapping.laboratory));
-    const category = emptyToNull(cellAt(row, mapping.category));
+    let category = emptyToNull(cellAt(row, mapping.category));
     const sourceFamily = emptyToNull(cellAt(row, mapping.sourceFamily));
+    const recognized =
+      officialCommercialCategory(category) ??
+      (category ? null : officialCommercialCategory(sourceFamily));
+    if (recognized) category = recognized;
     const sourceSubfamily = emptyToNull(cellAt(row, mapping.sourceSubfamily));
     const description = emptyToNull(cellAt(row, mapping.description));
     const priceRaw = cellAt(row, mapping.price);
@@ -409,9 +476,20 @@ export function buildProductDrafts(
 export function buildProductImportPreview(
   sheet: ParsedSpreadsheet,
   mapping: ColumnMapping,
-  existing: PharmacyProduct[]
+  existing: PharmacyProduct[],
+  equivalences: readonly CategoryEquivalence[] = []
 ): ProductImportPreview {
-  const drafts = buildProductDrafts(sheet, mapping);
+  const drafts = buildProductDrafts(sheet, mapping).map((draft) => {
+    const proposed = proposeImportCategory({
+      category: draft.category,
+      sourceFamily: draft.sourceFamily,
+      sourceSubfamily: draft.sourceSubfamily,
+      name: draft.name,
+      equivalences,
+    });
+    if (!proposed || proposed === draft.category) return draft;
+    return { ...draft, category: proposed };
+  });
   const byEan = new Map<string, PharmacyProduct[]>();
   const bySku = new Map<string, PharmacyProduct[]>();
   const byCn = new Map<string, PharmacyProduct[]>();

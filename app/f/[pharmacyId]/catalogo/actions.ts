@@ -5,11 +5,13 @@ import {
   type PharmacyProductInput,
 } from '@/lib/pharmacies/products-types';
 import {
+  getPharmacyProduct,
   listPharmacyProductIdentities,
   listPharmacyProducts,
   toProductInsert,
   toProductUpdate,
 } from '@/lib/pharmacies/products';
+import type { PharmacyProduct } from '@/lib/pharmacies/products-types';
 import type { ProductListFilters } from '@/lib/pharmacies/products-types';
 import {
   buildProductImportPreview,
@@ -28,6 +30,14 @@ import type {
 } from '@/lib/pharmacies/product-import-batch';
 import { draftToBatchRpcRow } from '@/lib/pharmacies/product-import-batch';
 import type { CategoryEquivalence } from '@/lib/pharmacies/import-equivalences';
+import {
+  columnMappingIsConfident,
+  matchingColumnProfile,
+  mappingFromProfile,
+  profileFromMapping,
+  readColumnProfiles,
+  upsertColumnProfile,
+} from '@/lib/pharmacies/import-column-profile';
 import {
   PENDING_CLASSIFICATION_NAME,
   isPendingClassificationCategory,
@@ -54,6 +64,16 @@ export async function searchPharmacyCatalogAction(
   filters: ProductListFilters
 ) {
   return listPharmacyProducts(pharmacyId, filters);
+}
+
+/** Ficha de consulta. Requiere catalog.view; no modifica el producto. */
+export async function getPharmacyProductAction(
+  pharmacyId: string,
+  productId: string
+): Promise<
+  { ok: true; product: PharmacyProduct } | { ok: false; error: string }
+> {
+  return getPharmacyProduct(pharmacyId, productId);
 }
 
 function mapDbError(message: string, code?: string): string {
@@ -136,10 +156,21 @@ export async function updatePharmacyProductAction(
   const supabase = createClient();
   const { data: current } = await supabase
     .from('pharmacy_products')
-    .select('availability_status')
+    .select('availability_status, source')
     .eq('id', productId)
     .eq('pharmacy_id', pharmacyId)
     .maybeSingle();
+  const { data: settings } = await supabase
+    .from('pharmacy_settings')
+    .select('catalog_mode')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  if (settings?.catalog_mode === 'own' && current?.source === 'generic') {
+    return {
+      ok: false,
+      error: 'Los tipos genéricos no forman parte del catálogo personalizado.',
+    };
+  }
   const keepUnavailable =
     String(current?.availability_status ?? '') === 'unavailable';
 
@@ -175,6 +206,23 @@ export async function setPharmacyProductActiveAction(
   if (!access.ok) return { ok: false, error: 'No autorizado.' };
 
   const supabase = createClient();
+  const { data: current } = await supabase
+    .from('pharmacy_products')
+    .select('source')
+    .eq('id', productId)
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  const { data: settings } = await supabase
+    .from('pharmacy_settings')
+    .select('catalog_mode')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  if (settings?.catalog_mode === 'own' && current?.source === 'generic') {
+    return {
+      ok: false,
+      error: 'Los tipos genéricos no forman parte del catálogo personalizado.',
+    };
+  }
   const { error } = await supabase
     .from('pharmacy_products')
     .update({
@@ -247,6 +295,30 @@ async function requireOwnCatalogMode(
  * Solo lee cabeceras y sugiere mapeo. No carga el catálogo ni genera preview.
  * Evita la lentitud al seleccionar un CSV pequeño sobre farmacias con miles de productos.
  */
+async function loadSettingsExtra(pharmacyId: string) {
+  const supabase = createClient();
+  const { data } = await supabase
+    .from('pharmacy_settings')
+    .select('extra')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  return data?.extra ?? null;
+}
+
+function resolveImportMapping(headers: string[], extra: unknown) {
+  const suggestedMapping = suggestProductColumnMapping(headers);
+  const saved = matchingColumnProfile(headers, readColumnProfiles(extra));
+  const savedMapping = saved ? mappingFromProfile(headers, saved) : null;
+  const mapping =
+    savedMapping && savedMapping.name != null ? savedMapping : suggestedMapping;
+  return {
+    mapping,
+    suggestedMapping,
+    fromSavedProfile: Boolean(savedMapping && savedMapping.name != null),
+    confident: columnMappingIsConfident(headers, mapping),
+  };
+}
+
 export async function parseProductImportHeadersAction(
   pharmacyId: string,
   formData: FormData
@@ -256,6 +328,8 @@ export async function parseProductImportHeadersAction(
       headers: string[];
       suggestedMapping: ColumnMapping;
       rowsInFile: number;
+      confident: boolean;
+      fromSavedProfile: boolean;
     }
   | { ok: false; error: string }
 > {
@@ -270,12 +344,39 @@ export async function parseProductImportHeadersAction(
   }
   const parsed = await parseSpreadsheetFile(file);
   if (!parsed.ok) return parsed;
+  const resolved = resolveImportMapping(
+    parsed.data.headers,
+    await loadSettingsExtra(pharmacyId)
+  );
   return {
     ok: true,
     headers: parsed.data.headers,
-    suggestedMapping: suggestProductColumnMapping(parsed.data.headers),
+    suggestedMapping: resolved.mapping,
     rowsInFile: parsed.data.rows.length,
+    confident: resolved.confident,
+    fromSavedProfile: resolved.fromSavedProfile,
   };
+}
+
+export async function saveImportColumnProfileAction(
+  pharmacyId: string,
+  headers: string[],
+  mapping: ColumnMapping
+): Promise<{ ok: true; persisted: boolean } | { ok: false; error: string }> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'write');
+  if (!access.ok) return { ok: false, error: 'No autorizado.' };
+  if (!headers.length || mapping.name == null) {
+    return { ok: true, persisted: false };
+  }
+  const supabase = createClient();
+  const extra = await loadSettingsExtra(pharmacyId);
+  const next = upsertColumnProfile(extra, profileFromMapping(headers, mapping));
+  const { error } = await supabase
+    .from('pharmacy_settings')
+    .update({ extra: next })
+    .eq('pharmacy_id', pharmacyId);
+  if (error) return { ok: true, persisted: false };
+  return { ok: true, persisted: true };
 }
 
 export async function previewProductImportAction(
@@ -299,7 +400,11 @@ export async function previewProductImportAction(
   const list = await listPharmacyProductIdentities(pharmacyId);
   if (!list.ok) return { ok: false, error: list.error };
 
-  const suggestedMapping = suggestProductColumnMapping(parsed.data.headers);
+  const resolved = resolveImportMapping(
+    parsed.data.headers,
+    await loadSettingsExtra(pharmacyId)
+  );
+  const suggestedMapping = resolved.mapping;
   const mappingRaw = formData.get('mapping');
   let mapping = suggestedMapping;
   if (typeof mappingRaw === 'string' && mappingRaw.trim()) {
@@ -317,10 +422,12 @@ export async function previewProductImportAction(
     };
   }
 
+  const equivalences = await listImportEquivalencesAction(pharmacyId);
   const preview = buildProductImportPreview(
     parsed.data,
     mapping,
-    list.products
+    list.products,
+    equivalences.ok ? equivalences.items : []
   );
 
   return {

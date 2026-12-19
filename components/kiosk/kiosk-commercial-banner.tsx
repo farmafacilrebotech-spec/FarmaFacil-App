@@ -24,11 +24,9 @@ export function KioskCommercialBanner({
   entitlement: KioskEntitlementRecord | null;
 }) {
   const copy = kioskCommercialUiCopy(uiState);
-  const endsLabel =
-    entitlement?.endsAt &&
-    (uiState === 'trial_active' || uiState === 'trial_expired')
-      ? formatDateTime(entitlement.endsAt)
-      : null;
+  const endsLabel = entitlement?.endsAt
+    ? formatDateTime(entitlement.endsAt)
+    : null;
 
   return (
     <div
@@ -42,8 +40,21 @@ export function KioskCommercialBanner({
       <p className="mt-1 opacity-90">{copy.description}</p>
       {endsLabel ? (
         <p className="mt-1 text-xs opacity-80">
-          Vencimiento de la prueba: {endsLabel}
+          Vencimiento guardado: {endsLabel}
         </p>
+      ) : null}
+      {entitlement?.status === 'trial' ? (
+        <p className="mt-1 text-xs opacity-80">
+          {entitlement.source === 'internal'
+            ? 'Prueba interna'
+            : 'Habilitado en prueba'}
+        </p>
+      ) : entitlement?.source === 'addon' && entitlement.status === 'active' ? (
+        <p className="mt-1 text-xs opacity-80">Complemento contratado</p>
+      ) : entitlement?.source === 'plan' ? (
+        <p className="mt-1 text-xs opacity-80">Incluido en el plan</p>
+      ) : entitlement?.source === 'comp' ? (
+        <p className="mt-1 text-xs opacity-80">Cortesía</p>
       ) : null}
     </div>
   );

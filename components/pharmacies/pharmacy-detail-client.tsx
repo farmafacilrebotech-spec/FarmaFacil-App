@@ -194,6 +194,8 @@ type GeneralForm = {
   legal_name: string;
   cif: string;
   titular_colegiado: string;
+  titular_full_name: string;
+  titular_access_email: string;
   official_pharmacy_code: string;
   email: string;
   phone: string;
@@ -242,6 +244,7 @@ export function PharmacyDetailClient({
   kioskCommercialUiState = 'not_contracted',
   kioskEntitlement = null,
   kioskModuleUsable = false,
+  kioskAsset = null,
   assistantCommercialUiState = 'not_contracted',
   assistantEntitlement = null,
   assistantUsageRequestCount = 0,
@@ -292,6 +295,7 @@ export function PharmacyDetailClient({
   kioskCommercialUiState?: KioskCommercialUiState;
   kioskEntitlement?: KioskEntitlementRecord | null;
   kioskModuleUsable?: boolean;
+  kioskAsset?: { assetCode: string; serial: string | null } | null;
   assistantCommercialUiState?: AssistantCommercialUiState;
   assistantEntitlement?: AssistantEntitlementRecord | null;
   assistantUsageRequestCount?: number;
@@ -335,6 +339,8 @@ export function PharmacyDetailClient({
     legal_name: '',
     cif: '',
     titular_colegiado: '',
+    titular_full_name: '',
+    titular_access_email: '',
     official_pharmacy_code: '',
     email: '',
     phone: '',
@@ -376,6 +382,8 @@ export function PharmacyDetailClient({
       legal_name: pharmacy.legal_name ?? '',
       cif: pharmacy.cif ?? '',
       titular_colegiado: pharmacy.titular_colegiado ?? '',
+      titular_full_name: pharmacy.settings?.titular_full_name ?? '',
+      titular_access_email: pharmacy.settings?.titular_access_email ?? '',
       official_pharmacy_code: pharmacy.official_pharmacy_code ?? '',
       email: pharmacy.email ?? '',
       phone: pharmacy.phone ?? '',
@@ -458,6 +466,8 @@ export function PharmacyDetailClient({
         legal_name: generalForm.legal_name,
         cif: generalForm.cif,
         titular_colegiado: generalForm.titular_colegiado,
+        titular_full_name: generalForm.titular_full_name,
+        titular_access_email: generalForm.titular_access_email,
         official_pharmacy_code: generalForm.official_pharmacy_code,
         email: generalForm.email,
         phone: generalForm.phone,
@@ -775,6 +785,32 @@ export function PharmacyDetailClient({
                       disabled={saving}
                     />
                   </Field>
+                  <Field label="Nombre y apellidos del titular" className="sm:col-span-2">
+                    <Input
+                      value={generalForm.titular_full_name}
+                      onChange={(e) =>
+                        setGeneralForm((f) => ({
+                          ...f,
+                          titular_full_name: e.target.value,
+                        }))
+                      }
+                      disabled={saving}
+                    />
+                  </Field>
+                  <Field label="Email de acceso del titular">
+                    <Input
+                      type="email"
+                      value={generalForm.titular_access_email}
+                      onChange={(e) =>
+                        setGeneralForm((f) => ({
+                          ...f,
+                          titular_access_email: e.target.value,
+                        }))
+                      }
+                      disabled={saving}
+                      placeholder="Distinto del contacto público y de facturación"
+                    />
+                  </Field>
                   <Field label="Nº colegiado/a titular">
                     <Input
                       value={generalForm.titular_colegiado}
@@ -801,7 +837,7 @@ export function PharmacyDetailClient({
                       placeholder="Opcional · no es el QR ni el id interno"
                     />
                   </Field>
-                  <Field label="Email">
+                  <Field label="Email de contacto público">
                     <Input
                       type="email"
                       value={generalForm.email}
@@ -944,6 +980,16 @@ export function PharmacyDetailClient({
                       />
                       <InfoRow
                         icon={CreditCard}
+                        label="Titular"
+                        value={pharmacy.settings?.titular_full_name}
+                      />
+                      <InfoRow
+                        icon={Mail}
+                        label="Email de acceso del titular"
+                        value={pharmacy.settings?.titular_access_email}
+                      />
+                      <InfoRow
+                        icon={CreditCard}
                         label="Nº colegiado/a titular"
                         value={pharmacy.titular_colegiado}
                       />
@@ -983,7 +1029,7 @@ export function PharmacyDetailClient({
                       />
                       <InfoRow
                         icon={Mail}
-                        label="Email"
+                        label="Email de contacto público"
                         value={pharmacy.email}
                       />
                       <InfoRow icon={Globe} label="Web" value={pharmacy.web} />
@@ -1337,9 +1383,14 @@ export function PharmacyDetailClient({
             pharmacyId={pharmacy.id}
             pharmacyName={pharmacy.name}
             // Titular = representante de Facturación (nunca admin_contact_name).
-            suggestedFullName={billingProfile?.representativeName?.trim() ?? ''}
-            // Acceso sugerido = email de la farmacia (General); editable y distinto de facturación.
-            suggestedAccessEmail={pharmacy.email?.trim() ?? ''}
+            suggestedFullName={
+              pharmacy.settings?.titular_full_name?.trim() ||
+              billingProfile?.representativeName?.trim() ||
+              ''
+            }
+            suggestedAccessEmail={
+              pharmacy.settings?.titular_access_email?.trim() ?? ''
+            }
             publicEmail={pharmacy.email ?? null}
             billingEmail={billingProfile?.billingEmail ?? null}
             members={members}
@@ -1376,6 +1427,8 @@ export function PharmacyDetailClient({
             commercialUiState={kioskCommercialUiState}
             entitlement={kioskEntitlement}
             moduleUsable={kioskModuleUsable}
+            assetCode={kioskAsset?.assetCode ?? null}
+            equipmentSerial={kioskAsset?.serial ?? null}
             showAdminControls
           />
         )}
@@ -1513,6 +1566,7 @@ export function PharmacyDetailClient({
               legal_name: pharmacy.legal_name,
               cif: pharmacy.cif,
               email: pharmacy.email,
+              titular_full_name: pharmacy.settings?.titular_full_name ?? null,
               phone: pharmacy.phone,
               address_line: pharmacy.address_line,
               postal_code: pharmacy.postal_code,

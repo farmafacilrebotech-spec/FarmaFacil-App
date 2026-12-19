@@ -29,6 +29,8 @@ export function pharmacyMayEditProductSource(
   source: string | null | undefined,
   isPlatform: boolean
 ): boolean {
+  // Ampliación a catálogo propio: el maestro deja de ser editable.
+  if (mode === 'own' && source === 'generic') return false;
   if (isPlatform) return true;
   if (source === 'generic' || source === 'demo') return false;
   if (mode === 'generic') {

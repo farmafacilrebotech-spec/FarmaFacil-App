@@ -7,7 +7,7 @@
  */
 
 export type AssistantPromptRuntime = {
-  mode: 'demo' | 'contracted';
+  mode: 'demo' | 'trial_personalized' | 'contracted';
   catalogAccess: boolean;
   pharmacistConsultEnabled: boolean;
   settings: {
@@ -89,7 +89,13 @@ export function buildAssistantSystemPrompt(input: {
     mode === 'demo'
       ? `Atiendes a clientes de «${pharmacy}» como asistente genérico de orientación (no es exclusivo del kiosko; el piloto puede usarlo sin dispositivo kiosko).`
       : `Atiendes en el canal asistente de «${pharmacy}».`,
-    `Modalidad actual: ${mode === 'contracted' ? 'CONTRATADO (asistente personalizado)' : 'DEMO (contenido genérico de demostración)'}.`,
+    `Modalidad actual: ${
+      mode === 'contracted'
+        ? 'CONTRATADO (asistente personalizado)'
+        : mode === 'trial_personalized'
+          ? 'PRUEBA PERSONALIZADA (funciones reales del plan, vigencia limitada)'
+          : 'DEMO (contenido genérico de demostración)'
+    }.`,
     '',
     'Comportamiento:',
     '- Responde siempre en español.',

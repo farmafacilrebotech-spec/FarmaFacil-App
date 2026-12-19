@@ -81,7 +81,10 @@ describe('taxonomía FarmaFácil', () => {
       assert.equal(getCategoryBySlug(slug)?.iconSrc, row.iconSrc);
     }
     const withIcon = FF_TAXONOMY_CATEGORIES.filter((c) => c.iconSrc);
-    assert.equal(withIcon.length, 8);
+    assert.equal(
+      withIcon.length,
+      FF_TAXONOMY_CATEGORIES.filter((c) => c.isCommercial).length
+    );
     for (const c of withIcon) {
       assert.ok(existsSync(join(process.cwd(), 'public', c.iconSrc!)));
     }

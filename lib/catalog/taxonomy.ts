@@ -79,35 +79,35 @@ export const FF_TAXONOMY_CATEGORIES: readonly FfTaxonomyCategory[] = [
     name: 'Embarazo y maternidad',
     sortOrder: 70,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/embarazo-maternidad.svg`,
   },
   {
     slug: 'nutricion_dietetica',
     name: 'Nutrición y dietética',
     sortOrder: 80,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/nutricion.svg`,
   },
   {
     slug: 'vitaminas_complementos',
     name: 'Vitaminas y complementos',
     sortOrder: 90,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/nutricion.svg`,
   },
   {
     slug: 'herboristeria_fitoterapia',
     name: 'Herboristería y fitoterapia',
     sortOrder: 100,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/bienestar-estacional.svg`,
   },
   {
     slug: 'salud_digestiva',
     name: 'Salud digestiva',
     sortOrder: 110,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/nutricion.svg`,
   },
   {
     slug: 'descanso_bienestar',
@@ -121,35 +121,35 @@ export const FF_TAXONOMY_CATEGORIES: readonly FfTaxonomyCategory[] = [
     name: 'Sexualidad y salud íntima',
     sortOrder: 130,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/sexualidad.svg`,
   },
   {
     slug: 'ortopedia',
     name: 'Ortopedia',
     sortOrder: 140,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/ortopedia.svg`,
   },
   {
     slug: 'optica_cuidado_ocular',
     name: 'Óptica y cuidado ocular',
     sortOrder: 150,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/optica.svg`,
   },
   {
     slug: 'cuidado_auditivo',
     name: 'Cuidado auditivo',
     sortOrder: 160,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/auditivo.svg`,
   },
   {
     slug: 'cuidado_pies',
     name: 'Cuidado de los pies',
     sortOrder: 170,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/cuidado-pies.svg`,
   },
   {
     slug: 'botiquin_primeros_auxilios',
@@ -163,56 +163,56 @@ export const FF_TAXONOMY_CATEGORIES: readonly FfTaxonomyCategory[] = [
     name: 'Equipamiento sanitario',
     sortOrder: 190,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/equipamiento-sanitario.svg`,
   },
   {
     slug: 'incontinencia_cuidado_mayor',
     name: 'Incontinencia y cuidado del mayor',
     sortOrder: 200,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/incontinencia.svg`,
   },
   {
     slug: 'deporte_recuperacion',
     name: 'Deporte y recuperación',
     sortOrder: 210,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/deporte.svg`,
   },
   {
     slug: 'salud_respiratoria',
     name: 'Salud respiratoria',
     sortOrder: 220,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/respiratoria.svg`,
   },
   {
     slug: 'repelentes_proteccion',
     name: 'Repelentes y protección',
     sortOrder: 230,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/repelentes.svg`,
   },
   {
     slug: 'mascotas',
     name: 'Mascotas',
     sortOrder: 240,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/mascotas.svg`,
   },
   {
     slug: 'belleza_maquillaje',
     name: 'Belleza y maquillaje',
     sortOrder: 250,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/belleza.svg`,
   },
   {
     slug: 'otros_productos',
     name: 'Otros productos',
     sortOrder: 260,
     isCommercial: true,
-    iconSrc: null,
+    iconSrc: `${ICON_BASE}/otros.svg`,
   },
   {
     slug: PENDING_CLASSIFICATION_SLUG,
@@ -278,9 +278,17 @@ export const LEGACY_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
 
 const bySlug = new Map(FF_TAXONOMY_CATEGORIES.map((c) => [c.slug, c]));
 
-const aliasByLowerName = new Map(
+function foldCatalogLabel(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const aliasByFoldedName = new Map(
   Object.entries(LEGACY_CATEGORY_ALIASES).map(([name, slug]) => [
-    name.toLowerCase(),
+    foldCatalogLabel(name),
     slug,
   ])
 );
@@ -329,9 +337,11 @@ export function resolveCategoryLabel(
   const raw = label.trim();
   const bySlug = getCategoryBySlug(raw);
   if (bySlug) return bySlug;
-  const lower = raw.toLowerCase();
+  const folded = foldCatalogLabel(raw);
   for (const c of FF_TAXONOMY_CATEGORIES) {
-    if (c.name.toLowerCase() === lower) return c;
+    if (foldCatalogLabel(c.name) === folded || foldCatalogLabel(c.slug) === folded) {
+      return c;
+    }
   }
   return resolveLegacyCategory(raw);
 }
@@ -344,7 +354,7 @@ export function resolveLegacyCategory(
   legacyName: string | null | undefined
 ): FfTaxonomyCategory | null {
   if (!legacyName?.trim()) return null;
-  const slug = aliasByLowerName.get(legacyName.trim().toLowerCase());
+  const slug = aliasByFoldedName.get(foldCatalogLabel(legacyName));
   return slug ? getCategoryBySlug(slug) : null;
 }
 

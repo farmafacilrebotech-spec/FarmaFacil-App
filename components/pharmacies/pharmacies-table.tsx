@@ -55,6 +55,11 @@ function RowActions({ pharmacy }: { pharmacy: PharmacyListItem }) {
         >
           <Eye className="mr-2 h-4 w-4" /> Ver ficha
         </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => router.push(`/farmacias/${pharmacy.id}/piloto`)}
+        >
+          Gestionar piloto
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -135,16 +140,31 @@ const columns: Column<PharmacyListItem>[] = [
   },
   {
     key: 'actions',
-    header: '',
+    header: 'Acciones',
     align: 'right',
-    cell: (r) => <RowActions pharmacy={r} />,
+    className: 'min-w-[240px] whitespace-nowrap',
+    cell: (r) => (
+      <div className="flex items-center justify-end gap-2">
+        <Button asChild size="sm" variant="outline" className="h-8">
+          <Link
+            href={`/farmacias/${r.id}/piloto`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            Gestionar piloto
+          </Link>
+        </Button>
+        <RowActions pharmacy={r} />
+      </div>
+    ),
   },
 ];
 
 export function PharmaciesTable({
   pharmacies,
+  onVisibleRows,
 }: {
   pharmacies: PharmacyListItem[];
+  onVisibleRows?: (rows: PharmacyListItem[]) => void;
 }) {
   const router = useRouter();
   const [statusFilter, setStatusFilter] = React.useState('all');
@@ -202,6 +222,7 @@ export function PharmaciesTable({
       }
       searchPlaceholder="Buscar por nombre, ciudad, email, CIF…"
       pageSize={8}
+      onVisibleRows={onVisibleRows}
       toolbar={
         <>
           <Select value={statusFilter} onValueChange={setStatusFilter}>

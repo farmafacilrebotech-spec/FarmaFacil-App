@@ -295,8 +295,8 @@ describe('proyección cohorte lanzamiento 2027 (12 meses/año)', () => {
 });
 
 describe('piloto', () => {
-  it('fuerza kioskos a 0 y totales a 0', () => {
-    const q = calculateQuote(cfg, {
+  it('cobra la implantación, no la cuota, y separa la fianza', () => {
+    const appOnly = calculateQuote(cfg, {
       planId: 'pilot',
       interval: 'annual',
       kioskCount: 3,
@@ -304,14 +304,28 @@ describe('piloto', () => {
       onsiteInstallCents: eurosToCents(200),
       additionalServicesCents: eurosToCents(50),
     });
-    assert.equal(q.isPilot, true);
-    assert.equal(q.kioskCount, 0);
-    assert.equal(q.hardwareCents, 0);
-    assert.equal(q.appSignupFeeCents, 0);
-    assert.equal(q.onsiteInstallIncluded, false);
-    assert.equal(q.oneTimeNetCents, 0);
-    assert.equal(q.recurringNetCents, 0);
-    assert.equal(q.firstYearGrossCents, 0);
+    assert.equal(appOnly.isPilot, true);
+    assert.equal(appOnly.kioskCount, 0);
+    assert.equal(appOnly.hardwareCents, 0);
+    assert.equal(appOnly.appSignupFeeCents, eurosToCents(190));
+    assert.equal(appOnly.kioskDepositCents, 0);
+    assert.equal(appOnly.oneTimeNetCents, eurosToCents(190));
+    assert.equal(appOnly.recurringNetCents, 0);
+
+    const withKiosk = calculateQuote(cfg, {
+      planId: 'pilot',
+      interval: 'monthly',
+      kioskCount: 1,
+      pilotIncludesKiosk: true,
+    });
+    assert.equal(withKiosk.kioskDepositCents, eurosToCents(680));
+    assert.equal(withKiosk.hardwareCents, 0);
+    assert.equal(withKiosk.kioskLicenseRecurringCents, 0);
+    assert.equal(withKiosk.oneTimeNetCents, eurosToCents(190));
+    assert.notEqual(
+      withKiosk.oneTimeNetCents,
+      eurosToCents(190) + eurosToCents(680)
+    );
   });
 
   it('no trata la prueba como descuento de suscripción', () => {
@@ -321,7 +335,8 @@ describe('piloto', () => {
       kioskCount: 0,
     });
     assert.equal(q.planRecurringCents, 0);
-    assert.equal(formatCentsEur(q.firstYearNetCents), '0,00\u00A0€');
+    assert.equal(q.recurringNetCents, 0);
+    assert.equal(q.oneTimeNetCents, eurosToCents(190));
   });
 });
 

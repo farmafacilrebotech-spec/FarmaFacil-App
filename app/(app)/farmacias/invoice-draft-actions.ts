@@ -38,6 +38,23 @@ export async function createInvoiceDraftSimulationAction(input: {
 
   const pharmacyId = input.pharmacyId?.trim();
   if (!pharmacyId) return { ok: false, error: 'Farmacia no indicada.' };
+  const settings = await createClient()
+    .from('pharmacy_settings')
+    .select('extra')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+  const extra = settings.data?.extra;
+  if (
+    extra &&
+    typeof extra === 'object' &&
+    !Array.isArray(extra) &&
+    (extra as Record<string, unknown>).internal_test === true
+  ) {
+    return {
+      ok: false,
+      error: 'Farmacia de pruebas internas: no se generan facturas.',
+    };
+  }
 
   const quoteRes = await getLatestAcceptedQuoteForPharmacy(pharmacyId);
   if (!quoteRes.ok) return quoteRes;

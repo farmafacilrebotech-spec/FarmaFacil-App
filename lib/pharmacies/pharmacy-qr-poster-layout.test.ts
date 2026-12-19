@@ -103,11 +103,10 @@ describe('pharmacyAccessCartelLayout (A5, solo QR)', () => {
     assert.equal(l.logo.configured, false);
     assert.equal(l.name.configured, false);
     assert.equal(l.qr.configured, true);
-    assert.equal(l.qr.rect.x, 0.3543);
-    assert.equal(l.qr.rect.w, 0.2942);
-    // QR remapeado con margen superior a5-access.
-    assert.ok(l.qr.rect.y > 0.4095);
-    assert.equal(l.qr.quietZoneRatio, 0.04);
+    assert.equal(l.qr.rect.x, 0.35375);
+    assert.equal(l.qr.rect.w, 0.29536);
+    assert.equal(l.qr.rect.y > 0.42, true);
+    assert.equal(l.qr.quietZoneRatio, 0);
   });
 
   it('la plantilla QR-only se considera lista', () => {
