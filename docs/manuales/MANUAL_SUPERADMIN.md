@@ -16,7 +16,7 @@ Capturas: **Captura pendiente** en todos los procedimientos (ver [capturas/READM
 | Perfil | Acceso típico en nav | Notas |
 |---|---|---|
 | **SuperAdmin Total** | Dashboard, Farmacias, Inventario kioskos, Catálogo maestro, Tarifas, Usuarios*, Perfil, y rutas placeholder | Control total de plataforma |
-| **SuperAdmin Comercial** | Misma base SA donde el rol lo permita; **no** documentar CRM cartera / contratos legales como publicados | Cartera comercial y contratos formales: **futuro** (FUT-CARTERA, FUT-069) |
+| **SuperAdmin Comercial** | En STAGING no hay un rol separado. El permiso de cartera está en SuperAdmin Total | Cartera en STAGING: `/cartera`. Contratos formales siguen el flujo ya publicado |
 | **SuperAdmin Soporte** | En producción: **Farmacias** + **Inventario kioskos** | Alcance reducido a operación de farmacias y activos |
 
 \* `/usuarios` y `/usuarios/[id]` están como **stub / placeholder** en este baseline: no asuma gestión completa de usuarios de plataforma.
