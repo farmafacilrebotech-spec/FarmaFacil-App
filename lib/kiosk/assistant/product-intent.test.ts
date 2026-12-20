@@ -21,6 +21,22 @@ describe('product intent', () => {
       isProductSeekingMessage('¿Qué horario tenéis los domingos?'),
       false
     );
+    assert.equal(isProductSeekingMessage('¿Tenéis agua micelar?'), true);
+    assert.equal(isProductSeekingMessage('¿Tienes agua micelar?'), true);
+    assert.equal(isProductSeekingMessage('Busco Vichy'), true);
+    assert.equal(isProductSeekingMessage('¿Tenéis promociones activas?'), false);
+    assert.equal(isProductSeekingMessage('Quiero consultar al farmacéutico'), false);
+    assert.equal(isProductSeekingMessage('¿Puedo hacer un pedido desde casa?'), false);
+    assert.equal(isProductSeekingMessage('¿Cuál es vuestro horario?'), false);
+  });
+
+  it('extrae agua micelar como consulta de catálogo', () => {
+    const qs = extractCatalogSearchQueries('¿Tenéis agua micelar?');
+    assert.ok(qs.some((q) => /agua\s+micelar/i.test(q)));
+    assert.equal(
+      qs.some((q) => q.toLowerCase() === 'agua'),
+      false
+    );
   });
 
   it('extrae consultas literales sin comodines SQL', () => {
