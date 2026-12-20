@@ -27,7 +27,8 @@ export default async function PharmacyCatalogPage({
   const status =
     statusParam === 'active' ||
     statusParam === 'inactive' ||
-    statusParam === 'pending'
+    statusParam === 'pending' ||
+    statusParam === 'uncategorized'
       ? statusParam
       : 'all';
 
@@ -62,6 +63,9 @@ export default async function PharmacyCatalogPage({
       loadError={list.ok ? null : list.error}
       catalogMode={catalogMode}
       writeCapability={writeCapability}
+      initialQuery={searchParams?.q ?? ''}
+      initialCategory={searchParams?.category ?? 'all'}
+      initialStatus={status}
     />
   );
 }

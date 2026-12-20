@@ -1,11 +1,14 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Archive,
   ArchiveRestore,
   Download,
   Eye,
+  History,
   Pencil,
   Plus,
   Search,
@@ -72,6 +75,9 @@ export function PharmacyCatalogView({
   writeCapability = 'manage',
   variant = 'page',
   toolbarExtra,
+  initialQuery = '',
+  initialCategory = 'all',
+  initialStatus = 'all',
 }: {
   pharmacyId: string;
   pharmacyName: string;
@@ -88,16 +94,22 @@ export function PharmacyCatalogView({
   /** page = cabecera completa tenant; embedded = pestaña SuperAdmin */
   variant?: 'page' | 'embedded';
   toolbarExtra?: React.ReactNode;
+  initialQuery?: string;
+  initialCategory?: string;
+  initialStatus?: 'all' | 'active' | 'inactive' | 'pending' | 'uncategorized';
 }) {
   const isGeneric = catalogMode === 'generic';
   const ui = catalogUiPermissions(writeCapability);
   const showWriteActions = !isGeneric && (ui.canEditStock || ui.canEditCommercial);
-  const [query, setQuery] = React.useState('');
-  const [debouncedQuery, setDebouncedQuery] = React.useState('');
-  const [category, setCategory] = React.useState('all');
+  const canViewHistory = writeCapability === 'manage';
+  const router = useRouter();
+  const pathname = usePathname();
+  const [query, setQuery] = React.useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = React.useState(initialQuery.trim());
+  const [category, setCategory] = React.useState(initialCategory || 'all');
   const [status, setStatus] = React.useState<
     'all' | 'active' | 'inactive' | 'pending' | 'uncategorized'
-  >('all');
+  >(initialStatus);
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<PharmacyProduct | null>(null);
   const [viewOpen, setViewOpen] = React.useState(false);
@@ -169,6 +181,21 @@ export function PharmacyCatalogView({
     void refreshList(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshList estable por useCallback
   }, [debouncedQuery, category, status]);
+
+  const catalogQuery = React.useMemo(() => {
+    const params = new URLSearchParams();
+    if (debouncedQuery) params.set('q', debouncedQuery);
+    if (category !== 'all') params.set('category', category);
+    if (status !== 'all') params.set('status', status);
+    if (page > 1) params.set('page', String(page));
+    return params.toString();
+  }, [debouncedQuery, category, status, page]);
+
+  React.useEffect(() => {
+    if (variant !== 'page') return;
+    const next = catalogQuery ? `${pathname}?${catalogQuery}` : pathname;
+    router.replace(next, { scroll: false });
+  }, [catalogQuery, pathname, router, variant]);
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const paged = products;
@@ -274,6 +301,19 @@ export function PharmacyCatalogView({
   const actions = (
     <>
       {toolbarExtra}
+      {!isGeneric && canViewHistory ? (
+        <Button asChild type="button" variant="outline" size="sm" className="gap-1.5">
+          <Link
+            href={
+              catalogQuery
+                ? `/f/${pharmacyId}/catalogo/historial?ret=${encodeURIComponent(catalogQuery)}`
+                : `/f/${pharmacyId}/catalogo/historial`
+            }
+          >
+            <History className="h-4 w-4" /> Historial de cambios
+          </Link>
+        </Button>
+      ) : null}
       {!isGeneric && ui.canCreateOrImport ? (
         <>
           <Button
@@ -730,6 +770,8 @@ export function PharmacyCatalogView({
         product={viewing}
         catalogMode={catalogMode}
         loading={viewLoading}
+        pharmacyId={pharmacyId}
+        canViewHistory={canViewHistory}
       />
       {!isGeneric && showWriteActions ? (
         <ProductFormDialog

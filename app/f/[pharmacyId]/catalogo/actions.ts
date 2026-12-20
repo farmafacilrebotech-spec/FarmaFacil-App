@@ -49,6 +49,13 @@ import type { ColumnMapping } from '@/lib/import/spreadsheet';
 import { createClient } from '@/lib/supabase/server';
 import { requirePharmacyCatalogAccess } from '@/lib/auth/access';
 import { revalidatePath } from 'next/cache';
+import {
+  madridDayEndIso,
+  madridDayStartIso,
+  mapCatalogHistoryListItem,
+  type CatalogHistoryListItem,
+  type CatalogHistoryTab,
+} from '@/lib/pharmacies/catalog-history';
 
 export type ActionResult =
   | { ok: true }
@@ -142,7 +149,10 @@ export async function updatePharmacyProductAction(
   productId: string,
   raw: PharmacyProductInput
 ): Promise<ActionResult> {
-  const access = await requirePharmacyCatalogAccess(pharmacyId, 'write');
+  const manage = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
+  const access = manage.ok
+    ? manage
+    : await requirePharmacyCatalogAccess(pharmacyId, 'stock');
   if (!access.ok) return { ok: false, error: 'No autorizado.' };
 
   const parsed = pharmacyProductInputSchema.safeParse(raw);
@@ -174,12 +184,24 @@ export async function updatePharmacyProductAction(
   const keepUnavailable =
     String(current?.availability_status ?? '') === 'unavailable';
 
+  const fullPatch = toProductUpdate(access.profile.id, parsed.data, {
+    keepUnavailable,
+  });
+  const patch =
+    access.capability === 'stock'
+      ? {
+          stock: fullPatch.stock,
+          min_stock: fullPatch.min_stock,
+          availability_status: fullPatch.availability_status,
+          is_active: fullPatch.is_active,
+          updated_by: fullPatch.updated_by,
+        }
+      : fullPatch;
+
   // No permitir editar proyecciones del maestro desde la farmacia (también enforced en SQL).
   let updateQuery = supabase
     .from('pharmacy_products')
-    .update(
-      toProductUpdate(access.profile.id, parsed.data, { keepUnavailable })
-    )
+    .update(patch)
     .eq('id', productId)
     .eq('pharmacy_id', pharmacyId);
   if (access.via !== 'platform') {
@@ -202,7 +224,10 @@ export async function setPharmacyProductActiveAction(
   productId: string,
   isActive: boolean
 ): Promise<ActionResult> {
-  const access = await requirePharmacyCatalogAccess(pharmacyId, 'write');
+  const manage = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
+  const access = manage.ok
+    ? manage
+    : await requirePharmacyCatalogAccess(pharmacyId, 'stock');
   if (!access.ok) return { ok: false, error: 'No autorizado.' };
 
   const supabase = createClient();
@@ -566,8 +591,12 @@ function buildImportUpdatePatch(
 async function syncImportAvailabilityAfterBatch(
   supabase: ReturnType<typeof createClient>,
   pharmacyId: string,
-  rows: ProductImportBatchPayload['rows']
+  rows: ProductImportBatchPayload['rows'],
+  jobId?: string | null
 ): Promise<void> {
+  const resolved: Array<{ product_id: string; availability_status: string }> =
+    [];
+
   for (const row of rows) {
     const draft = row.draft;
     if (isBlankCell(draft.name) && isBlankCell(draft.sku) && isBlankCell(draft.ean)) {
@@ -577,26 +606,50 @@ async function syncImportAvailabilityAfterBatch(
       stockProvided: draft.stockProvided && draft.stock != null,
       stock: draft.stock,
     });
-    let query = supabase
-      .from('pharmacy_products')
-      .update({ availability_status: status })
-      .eq('pharmacy_id', pharmacyId)
-      .in('source', ['manual', 'import'])
-      .neq('availability_status', 'unavailable');
 
-    if (row.matchedProductId) {
-      query = query.eq('id', row.matchedProductId);
-    } else {
+    let productId = row.matchedProductId;
+    if (!productId) {
+      let lookup = supabase
+        .from('pharmacy_products')
+        .select('id')
+        .eq('pharmacy_id', pharmacyId)
+        .in('source', ['manual', 'import'])
+        .limit(1);
       const ean = normalizeIdentifier(draft.ean);
       const nationalCode = normalizeIdentifier(draft.nationalCode);
       const sku = normalizeIdentifier(draft.sku);
-      if (ean) query = query.eq('ean', ean);
-      else if (nationalCode) query = query.eq('national_code', nationalCode);
-      else if (sku) query = query.eq('sku', sku);
-      else query = query.eq('name', draft.name.trim());
+      if (ean) lookup = lookup.eq('ean', ean);
+      else if (nationalCode) lookup = lookup.eq('national_code', nationalCode);
+      else if (sku) lookup = lookup.eq('sku', sku);
+      else lookup = lookup.eq('name', draft.name.trim());
+      const { data } = await lookup.maybeSingle();
+      productId = (data?.id as string | undefined) ?? null;
     }
+    if (productId) {
+      resolved.push({ product_id: productId, availability_status: status });
+    }
+  }
 
-    const { error } = await query;
+  if (jobId && resolved.length) {
+    const { error: rpcError } = await supabase.rpc(
+      'ff_pharmacy_products_sync_import_availability_v1',
+      {
+        p_pharmacy_id: pharmacyId,
+        p_job_id: jobId,
+        p_rows: resolved,
+      }
+    );
+    if (!rpcError) return;
+  }
+
+  for (const item of resolved) {
+    const { error } = await supabase
+      .from('pharmacy_products')
+      .update({ availability_status: item.availability_status })
+      .eq('id', item.product_id)
+      .eq('pharmacy_id', pharmacyId)
+      .in('source', ['manual', 'import'])
+      .neq('availability_status', 'unavailable');
     if (error) {
       console.error(
         '[catalog] sync availability after import',
@@ -840,7 +893,12 @@ export async function confirmProductImportBatchAction(
   if (!rpcError && rpcData) {
     // 090 fija availability='available'; re-sincronizar etiqueta comercial
     // (stock 0 / no informado) sin tocar is_active ni unavailable manual.
-    await syncImportAvailabilityAfterBatch(supabase, pharmacyId, payload.rows);
+    await syncImportAvailabilityAfterBatch(
+      supabase,
+      pharmacyId,
+      payload.rows,
+      payload.jobId
+    );
     const d = rpcData as Record<string, unknown>;
     return {
       ok: true,
@@ -1125,7 +1183,7 @@ export type ImportJobSummary = {
 export async function listCatalogImportJobsAction(
   pharmacyId: string
 ): Promise<{ ok: true; jobs: ImportJobSummary[] } | { ok: false; error: string }> {
-  const access = await requirePharmacyCatalogAccess(pharmacyId, 'read');
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
   if (!access.ok) return { ok: false, error: 'No autorizado.' };
 
   const supabase = createClient();
@@ -1182,14 +1240,14 @@ export async function revertCatalogImportJobAction(
   const supabase = createClient();
   const { data: rpcData, error: rpcError } = await supabase.rpc(
     'ff_pharmacy_products_import_revert_v1',
-    { p_pharmacy_id: pharmacyId, p_job_id: jobId }
+    { p_job_id: jobId }
   );
   if (!rpcError && rpcData) {
     const d = rpcData as Record<string, unknown>;
     revalidatePath(`/f/${pharmacyId}/catalogo`);
     return {
       ok: true,
-      deactivated: Number(d.deactivated ?? 0),
+      deactivated: Number(d.deactivated ?? d.reverted ?? 0),
       keptActiveModified: Number(d.kept_active_modified ?? 0),
     };
   }
@@ -1204,7 +1262,7 @@ export async function revertCatalogImportJobAction(
     return {
       ok: false,
       error:
-        'Historial/reversión requiere migración 090 en BD aislada (no aplicada en staging).',
+        'No se ha podido revertir esta importación. Inténtalo de nuevo.',
     };
   }
   const ids = (items ?? [])
@@ -1364,4 +1422,342 @@ export async function upsertImportEquivalencesAction(
     return { ok: false, error: mapDbError(error.message, error.code) };
   }
   return { ok: true, persisted: true };
+}
+
+function mapHistoryError(message: string, code?: string): string {
+  const m = message.toLowerCase();
+  if (code === '42501' || m.includes('no autorizado') || m.includes('permission')) {
+    return 'No tienes permiso para consultar el historial de cambios.';
+  }
+  if (
+    code === '42883' ||
+    code === '42P01' ||
+    m.includes('does not exist') ||
+    m.includes('could not find')
+  ) {
+    return 'El historial de cambios aún no está disponible.';
+  }
+  return 'No se ha podido cargar el historial. Inténtalo de nuevo.';
+}
+
+export type CatalogHistoryFilters = {
+  tab?: CatalogHistoryTab;
+  from?: string;
+  to?: string;
+  actorId?: string;
+  productQuery?: string;
+  codeQuery?: string;
+  changeType?: string;
+  origin?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export async function listCatalogChangeHistoryAction(
+  pharmacyId: string,
+  filters: CatalogHistoryFilters = {}
+): Promise<
+  | {
+      ok: true;
+      items: CatalogHistoryListItem[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
+  if (!access.ok) {
+    return {
+      ok: false,
+      error: 'No tienes permiso para consultar el historial de cambios.',
+    };
+  }
+
+  const pageSize = Math.min(Math.max(Number(filters.pageSize ?? 25) || 25, 1), 100);
+  const page = Math.max(Number(filters.page ?? 1) || 1, 1);
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('ff_catalog_history_list_v1', {
+    p_pharmacy_id: pharmacyId,
+    p_tab: filters.tab ?? 'all',
+    p_from: filters.from ? madridDayStartIso(filters.from) : null,
+    p_to: filters.to ? madridDayEndIso(filters.to) : null,
+    p_actor_id: filters.actorId || null,
+    p_product_q: filters.productQuery || null,
+    p_code_q: filters.codeQuery || null,
+    p_change_type: filters.changeType || null,
+    p_origin: filters.origin || null,
+    p_limit: pageSize,
+    p_offset: (page - 1) * pageSize,
+  });
+
+  if (error) {
+    return { ok: false, error: mapHistoryError(error.message, error.code) };
+  }
+
+  const payload = (data ?? {}) as Record<string, unknown>;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  return {
+    ok: true,
+    items: items.map((row) =>
+      mapCatalogHistoryListItem(row as Record<string, unknown>)
+    ),
+    total: Number(payload.total ?? 0),
+    page,
+    pageSize,
+  };
+}
+
+export async function listCatalogHistoryActorsAction(
+  pharmacyId: string
+): Promise<
+  | { ok: true; actors: Array<{ id: string; name: string }> }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
+  if (!access.ok) {
+    return {
+      ok: false,
+      error: 'No tienes permiso para consultar el historial de cambios.',
+    };
+  }
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('ff_catalog_history_actors_v1', {
+    p_pharmacy_id: pharmacyId,
+  });
+  if (error) {
+    return { ok: false, error: mapHistoryError(error.message, error.code) };
+  }
+  const rows = Array.isArray(data) ? data : [];
+  return {
+    ok: true,
+    actors: rows
+      .map((row) => {
+        const item = row as Record<string, unknown>;
+        return {
+          id: String(item.id ?? ''),
+          name: String(item.name ?? '').trim() || 'Información no disponible',
+        };
+      })
+      .filter((a) => a.id),
+  };
+}
+
+export async function listProductCatalogHistoryAction(
+  pharmacyId: string,
+  productId: string,
+  page = 1
+): Promise<
+  | {
+      ok: true;
+      items: Array<{
+        eventId: string;
+        occurredAt: string;
+        actorDisplayName: string;
+        actorRoleKey: string | null;
+        operationType: string;
+        origin: string;
+        importJobId: string | null;
+        sourceFilename: string | null;
+        fields: Array<{
+          fieldKey: string;
+          oldValue: string | null;
+          newValue: string | null;
+        }>;
+      }>;
+      total: number;
+    }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
+  if (!access.ok) {
+    return {
+      ok: false,
+      error: 'No tienes permiso para consultar el historial de cambios.',
+    };
+  }
+  const pageSize = 25;
+  const safePage = Math.max(page, 1);
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('ff_catalog_history_product_v1', {
+    p_pharmacy_id: pharmacyId,
+    p_product_id: productId,
+    p_limit: pageSize,
+    p_offset: (safePage - 1) * pageSize,
+  });
+  if (error) {
+    return { ok: false, error: mapHistoryError(error.message, error.code) };
+  }
+  const payload = (data ?? {}) as Record<string, unknown>;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  return {
+    ok: true,
+    total: Number(payload.total ?? 0),
+    items: items.map((raw) => {
+      const row = raw as Record<string, unknown>;
+      const fields = Array.isArray(row.fields) ? row.fields : [];
+      return {
+        eventId: String(row.event_id ?? ''),
+        occurredAt: String(row.occurred_at ?? ''),
+        actorDisplayName:
+          String(row.actor_display_name ?? '').trim() ||
+          'Información no disponible',
+        actorRoleKey: (row.actor_role_key as string | null) ?? null,
+        operationType: String(row.operation_type ?? 'update'),
+        origin: String(row.origin ?? 'manual'),
+        importJobId: (row.import_job_id as string | null) ?? null,
+        sourceFilename: (row.source_filename as string | null) ?? null,
+        fields: fields.map((f) => {
+          const field = f as Record<string, unknown>;
+          return {
+            fieldKey: String(field.field_key ?? ''),
+            oldValue: (field.old_value as string | null) ?? null,
+            newValue: (field.new_value as string | null) ?? null,
+          };
+        }),
+      };
+    }),
+  };
+}
+
+export async function getCatalogImportHistoryDetailAction(
+  pharmacyId: string,
+  jobId: string,
+  page = 1
+): Promise<
+  | {
+      ok: true;
+      job: {
+        status: string;
+        sourceFilename: string | null;
+        createdAt: string;
+        finishedAt: string | null;
+        actorDisplayName: string;
+        summary: Record<string, unknown>;
+      };
+      detailAvailable: boolean;
+      items: Array<{
+        eventId: string;
+        productName: string;
+        operationType: string;
+        fields: Array<{
+          fieldKey: string;
+          oldValue: string | null;
+          newValue: string | null;
+        }>;
+      }>;
+      total: number;
+    }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
+  if (!access.ok) {
+    return {
+      ok: false,
+      error: 'No tienes permiso para consultar el historial de cambios.',
+    };
+  }
+  const pageSize = 25;
+  const safePage = Math.max(page, 1);
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc(
+    'ff_catalog_history_import_detail_v1',
+    {
+      p_pharmacy_id: pharmacyId,
+      p_job_id: jobId,
+      p_limit: pageSize,
+      p_offset: (safePage - 1) * pageSize,
+    }
+  );
+  if (error) {
+    return { ok: false, error: mapHistoryError(error.message, error.code) };
+  }
+  const payload = (data ?? {}) as Record<string, unknown>;
+  const job = (payload.job ?? {}) as Record<string, unknown>;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  return {
+    ok: true,
+    job: {
+      status: String(job.status ?? ''),
+      sourceFilename: (job.source_filename as string | null) ?? null,
+      createdAt: String(job.created_at ?? ''),
+      finishedAt: (job.finished_at as string | null) ?? null,
+      actorDisplayName:
+        String(job.actor_display_name ?? '').trim() ||
+        'Información no disponible',
+      summary:
+        job.summary && typeof job.summary === 'object'
+          ? (job.summary as Record<string, unknown>)
+          : {},
+    },
+    detailAvailable: payload.detail_available === true,
+    total: Number(payload.total ?? 0),
+    items: items.map((raw) => {
+      const row = raw as Record<string, unknown>;
+      const fields = Array.isArray(row.fields) ? row.fields : [];
+      return {
+        eventId: String(row.event_id ?? ''),
+        productName:
+          String(row.product_name ?? '').trim() || 'Información no disponible',
+        operationType: String(row.operation_type ?? 'update'),
+        fields: fields.map((f) => {
+          const field = f as Record<string, unknown>;
+          return {
+            fieldKey: String(field.field_key ?? ''),
+            oldValue: (field.old_value as string | null) ?? null,
+            newValue: (field.new_value as string | null) ?? null,
+          };
+        }),
+      };
+    }),
+  };
+}
+
+export async function previewCatalogImportRevertAction(
+  pharmacyId: string,
+  jobId: string
+): Promise<
+  | {
+      ok: true;
+      sourceFilename: string | null;
+      status: string;
+      affected: Array<{ name: string }>;
+      excluded: Array<{ name: string; reason: string }>;
+    }
+  | { ok: false; error: string }
+> {
+  const access = await requirePharmacyCatalogAccess(pharmacyId, 'manage');
+  if (!access.ok) return { ok: false, error: 'No autorizado.' };
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc(
+    'ff_catalog_import_revert_preview_v1',
+    { p_pharmacy_id: pharmacyId, p_job_id: jobId }
+  );
+  if (error) {
+    return { ok: false, error: mapHistoryError(error.message, error.code) };
+  }
+  const payload = (data ?? {}) as Record<string, unknown>;
+  const affected = Array.isArray(payload.affected) ? payload.affected : [];
+  const excluded = Array.isArray(payload.excluded) ? payload.excluded : [];
+  const reasonLabel = (reason: string) => {
+    if (reason === 'edited_later') return 'Editado después por la farmacia';
+    if (reason === 'already_inactive') return 'Ya estaba archivado';
+    return 'No se puede revertir';
+  };
+  return {
+    ok: true,
+    sourceFilename: (payload.source_filename as string | null) ?? null,
+    status: String(payload.status ?? ''),
+    affected: affected.map((row) => ({
+      name: String((row as Record<string, unknown>).name ?? 'Producto'),
+    })),
+    excluded: excluded.map((row) => {
+      const item = row as Record<string, unknown>;
+      return {
+        name: String(item.name ?? 'Producto'),
+        reason: reasonLabel(String(item.reason ?? '')),
+      };
+    }),
+  };
 }
