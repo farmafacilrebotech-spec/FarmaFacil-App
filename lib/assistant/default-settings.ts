@@ -87,7 +87,6 @@ export async function ensurePharmacyAssistantDefaults(
       faqs: [],
       services_info: '',
       hours_info: '',
-      pharmacist_consult_enabled: false,
       updated_by: opts?.updatedBy ?? null,
     });
     if (error) {

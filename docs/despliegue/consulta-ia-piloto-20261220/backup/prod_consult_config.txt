@@ -1,0 +1,7 @@
+[prod-psql] OK: target=production ref=gsnohwsvjxpjfcsstnfd
+                  id                  |       name        | status |            ends_at            |                        config                         | settings_consult |         assistant_name         |                                              hours_info                                              |          updated_at           
+--------------------------------------+-------------------+--------+-------------------------------+-------------------------------------------------------+------------------+--------------------------------+------------------------------------------------------------------------------------------------------+-------------------------------
+ 82b2bfde-f7e2-4ae8-9ee0-6b11df24400e | Farmacia Aurelia  |        |                               |                                                       | f                | Asistente de Farmacia Aurelia  |                                                                                                      | 2026-12-16 17:38:02.400111+00
+ 745cfe0e-d371-4189-8864-ff576e76ccde | Farmacia Integral | trial  | 2027-01-02 20:47:28.924086+00 | {"mode": "demo", "pharmacist_consult_enabled": false} | f                | Asistente de Farmacia Integral | DATOS FICTICIOS QA. Lunes a viernes 09:00-14:00 y 17:00-20:30. Sábados 09:30-13:30. Domingo cerrado. | 2026-12-19 18:55:42.557283+00
+(2 rows)
+
