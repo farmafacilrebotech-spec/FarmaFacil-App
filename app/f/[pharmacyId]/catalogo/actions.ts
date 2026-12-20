@@ -15,6 +15,7 @@ import type { PharmacyProduct } from '@/lib/pharmacies/products-types';
 import type { ProductListFilters } from '@/lib/pharmacies/products-types';
 import {
   buildProductImportPreview,
+  collectImportFieldChanges,
   normalizePersistedPrice,
   shouldPersistImportRow,
   suggestProductColumnMapping,
@@ -625,7 +626,8 @@ async function syncImportAvailabilityAfterBatch(
       const { data } = await lookup.maybeSingle();
       productId = (data?.id as string | undefined) ?? null;
     }
-    if (productId) {
+    // Una coincidencia sin cambios no debe reescribir la disponibilidad.
+    if (productId && row.action !== 'unchanged') {
       resolved.push({ product_id: productId, availability_status: status });
     }
   }
@@ -905,6 +907,7 @@ export async function confirmProductImportBatchAction(
       jobId: payload.jobId,
       created: Number(d.created ?? 0),
       updated: Number(d.updated ?? 0),
+      unchanged: Number(d.unchanged ?? 0),
       skipped: Number(d.skipped ?? 0),
       errors: Number(d.errors ?? 0),
       replayed: Number(d.replayed ?? 0),
@@ -922,12 +925,23 @@ export async function confirmProductImportBatchAction(
   // Fallback PostgREST (staging sin 090).
   let created = 0;
   let updated = 0;
+  let unchanged = 0;
   let skipped = 0;
   const errorRows: Array<{ rowIndex: number; message: string }> = [];
   const createdIds: string[] = [];
 
   for (const row of payload.rows) {
     const draft = row.draft;
+    if (row.action === 'unchanged' && row.matchedProductId) {
+      const current = await getPharmacyProduct(pharmacyId, row.matchedProductId);
+      if (
+        current.ok &&
+        collectImportFieldChanges(draft, current.product).length === 0
+      ) {
+        unchanged += 1;
+        continue;
+      }
+    }
     if (
       isBlankCell(draft.name) ||
       !shouldPersistImportRow({
@@ -966,6 +980,14 @@ export async function confirmProductImportBatchAction(
     }
 
     if (row.matchedProductId) {
+      const current = await getPharmacyProduct(pharmacyId, row.matchedProductId);
+      if (
+        current.ok &&
+        collectImportFieldChanges(draft, current.product).length === 0
+      ) {
+        unchanged += 1;
+        continue;
+      }
       const patch = buildImportUpdatePatch(access.profile.id, draft);
       if (draft.stockProvided && draft.stock != null) {
         const { data: current } = await supabase
@@ -1026,6 +1048,7 @@ export async function confirmProductImportBatchAction(
       sourceFilename: payload.sourceFilename,
       created,
       updated,
+      unchanged,
       skipped,
       createdIds,
       finalize: payload.finalize,
@@ -1042,6 +1065,7 @@ export async function confirmProductImportBatchAction(
     jobId: payload.jobId,
     created,
     updated,
+    unchanged,
     skipped,
     errors: errorRows.length,
     replayed: 0,
@@ -1058,6 +1082,7 @@ async function tryRecordImportJob(
     sourceFilename: string | null;
     created: number;
     updated: number;
+    unchanged?: number;
     skipped: number;
     createdIds: string[];
     finalize?: boolean;
@@ -1073,6 +1098,7 @@ async function tryRecordImportJob(
         summary: {
           created: opts.created,
           updated: opts.updated,
+          unchanged: opts.unchanged ?? 0,
           skipped: opts.skipped,
         },
         created_by: opts.profileId,
@@ -1639,12 +1665,15 @@ export async function getCatalogImportHistoryDetailAction(
       items: Array<{
         eventId: string;
         productName: string;
+        productSku: string | null;
+        productEan: string | null;
+        productNationalCode: string | null;
         operationType: string;
-        fields: Array<{
-          fieldKey: string;
-          oldValue: string | null;
-          newValue: string | null;
-        }>;
+        resultKey: string;
+        skipReason: string | null;
+        fieldKey: string | null;
+        oldValue: string | null;
+        newValue: string | null;
       }>;
       total: number;
     }
@@ -1694,20 +1723,19 @@ export async function getCatalogImportHistoryDetailAction(
     total: Number(payload.total ?? 0),
     items: items.map((raw) => {
       const row = raw as Record<string, unknown>;
-      const fields = Array.isArray(row.fields) ? row.fields : [];
       return {
         eventId: String(row.event_id ?? ''),
         productName:
           String(row.product_name ?? '').trim() || 'Información no disponible',
+        productSku: (row.product_sku as string | null) ?? null,
+        productEan: (row.product_ean as string | null) ?? null,
+        productNationalCode: (row.product_national_code as string | null) ?? null,
         operationType: String(row.operation_type ?? 'update'),
-        fields: fields.map((f) => {
-          const field = f as Record<string, unknown>;
-          return {
-            fieldKey: String(field.field_key ?? ''),
-            oldValue: (field.old_value as string | null) ?? null,
-            newValue: (field.new_value as string | null) ?? null,
-          };
-        }),
+        resultKey: String(row.result_key ?? 'applied'),
+        skipReason: (row.skip_reason as string | null) ?? null,
+        fieldKey: (row.field_key as string | null) ?? null,
+        oldValue: (row.old_value as string | null) ?? null,
+        newValue: (row.new_value as string | null) ?? null,
       };
     }),
   };

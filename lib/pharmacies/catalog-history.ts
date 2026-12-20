@@ -238,6 +238,72 @@ export function catalogHistoryPrimaryChange(item: CatalogHistoryListItem): {
   };
 }
 
+export function catalogHistoryProductCodes(input: {
+  sku?: string | null;
+  ean?: string | null;
+  nationalCode?: string | null;
+}): string {
+  const parts = [input.sku, input.nationalCode, input.ean]
+    .map((value) => value?.trim())
+    .filter((value): value is string => Boolean(value));
+  return parts.length > 0 ? parts.join(' · ') : '—';
+}
+
+export function catalogHistoryImportActionLabel(action: string): string {
+  if (action === 'create') return 'Alta';
+  if (action === 'update') return 'Modificación';
+  if (action === 'unchanged') return 'Sin cambios';
+  if (action === 'skip') return 'Omisión';
+  if (action === 'error') return 'Error';
+  if (action === 'revert') return 'Reversión';
+  if (action === 'archive') return 'Archivado';
+  if (action === 'restore') return 'Reactivación';
+  return catalogHistoryOperationLabel(action);
+}
+
+export function catalogHistoryImportResultLabel(
+  resultKey: string,
+  skipReason?: string | null
+): string {
+  if (resultKey === 'applied') return 'Aplicada';
+  if (resultKey === 'unchanged') return 'Sin cambios en los campos';
+  if (resultKey === 'reverted') return 'Revertida';
+  if (resultKey === 'error') return 'No aplicada';
+  if (resultKey === 'skipped') {
+    if (skipReason === 'nombre_invalido') return 'Omitida: nombre no válido';
+    if (skipReason?.startsWith('producto_no_editable_')) {
+      return 'Omitida: producto no editable';
+    }
+    return 'Omitida';
+  }
+  return CATALOG_HISTORY_UNAVAILABLE;
+}
+
+export const CATALOG_HISTORY_LEGACY_IMPORT_COUNTERS =
+  'En esta importación, Actualizados corresponde al registro anterior: cuenta las coincidencias guardadas aunque no hubiera cambios de campos. Sin cambios no formaba parte de ese contador. El detalle indica las filas sin cambios.';
+
+export const CATALOG_HISTORY_LEGACY_IMPORT_LIST =
+  'Las importaciones anteriores conservan el contador previo: Actualizados incluye las coincidencias guardadas aunque no hubiera cambios de campos, y Sin cambios se muestra como —. El detalle de esas importaciones indica las filas sin cambios.';
+
+export function catalogHistoryImportUsesLegacyCounters(
+  summary: Record<string, unknown> | null | undefined
+): boolean {
+  if (!summary) return false;
+  const hasUpdated = summary.updated != null && summary.updated !== '';
+  const hasUnchanged = summary.unchanged != null && summary.unchanged !== '';
+  return hasUpdated && !hasUnchanged;
+}
+
+export function catalogHistoryImportCounterValue(
+  summary: Record<string, unknown> | null | undefined,
+  key: string
+): string {
+  if (!summary || summary[key] == null || summary[key] === '') return '—';
+  const n = Number(summary[key]);
+  if (!Number.isFinite(n)) return '—';
+  return String(n);
+}
+
 export function catalogHistoryVisibleImportCounters(
   summary: Record<string, unknown> | null | undefined
 ): Array<{ key: string; label: string; value: number }> {

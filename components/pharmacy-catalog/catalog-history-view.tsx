@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, History } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -15,14 +15,18 @@ import {
 import {
   CATALOG_HISTORY_CHANGE_TYPES,
   CATALOG_HISTORY_ORIGINS,
+  CATALOG_HISTORY_LEGACY_IMPORT_COUNTERS,
+  CATALOG_HISTORY_LEGACY_IMPORT_LIST,
   CATALOG_HISTORY_UNAVAILABLE,
   catalogHistoryActorLine,
   catalogHistoryFieldLabel,
+  catalogHistoryImportActionLabel,
+  catalogHistoryImportCounterValue,
+  catalogHistoryImportUsesLegacyCounters,
+  catalogHistoryImportResultLabel,
   catalogHistoryImportStatusLabel,
-  catalogHistoryOperationLabel,
-  catalogHistoryOriginLabel,
   catalogHistoryPrimaryChange,
-  catalogHistoryVisibleImportCounters,
+  catalogHistoryProductCodes,
   formatCatalogHistoryDateTime,
   formatCatalogHistoryFieldValue,
   type CatalogHistoryListItem,
@@ -58,6 +62,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const PAGE_SIZE = 25;
+const DETAIL_PAGE_SIZE = 25;
 
 function operationBadgeClass(operation: string): string {
   if (operation === 'create') return 'border-transparent bg-[#1ABBB3]/15 text-[#0B0B0B]';
@@ -66,6 +71,13 @@ function operationBadgeClass(operation: string): string {
   if (operation === 'import') return 'border-transparent bg-[#1ABBB3] text-white';
   if (operation === 'revert') return 'border-transparent bg-amber-50 text-amber-900';
   return 'border-[#C5CCD3] bg-white text-[#0B0B0B]';
+}
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return Boolean(
+    target instanceof HTMLElement &&
+      target.closest('button, a, input, select, textarea, [role="combobox"]')
+  );
 }
 
 export function CatalogHistoryView({
@@ -87,6 +99,7 @@ export function CatalogHistoryView({
   const [codeQuery, setCodeQuery] = React.useState('');
   const [changeType, setChangeType] = React.useState('all');
   const [origin, setOrigin] = React.useState('all');
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const [page, setPage] = React.useState(1);
   const [items, setItems] = React.useState<CatalogHistoryListItem[]>([]);
   const [total, setTotal] = React.useState(0);
@@ -96,10 +109,6 @@ export function CatalogHistoryView({
     []
   );
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
-  const [detailOpen, setDetailOpen] = React.useState(false);
-  const [detailJobId, setDetailJobId] = React.useState<string | null>(
-    initialJobId ?? null
-  );
   const [detailPage, setDetailPage] = React.useState(1);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [detailError, setDetailError] = React.useState<string | null>(null);
@@ -118,6 +127,17 @@ export function CatalogHistoryView({
   const backHref = returnQuery
     ? `/f/${pharmacyId}/catalogo?${returnQuery}`
     : `/f/${pharmacyId}/catalogo`;
+
+  const advancedCount = [
+    actorId !== 'all',
+    Boolean(codeQuery.trim()),
+    changeType !== 'all',
+    origin !== 'all',
+  ].filter(Boolean).length;
+  const activeFilterCount =
+    advancedCount +
+    [Boolean(from), Boolean(to), Boolean(productQuery.trim())].filter(Boolean)
+      .length;
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -167,19 +187,40 @@ export function CatalogHistoryView({
   }, [pharmacyId]);
 
   React.useEffect(() => {
-    if (!detailJobId) return;
-    setDetailOpen(true);
+    if (!initialJobId || expandedId) return;
+    const match = items.find(
+      (item) => item.rowKind === 'import' && item.importJobId === initialJobId
+    );
+    if (match) {
+      setExpandedId(match.rowId);
+      setDetailPage(1);
+    }
+  }, [initialJobId, items, expandedId]);
+
+  const expandedItem = items.find((item) => item.rowId === expandedId) ?? null;
+  const expandedJobId =
+    expandedItem &&
+    (expandedItem.rowKind === 'import' || expandedItem.rowKind === 'revert')
+      ? expandedItem.importJobId
+      : null;
+
+  React.useEffect(() => {
+    if (!expandedJobId) {
+      setDetail(null);
+      setDetailError(null);
+      return;
+    }
     setDetailLoading(true);
     void getCatalogImportHistoryDetailAction(
       pharmacyId,
-      detailJobId,
+      expandedJobId,
       detailPage
     ).then((res) => {
       setDetailLoading(false);
       setDetail(res);
       setDetailError(res.ok ? null : res.error);
     });
-  }, [pharmacyId, detailJobId, detailPage]);
+  }, [pharmacyId, expandedJobId, detailPage]);
 
   function clearFilters() {
     setFrom('');
@@ -190,6 +231,11 @@ export function CatalogHistoryView({
     setChangeType('all');
     setOrigin('all');
     setPage(1);
+  }
+
+  function toggleExpanded(item: CatalogHistoryListItem) {
+    setExpandedId((current) => (current === item.rowId ? null : item.rowId));
+    setDetailPage(1);
   }
 
   async function openRevert(jobId: string) {
@@ -223,9 +269,10 @@ export function CatalogHistoryView({
   }
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const columnCount = tab === 'imports' ? 10 : 7;
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6">
+    <div className="mx-auto w-full max-w-[1600px] space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant="outline" size="sm" className="gap-1.5">
           <Link href={backHref}>
@@ -245,6 +292,7 @@ export function CatalogHistoryView({
         onValueChange={(value) => {
           setTab(value as CatalogHistoryTab);
           setPage(1);
+          setExpandedId(null);
         }}
       >
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-[#F7F9FA]">
@@ -254,124 +302,150 @@ export function CatalogHistoryView({
         </TabsList>
       </Tabs>
 
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#C5CCD3]/70 bg-white p-4 md:grid-cols-2 xl:grid-cols-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="hist-from">Fecha desde</Label>
-          <Input
-            id="hist-from"
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              setPage(1);
-            }}
-          />
+      <div className="rounded-xl border border-[#C5CCD3]/70 bg-white p-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Label htmlFor="hist-product">Búsqueda</Label>
+            <Input
+              id="hist-product"
+              value={productQuery}
+              placeholder="Nombre de producto o archivo"
+              onChange={(e) => {
+                setProductQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:w-[22rem]">
+            <div className="space-y-1.5">
+              <Label htmlFor="hist-from">Fecha desde</Label>
+              <Input
+                id="hist-from"
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hist-to">Fecha hasta</Label>
+              <Input
+                id="hist-to"
+                type="date"
+                value={to}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((open) => !open)}
+            >
+              Filtros avanzados
+              {advancedCount > 0 ? ` (${advancedCount})` : ''}
+            </Button>
+            <Button type="button" variant="outline" onClick={clearFilters}>
+              Limpiar filtros
+            </Button>
+            {activeFilterCount > 0 ? (
+              <span className="text-sm text-muted-foreground">
+                {activeFilterCount === 1
+                  ? '1 filtro activo'
+                  : `${activeFilterCount} filtros activos`}
+              </span>
+            ) : null}
+          </div>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="hist-to">Fecha hasta</Label>
-          <Input
-            id="hist-to"
-            type="date"
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Usuario responsable</Label>
-          <Select
-            value={actorId}
-            onValueChange={(value) => {
-              setActorId(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger aria-label="Usuario responsable">
-              <SelectValue placeholder="Todos" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos</SelectItem>
-              {actors.map((actor) => (
-                <SelectItem key={actor.id} value={actor.id}>
-                  {actor.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="hist-product">Nombre de producto</Label>
-          <Input
-            id="hist-product"
-            value={productQuery}
-            onChange={(e) => {
-              setProductQuery(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="hist-code">SKU / CN / EAN</Label>
-          <Input
-            id="hist-code"
-            value={codeQuery}
-            onChange={(e) => {
-              setCodeQuery(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Tipo de modificación</Label>
-          <Select
-            value={changeType}
-            onValueChange={(value) => {
-              setChangeType(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger aria-label="Tipo de modificación">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos</SelectItem>
-              {CATALOG_HISTORY_CHANGE_TYPES.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label>Origen</Label>
-          <Select
-            value={origin}
-            onValueChange={(value) => {
-              setOrigin(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger aria-label="Origen">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos</SelectItem>
-              {CATALOG_HISTORY_ORIGINS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-end">
-          <Button type="button" variant="outline" onClick={clearFilters}>
-            Limpiar filtros
-          </Button>
-        </div>
+
+        {advancedOpen ? (
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#C5CCD3]/70 pt-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label>Usuario responsable</Label>
+              <Select
+                value={actorId}
+                onValueChange={(value) => {
+                  setActorId(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Usuario responsable">
+                  <SelectValue placeholder="Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {actors.map((actor) => (
+                    <SelectItem key={actor.id} value={actor.id}>
+                      {actor.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hist-code">SKU / CN / EAN</Label>
+              <Input
+                id="hist-code"
+                value={codeQuery}
+                onChange={(e) => {
+                  setCodeQuery(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Tipo de modificación</Label>
+              <Select
+                value={changeType}
+                onValueChange={(value) => {
+                  setChangeType(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Tipo de modificación">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {CATALOG_HISTORY_CHANGE_TYPES.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Origen</Label>
+              <Select
+                value={origin}
+                onValueChange={(value) => {
+                  setOrigin(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Origen">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {CATALOG_HISTORY_ORIGINS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {error ? (
@@ -390,154 +464,238 @@ export function CatalogHistoryView({
         </div>
       ) : null}
 
+      {tab === 'imports' &&
+      items.some(
+        (item) =>
+          item.rowKind === 'import' &&
+          catalogHistoryImportUsesLegacyCounters(item.importSummary)
+      ) ? (
+        <p className="text-sm text-muted-foreground">
+          {CATALOG_HISTORY_LEGACY_IMPORT_LIST}
+        </p>
+      ) : null}
+
       {!loading && items.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-[#C5CCD3]/70 bg-white">
-          <Table>
+        <div className="rounded-xl border border-[#C5CCD3]/70 bg-white">
+          <Table className="w-full table-fixed">
             <TableHeader>
-              <TableRow>
-                <TableHead>Fecha y hora</TableHead>
-                <TableHead>Usuario</TableHead>
-                <TableHead>Producto</TableHead>
-                <TableHead>Tipo de cambio</TableHead>
-                <TableHead>Valor anterior</TableHead>
-                <TableHead>Valor nuevo</TableHead>
-                <TableHead>Origen</TableHead>
-                <TableHead>Ver detalle</TableHead>
-              </TableRow>
+              {tab === 'imports' ? (
+                <TableRow>
+                  <TableHead className="w-12 px-2">
+                    <span className="sr-only">Desplegar</span>
+                  </TableHead>
+                  <TableHead className="px-2">Fecha y hora</TableHead>
+                  <TableHead className="px-2">Usuario</TableHead>
+                  <TableHead className="px-2">Archivo</TableHead>
+                  <TableHead className="w-16 px-2">Nuevos</TableHead>
+                  <TableHead className="w-24 px-2">Actualizados</TableHead>
+                  <TableHead className="w-24 px-2">Sin cambios</TableHead>
+                  <TableHead className="w-20 px-2">Omitidos</TableHead>
+                  <TableHead className="px-2">Estado</TableHead>
+                  <TableHead className="w-28 px-2">Acciones</TableHead>
+                </TableRow>
+              ) : (
+                <TableRow>
+                  <TableHead className="w-12 px-2">
+                    <span className="sr-only">Desplegar</span>
+                  </TableHead>
+                  <TableHead className="px-2">Fecha y hora</TableHead>
+                  <TableHead className="px-2">Usuario</TableHead>
+                  <TableHead className="px-2">Producto</TableHead>
+                  <TableHead className="px-2">Modificación</TableHead>
+                  <TableHead className="px-2">Antes</TableHead>
+                  <TableHead className="px-2">Después</TableHead>
+                </TableRow>
+              )}
             </TableHeader>
             <TableBody>
               {items.map((item) => {
                 const change = catalogHistoryPrimaryChange(item);
                 const expanded = expandedId === item.rowId;
+                const importLike =
+                  item.rowKind === 'import' || item.rowKind === 'revert';
                 return (
                   <React.Fragment key={`${item.rowKind}-${item.rowId}`}>
-                    <TableRow>
-                      <TableCell className="whitespace-nowrap">
+                    <TableRow
+                      className="cursor-pointer"
+                      tabIndex={0}
+                      aria-expanded={expanded}
+                      onClick={(event) => {
+                        if (isInteractiveTarget(event.target)) return;
+                        toggleExpanded(item);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        if (isInteractiveTarget(event.target)) return;
+                        event.preventDefault();
+                        toggleExpanded(item);
+                      }}
+                    >
+                      <TableCell className="px-2 py-2">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          aria-expanded={expanded}
+                          aria-label={
+                            expanded ? 'Ocultar detalle' : 'Desplegar detalle'
+                          }
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleExpanded(item);
+                          }}
+                        >
+                          {expanded ? (
+                            <ChevronDown className="h-4 w-4" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap px-2 py-2">
                         {formatCatalogHistoryDateTime(item.occurredAt)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-2 py-2">
                         {catalogHistoryActorLine(
                           item.actorDisplayName,
                           item.actorRoleKey
                         )}
                       </TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <p>{item.productName}</p>
-                          {item.rowKind === 'import' || item.rowKind === 'revert' ? (
-                            <p className="text-xs text-muted-foreground">
-                              {catalogHistoryImportStatusLabel(item.importStatus)}
-                            </p>
-                          ) : null}
-                          {item.rowKind === 'import'
-                            ? catalogHistoryVisibleImportCounters(
-                                item.importSummary
-                              ).map((counter) => (
-                                <p
-                                  key={counter.key}
-                                  className="text-xs text-muted-foreground"
-                                >
-                                  {counter.label}: {counter.value}
-                                </p>
-                              ))
-                            : null}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={operationBadgeClass(item.operationType)}>
-                          {change.typeLabel}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{change.before}</TableCell>
-                      <TableCell>{change.after}</TableCell>
-                      <TableCell>
-                        {catalogHistoryOriginLabel(item.origin)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col items-start gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              if (item.rowKind === 'import' && item.importJobId) {
-                                setDetailPage(1);
-                                setDetailJobId(item.importJobId);
-                                return;
-                              }
-                              setExpandedId(expanded ? null : item.rowId);
-                            }}
-                          >
+                      {tab === 'imports' ? (
+                        <>
+                          <TableCell className="truncate px-2 py-2">
+                            {item.sourceFilename || item.productName}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
                             {item.rowKind === 'import'
-                              ? 'Consultar productos afectados'
-                              : 'Ver detalle'}
-                          </Button>
-                          {item.rowKind === 'import' &&
-                          item.importJobId &&
-                          (item.importStatus === 'completed' ||
-                            item.importStatus === 'partially_reverted') ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={revertBusy}
-                              onClick={() => void openRevert(item.importJobId!)}
-                            >
-                              Revertir
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
+                              ? catalogHistoryImportCounterValue(
+                                  item.importSummary,
+                                  'created'
+                                )
+                              : '—'}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
+                            {item.rowKind === 'import'
+                              ? catalogHistoryImportCounterValue(
+                                  item.importSummary,
+                                  'updated'
+                                )
+                              : '—'}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
+                            {item.rowKind === 'import'
+                              ? catalogHistoryImportCounterValue(
+                                  item.importSummary,
+                                  'unchanged'
+                                )
+                              : '—'}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
+                            {item.rowKind === 'import'
+                              ? catalogHistoryImportCounterValue(
+                                  item.importSummary,
+                                  'skipped'
+                                )
+                              : '—'}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
+                            {item.rowKind === 'revert'
+                              ? 'Reversión'
+                              : catalogHistoryImportStatusLabel(item.importStatus)}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
+                            {item.rowKind === 'import' &&
+                            item.importJobId &&
+                            (item.importStatus === 'completed' ||
+                              item.importStatus === 'partially_reverted') ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={revertBusy}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void openRevert(item.importJobId!);
+                                }}
+                              >
+                                Revertir
+                              </Button>
+                            ) : (
+                              '—'
+                            )}
+                          </TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell className="truncate px-2 py-2">
+                            {importLike
+                              ? item.sourceFilename || item.productName
+                              : item.productName}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
+                            <Badge className={operationBadgeClass(item.operationType)}>
+                              {change.typeLabel}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="px-2 py-2">{change.before}</TableCell>
+                          <TableCell className="px-2 py-2">
+                            {importLike
+                              ? item.rowKind === 'revert'
+                                ? 'Reversión'
+                                : catalogHistoryImportStatusLabel(item.importStatus)
+                              : change.after}
+                          </TableCell>
+                        </>
+                      )}
                     </TableRow>
                     {expanded ? (
                       <TableRow>
-                        <TableCell colSpan={8} className="bg-[#F7F9FA]">
-                          {item.rowKind === 'revert' ? (
-                            <div className="space-y-2 text-sm">
-                              <p>
-                                Reversión de la importación{' '}
-                                {item.sourceFilename ||
-                                  CATALOG_HISTORY_UNAVAILABLE}
-                                .
-                              </p>
-                              {item.importJobId ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => {
-                                    setDetailPage(1);
-                                    setDetailJobId(item.importJobId);
-                                  }}
-                                >
-                                  Consultar importación original
-                                </Button>
-                              ) : null}
-                            </div>
+                        <TableCell colSpan={columnCount} className="bg-[#F7F9FA] px-3 py-3">
+                          {importLike ? (
+                            <ImportDetailPanel
+                              item={item}
+                              loading={detailLoading}
+                              error={detailError}
+                              detail={detail}
+                              page={detailPage}
+                              onPageChange={setDetailPage}
+                            />
                           ) : item.fields.length === 0 ? (
                             <p className="text-sm text-muted-foreground">
                               {CATALOG_HISTORY_UNAVAILABLE}
                             </p>
                           ) : (
-                            <ul className="space-y-1 text-sm">
-                              {item.fields.map((field) => (
-                                <li key={field.fieldKey}>
-                                  <span className="font-medium">
-                                    {catalogHistoryFieldLabel(field.fieldKey)}
-                                  </span>
-                                  {': '}
-                                  {formatCatalogHistoryFieldValue(
-                                    field.fieldKey,
-                                    field.oldValue
-                                  )}
-                                  {' → '}
-                                  {formatCatalogHistoryFieldValue(
-                                    field.fieldKey,
-                                    field.newValue
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Campo modificado</TableHead>
+                                  <TableHead>Valor anterior</TableHead>
+                                  <TableHead>Valor nuevo</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {item.fields.map((field) => (
+                                  <TableRow key={field.fieldKey}>
+                                    <TableCell>
+                                      {catalogHistoryFieldLabel(field.fieldKey)}
+                                    </TableCell>
+                                    <TableCell>
+                                      {formatCatalogHistoryFieldValue(
+                                        field.fieldKey,
+                                        field.oldValue
+                                      )}
+                                    </TableCell>
+                                    <TableCell>
+                                      {formatCatalogHistoryFieldValue(
+                                        field.fieldKey,
+                                        field.newValue
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
                           )}
                         </TableCell>
                       </TableRow>
@@ -578,130 +736,6 @@ export function CatalogHistoryView({
           </Button>
         </div>
       </div>
-
-      <Dialog
-        open={detailOpen}
-        onOpenChange={(open) => {
-          setDetailOpen(open);
-          if (!open) {
-            setDetailJobId(null);
-            setDetail(null);
-          }
-        }}
-      >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <History className="h-4 w-4 text-[#1ABBB3]" />
-              Detalle de importación
-            </DialogTitle>
-          </DialogHeader>
-          {detailLoading ? (
-            <p className="text-sm text-muted-foreground">Cargando detalle…</p>
-          ) : null}
-          {detailError ? (
-            <p className="text-sm text-destructive">{detailError}</p>
-          ) : null}
-          {detail && detail.ok ? (
-            <div className="space-y-4">
-              <div className="space-y-1 text-sm">
-                <p className="font-medium">
-                  {detail.job.sourceFilename || 'Importación'}
-                </p>
-                <p className="text-muted-foreground">
-                  {formatCatalogHistoryDateTime(
-                    detail.job.finishedAt || detail.job.createdAt
-                  )}
-                  {' · '}
-                  {detail.job.actorDisplayName}
-                  {' · '}
-                  {catalogHistoryImportStatusLabel(detail.job.status)}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {catalogHistoryVisibleImportCounters(detail.job.summary).map(
-                  (counter) => (
-                    <Badge key={counter.key} variant="outline">
-                      {counter.label}: {counter.value}
-                    </Badge>
-                  )
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {detail.job.status === 'completed' ||
-                detail.job.status === 'partially_reverted' ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={revertBusy}
-                    onClick={() => detailJobId && void openRevert(detailJobId)}
-                  >
-                    Revertir
-                  </Button>
-                ) : null}
-              </div>
-              {!detail.detailAvailable ? (
-                <p className="text-sm text-muted-foreground">
-                  Información no disponible
-                </p>
-              ) : (
-                <ul className="space-y-3">
-                  {detail.items.map((item) => (
-                    <li
-                      key={item.eventId}
-                      className="rounded-lg border border-[#C5CCD3]/70 p-3 text-sm"
-                    >
-                      <p className="font-medium">{item.productName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {catalogHistoryOperationLabel(item.operationType)}
-                      </p>
-                      <ul className="mt-2 space-y-1">
-                        {item.fields.map((field) => (
-                          <li key={field.fieldKey}>
-                            {catalogHistoryFieldLabel(field.fieldKey)}:{' '}
-                            {formatCatalogHistoryFieldValue(
-                              field.fieldKey,
-                              field.oldValue
-                            )}
-                            {' → '}
-                            {formatCatalogHistoryFieldValue(
-                              field.fieldKey,
-                              field.newValue
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {detail.detailAvailable ? (
-                <div className="flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={detailPage <= 1}
-                    onClick={() => setDetailPage((p) => Math.max(1, p - 1))}
-                  >
-                    Anterior
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={detailPage * 25 >= detail.total}
-                    onClick={() => setDetailPage((p) => p + 1)}
-                  >
-                    Siguiente
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={revertOpen} onOpenChange={setRevertOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
@@ -765,6 +799,145 @@ export function CatalogHistoryView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function ImportDetailPanel({
+  item,
+  loading,
+  error,
+  detail,
+  page,
+  onPageChange,
+}: {
+  item: CatalogHistoryListItem;
+  loading: boolean;
+  error: string | null;
+  detail: Awaited<ReturnType<typeof getCatalogImportHistoryDetailAction>> | null;
+  page: number;
+  onPageChange: (page: number) => void;
+}) {
+  const detailPageCount = Math.max(
+    1,
+    Math.ceil((detail && detail.ok ? detail.total : 0) / DETAIL_PAGE_SIZE)
+  );
+
+  return (
+    <div className="space-y-3">
+      {item.rowKind === 'revert' ? (
+        <p className="text-sm">
+          Reversión de la importación{' '}
+          {item.sourceFilename || CATALOG_HISTORY_UNAVAILABLE}.
+        </p>
+      ) : null}
+      {item.rowKind === 'import' &&
+      catalogHistoryImportUsesLegacyCounters(item.importSummary) ? (
+        <p className="text-sm text-muted-foreground">
+          {CATALOG_HISTORY_LEGACY_IMPORT_COUNTERS}
+        </p>
+      ) : null}
+      {item.rowKind === 'import' && detail && detail.ok ? (
+        <p className="text-sm text-muted-foreground">
+          Nuevos:{' '}
+          {catalogHistoryImportCounterValue(detail.job.summary, 'created')} ·
+          Actualizados:{' '}
+          {catalogHistoryImportCounterValue(detail.job.summary, 'updated')} · Sin
+          cambios:{' '}
+          {catalogHistoryImportCounterValue(detail.job.summary, 'unchanged')} ·
+          Omitidos:{' '}
+          {catalogHistoryImportCounterValue(detail.job.summary, 'skipped')}
+        </p>
+      ) : null}
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Cargando detalle…</p>
+      ) : null}
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {detail && detail.ok && !detail.detailAvailable ? (
+        <p className="text-sm text-muted-foreground">
+          {CATALOG_HISTORY_UNAVAILABLE}
+        </p>
+      ) : null}
+      {detail && detail.ok && detail.detailAvailable ? (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Producto</TableHead>
+                <TableHead>SKU / CN / EAN</TableHead>
+                <TableHead>Acción realizada</TableHead>
+                <TableHead>Campo modificado</TableHead>
+                <TableHead>Valor anterior</TableHead>
+                <TableHead>Valor nuevo</TableHead>
+                <TableHead>Resultado de la operación</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {detail.items.map((row, index) => (
+                <TableRow key={`${row.eventId}-${row.fieldKey ?? 'none'}-${index}`}>
+                  <TableCell>{row.productName}</TableCell>
+                  <TableCell>
+                    {catalogHistoryProductCodes({
+                      sku: row.productSku,
+                      ean: row.productEan,
+                      nationalCode: row.productNationalCode,
+                    })}
+                  </TableCell>
+                  <TableCell>
+                    {catalogHistoryImportActionLabel(row.operationType)}
+                  </TableCell>
+                  <TableCell>
+                    {row.fieldKey
+                      ? catalogHistoryFieldLabel(row.fieldKey)
+                      : '—'}
+                  </TableCell>
+                  <TableCell>
+                    {row.fieldKey
+                      ? formatCatalogHistoryFieldValue(row.fieldKey, row.oldValue)
+                      : '—'}
+                  </TableCell>
+                  <TableCell>
+                    {row.fieldKey
+                      ? formatCatalogHistoryFieldValue(row.fieldKey, row.newValue)
+                      : '—'}
+                  </TableCell>
+                  <TableCell>
+                    {catalogHistoryImportResultLabel(
+                      row.resultKey,
+                      row.skipReason
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {detail.total > DETAIL_PAGE_SIZE ? (
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={page <= 1}
+                onClick={() => onPageChange(Math.max(1, page - 1))}
+              >
+                Anterior
+              </Button>
+              <span className="self-center text-sm">
+                Página {page} de {detailPageCount}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={page >= detailPageCount}
+                onClick={() => onPageChange(page + 1)}
+              >
+                Siguiente
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }

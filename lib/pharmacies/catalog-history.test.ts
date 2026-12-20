@@ -4,9 +4,14 @@ import { describe, it } from 'node:test';
 import {
   canViewCatalogHistory,
   catalogHistoryActorLine,
+  catalogHistoryImportActionLabel,
+  catalogHistoryImportCounterValue,
+  catalogHistoryImportUsesLegacyCounters,
+  catalogHistoryImportResultLabel,
   catalogHistoryImportStatusLabel,
   catalogHistoryOperationLabel,
   catalogHistoryOriginLabel,
+  catalogHistoryProductCodes,
   catalogHistoryPrimaryChange,
   catalogHistoryVisibleImportCounters,
   formatCatalogHistoryFieldValue,
@@ -84,5 +89,46 @@ describe('catalog history presentation', () => {
     assert.equal(catalogHistoryOperationLabel('archive'), 'Archivado');
     assert.equal(catalogHistoryOperationLabel('restore'), 'Reactivación');
     assert.equal(catalogHistoryOriginLabel('revert'), 'Reversión');
+  });
+
+  it('presenta códigos, acciones y resultados del detalle de importación', () => {
+    assert.equal(
+      catalogHistoryProductCodes({
+        sku: 'B43-IMP-1',
+        ean: '8400000000028',
+        nationalCode: null,
+      }),
+      'B43-IMP-1 · 8400000000028'
+    );
+    assert.equal(catalogHistoryImportActionLabel('unchanged'), 'Sin cambios');
+    assert.equal(
+      catalogHistoryImportResultLabel('unchanged'),
+      'Sin cambios en los campos'
+    );
+    assert.equal(
+      catalogHistoryImportResultLabel('skipped', 'nombre_invalido'),
+      'Omitida: nombre no válido'
+    );
+    assert.equal(catalogHistoryImportCounterValue({ updated: 1 }, 'updated'), '1');
+    assert.equal(catalogHistoryImportCounterValue({ updated: 1 }, 'unchanged'), '—');
+    assert.equal(
+      catalogHistoryImportUsesLegacyCounters({ updated: 1, created: 0 }),
+      true
+    );
+    assert.equal(
+      catalogHistoryImportUsesLegacyCounters({
+        updated: 0,
+        unchanged: 1,
+        created: 0,
+      }),
+      false
+    );
+    assert.equal(
+      catalogHistoryImportCounterValue(
+        { created: 0, updated: 0, unchanged: 1 },
+        'unchanged'
+      ),
+      '1'
+    );
   });
 });

@@ -111,6 +111,8 @@ export function ProductImportDialog({
   const [result, setResult] = React.useState<{
     created: number;
     updated: number;
+    unchanged: number;
+    read: number;
     skipped: number;
     errors?: number;
     elapsedMs?: number;
@@ -418,11 +420,19 @@ export function ProductImportDialog({
         (r) =>
           r.action === 'create' ||
           r.action === 'update' ||
+          r.action === 'unchanged' ||
           r.action === 'pending_classification'
       )
       .map((r) => ({
         matchedProductId: r.matchedProductId,
         draft: r.draft,
+        action:
+          r.action === 'create' ||
+          r.action === 'update' ||
+          r.action === 'unchanged' ||
+          r.action === 'pending_classification'
+            ? r.action
+            : undefined,
       }));
 
     const started = Date.now();
@@ -452,6 +462,8 @@ export function ProductImportDialog({
     setResult({
       created: batchResult.totals.created,
       updated: batchResult.totals.updated,
+      unchanged: batchResult.totals.unchanged,
+      read: preview.summary.rowsRead,
       skipped: batchResult.totals.skipped,
       errors: batchResult.totals.errors,
       elapsedMs,
@@ -956,6 +968,7 @@ export function ProductImportDialog({
                   busy ||
                   preview.summary.creates +
                     preview.summary.updates +
+                    (preview.summary.unchanged ?? 0) +
                     (preview.summary.pendingClassification ?? 0) ===
                     0
                 }
@@ -975,8 +988,9 @@ export function ProductImportDialog({
                 Importación completada
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {result.created} nuevos · {result.updated} actualizados ·{' '}
-                {result.skipped} omitidos
+                Leídos: {result.read} · Nuevos: {result.created} · Actualizados:{' '}
+                {result.updated} · Sin cambios: {result.unchanged} · Omitidos:{' '}
+                {result.skipped}
                 {result.errors ? ` · ${result.errors} errores` : ''}
                 {result.elapsedMs != null
                   ? ` · ${(result.elapsedMs / 1000).toFixed(1)} s`

@@ -821,6 +821,8 @@ declare
   v_total integer;
   v_items jsonb;
   v_actor record;
+  v_has_items boolean;
+  v_has_events boolean;
 begin
   if auth.uid() is null then
     raise exception 'catalog_history: sesión requerida' using errcode = '42501';
@@ -846,40 +848,156 @@ begin
   from public.profiles p
   where p.id = v_job.created_by;
 
-  select count(*)::integer into v_total
-  from public.pharmacy_catalog_change_events e
-  where e.pharmacy_id = p_pharmacy_id
-    and e.import_job_id = p_job_id
-    and e.origin = 'import';
+  select exists (
+    select 1 from public.pharmacy_catalog_import_job_items i where i.job_id = p_job_id
+  ) into v_has_items;
+  select exists (
+    select 1
+    from public.pharmacy_catalog_change_events e
+    where e.pharmacy_id = p_pharmacy_id
+      and e.import_job_id = p_job_id
+  ) into v_has_events;
 
-  select coalesce(jsonb_agg(item order by occurred_at desc, event_id desc), '[]'::jsonb)
-    into v_items
-  from (
+  with job_items as (
     select
-      e.occurred_at,
+      i.row_index,
+      i.action,
+      i.payload,
+      i.product_id,
       e.id as event_id,
-      jsonb_build_object(
-        'event_id', e.id,
-        'product_id', e.product_id,
-        'product_name', coalesce(e.product_name, 'Información no disponible'),
-        'operation_type', e.operation_type,
-        'fields', coalesce((
-          select jsonb_agg(jsonb_build_object(
-            'field_key', f.field_key,
-            'old_value', f.old_value,
-            'new_value', f.new_value
-          ) order by f.field_key)
-          from public.pharmacy_catalog_change_fields f
-          where f.event_id = e.id
-        ), '[]'::jsonb)
-      ) as item
+      coalesce(
+        nullif(btrim(e.product_name), ''),
+        nullif(btrim(i.payload ->> 'name'), ''),
+        nullif(btrim(p.name), ''),
+        'Información no disponible'
+      ) as product_name,
+      coalesce(e.product_sku, p.sku, nullif(btrim(i.payload ->> 'sku'), '')) as product_sku,
+      coalesce(e.product_ean, p.ean, nullif(btrim(i.payload ->> 'ean'), '')) as product_ean,
+      coalesce(
+        e.product_national_code,
+        p.national_code,
+        nullif(btrim(i.payload ->> 'national_code'), '')
+      ) as product_national_code,
+      case
+        when i.action in ('skip', 'error', 'unchanged') then i.action
+        when e.id is null and i.action = 'update' then 'unchanged'
+        else coalesce(e.operation_type, i.action)
+      end as operation_type,
+      case
+        when i.action = 'skip' then 'skipped'
+        when i.action = 'error' then 'error'
+        when i.action = 'unchanged' then 'unchanged'
+        when e.id is null and i.action = 'update' then 'unchanged'
+        else 'applied'
+      end as result_key,
+      nullif(btrim(i.payload ->> 'reason'), '') as skip_reason
+    from public.pharmacy_catalog_import_job_items i
+    left join public.pharmacy_products p
+      on p.id = i.product_id and p.pharmacy_id = p_pharmacy_id
+    left join public.pharmacy_catalog_change_events e
+      on e.pharmacy_id = p_pharmacy_id
+     and e.import_job_id = p_job_id
+     and e.origin = 'import'
+     and e.product_id is not distinct from i.product_id
+    where i.job_id = p_job_id
+  ),
+  event_fallback as (
+    select
+      100000 + row_number() over (order by e.occurred_at, e.id) as row_index,
+      e.operation_type as action,
+      '{}'::jsonb as payload,
+      e.product_id,
+      e.id as event_id,
+      coalesce(e.product_name, 'Información no disponible') as product_name,
+      e.product_sku,
+      e.product_ean,
+      e.product_national_code,
+      e.operation_type,
+      'applied'::text as result_key,
+      null::text as skip_reason
     from public.pharmacy_catalog_change_events e
     where e.pharmacy_id = p_pharmacy_id
       and e.import_job_id = p_job_id
       and e.origin = 'import'
-    order by e.occurred_at desc, e.id desc
+      and not v_has_items
+  ),
+  revert_items as (
+    select
+      200000 + row_number() over (order by e.occurred_at, e.id) as row_index,
+      'revert'::text as action,
+      '{}'::jsonb as payload,
+      e.product_id,
+      e.id as event_id,
+      coalesce(e.product_name, 'Información no disponible') as product_name,
+      e.product_sku,
+      e.product_ean,
+      e.product_national_code,
+      'revert'::text as operation_type,
+      'reverted'::text as result_key,
+      null::text as skip_reason
+    from public.pharmacy_catalog_change_events e
+    where e.pharmacy_id = p_pharmacy_id
+      and e.import_job_id = p_job_id
+      and e.origin = 'revert'
+  ),
+  base as (
+    select * from job_items
+    union all
+    select * from event_fallback
+    union all
+    select * from revert_items
+  ),
+  expanded as (
+    select
+      b.row_index,
+      b.event_id,
+      b.product_name,
+      b.product_sku,
+      b.product_ean,
+      b.product_national_code,
+      b.operation_type,
+      b.result_key,
+      b.skip_reason,
+      f.field_key,
+      f.old_value,
+      f.new_value,
+      coalesce(f.field_key, '') as field_ord
+    from base b
+    left join public.pharmacy_catalog_change_fields f on f.event_id = b.event_id
+  ),
+  counted as (
+    select count(*)::integer as total from expanded
+  ),
+  page as (
+    select
+      x.row_index,
+      x.field_ord,
+      x.event_id,
+      jsonb_build_object(
+        'event_id', x.event_id,
+        'product_name', x.product_name,
+        'product_sku', x.product_sku,
+        'product_ean', x.product_ean,
+        'product_national_code', x.product_national_code,
+        'operation_type', x.operation_type,
+        'result_key', x.result_key,
+        'skip_reason', x.skip_reason,
+        'field_key', x.field_key,
+        'old_value', x.old_value,
+        'new_value', x.new_value
+      ) as item
+    from expanded x
+    order by x.row_index, x.field_ord, x.event_id
     limit v_limit offset v_offset
-  ) page;
+  )
+  select
+    c.total,
+    coalesce(
+      (select jsonb_agg(item order by row_index, field_ord, event_id) from page),
+      '[]'::jsonb
+    )
+    into v_total, v_items
+  from counted c;
 
   return jsonb_build_object(
     'job', jsonb_build_object(
@@ -892,11 +1010,11 @@ begin
       'actor_display_name', coalesce(v_actor.actor_display_name, 'Información no disponible'),
       'summary', v_job.summary
     ),
-    'detail_available', v_total > 0,
-    'total', v_total,
+    'detail_available', v_has_items or v_has_events,
+    'total', coalesce(v_total, 0),
     'limit', v_limit,
     'offset', v_offset,
-    'items', v_items
+    'items', coalesce(v_items, '[]'::jsonb)
   );
 end;
 $$;
@@ -1102,7 +1220,15 @@ grant execute on function public.ff_pharmacy_products_sync_import_availability_v
 
 -- -----------------------------------------------------------------------------
 -- 6) RPC 090 con contexto de origen (misma lógica de negocio)
+--     Una coincidencia sin cambios efectivos no escribe el producto ni genera
+--     auditoría: queda registrada como unchanged y no suma Actualizados.
 -- -----------------------------------------------------------------------------
+alter table public.pharmacy_catalog_import_job_items
+  drop constraint if exists pharmacy_catalog_import_job_items_action_check;
+alter table public.pharmacy_catalog_import_job_items
+  add constraint pharmacy_catalog_import_job_items_action_check
+  check (action in ('create', 'update', 'unchanged', 'skip', 'error'));
+
 create or replace function public.ff_pharmacy_products_import_batch_v1(
   p_pharmacy_id uuid,
   p_rows jsonb,
@@ -1145,11 +1271,27 @@ declare
   v_new_id uuid;
   v_created integer := 0;
   v_updated integer := 0;
+  v_unchanged integer := 0;
   v_skipped integer := 0;
   v_errors integer := 0;
   v_replayed integer := 0;
   v_error_rows jsonb := '[]'::jsonb;
   v_skip_reason text;
+  v_category_in text;
+  v_cur_name text;
+  v_cur_sku text;
+  v_cur_ean text;
+  v_cur_cn text;
+  v_cur_brand text;
+  v_cur_category text;
+  v_cur_family text;
+  v_cur_desc text;
+  v_cur_price numeric;
+  v_cur_stock integer;
+  v_cur_min_stock integer;
+  v_cur_availability text;
+  v_next_availability text;
+  v_noop boolean;
 begin
   if v_uid is null then
     raise exception 'catalog_import: sesión requerida'
@@ -1229,7 +1371,7 @@ begin
       from public.pharmacy_catalog_import_job_items i
       where i.job_id = v_job_id
         and i.row_index = v_idx
-        and i.action in ('create', 'update', 'skip')
+        and i.action in ('create', 'update', 'unchanged', 'skip')
     ) then
       v_replayed := v_replayed + 1;
       continue;
@@ -1247,6 +1389,7 @@ begin
       v_desc := nullif(btrim(v_row ->> 'description'), '');
       -- Misma regla que la app: sin categoría FF se conserva la familia origen.
       v_category := nullif(btrim(v_row ->> 'category'), '');
+      v_category_in := v_category;
       v_price_provided := coalesce((v_row ->> 'price_provided')::boolean, false);
       v_stock_provided := coalesce((v_row ->> 'stock_provided')::boolean, false);
       v_min_stock_provided :=
@@ -1343,6 +1486,89 @@ begin
       v_category := coalesce(v_category, v_family);
 
       if v_match_id is not null then
+        select
+          p.name, p.sku, p.ean, p.national_code, p.brand, p.category,
+          p.source_family, p.description, p.price, p.stock, p.min_stock,
+          p.availability_status
+        into
+          v_cur_name, v_cur_sku, v_cur_ean, v_cur_cn, v_cur_brand, v_cur_category,
+          v_cur_family, v_cur_desc, v_cur_price, v_cur_stock, v_cur_min_stock,
+          v_cur_availability
+        from public.pharmacy_products p
+        where p.id = v_match_id
+          and p.pharmacy_id = p_pharmacy_id;
+
+        v_next_availability := v_cur_availability;
+        if v_stock_provided and v_stock is not null
+           and v_cur_availability is distinct from 'unavailable' then
+          v_next_availability := case
+            when v_stock > 0 then 'available'
+            else 'on_request'
+          end;
+        end if;
+
+        -- Misma semántica que la vista previa: celda vacía no pisa el valor actual.
+        v_noop :=
+          lower(btrim(coalesce(v_cur_name, ''))) = lower(btrim(coalesce(v_name, '')))
+          and (
+            v_sku is null
+            or lower(btrim(coalesce(v_cur_sku, ''))) = lower(btrim(v_sku))
+          )
+          and (
+            v_ean is null
+            or lower(btrim(coalesce(v_cur_ean, ''))) = lower(btrim(v_ean))
+          )
+          and (
+            v_cn is null
+            or lower(btrim(coalesce(v_cur_cn, ''))) = lower(btrim(v_cn))
+          )
+          and (
+            v_brand is null
+            or lower(btrim(coalesce(v_cur_brand, ''))) = lower(btrim(v_brand))
+          )
+          and (
+            v_category_in is null
+            or lower(btrim(coalesce(v_cur_category, ''))) = lower(btrim(v_category_in))
+          )
+          and (
+            v_family is null
+            or lower(btrim(coalesce(v_cur_family, ''))) = lower(btrim(v_family))
+          )
+          and (
+            v_desc is null
+            or lower(btrim(coalesce(v_cur_desc, ''))) = lower(btrim(v_desc))
+          )
+          and (
+            not v_price_provided
+            or v_price is null
+            or round(coalesce(v_cur_price, 0)::numeric, 2) = round(v_price, 2)
+          )
+          and (
+            not v_stock_provided
+            or v_stock is null
+            or v_cur_stock is not distinct from v_stock
+          )
+          and (
+            not v_min_stock_provided
+            or v_min_stock is null
+            or v_cur_min_stock is not distinct from v_min_stock
+          )
+          and (
+            not v_stock_provided
+            or v_stock is null
+            or v_cur_availability is not distinct from v_next_availability
+          );
+
+        if v_noop then
+          insert into public.pharmacy_catalog_import_job_items
+            (job_id, product_id, row_index, action, payload)
+          values (v_job_id, v_match_id, v_idx, 'unchanged', v_row)
+          on conflict (job_id, row_index) do update
+            set product_id = excluded.product_id,
+                action = excluded.action,
+                payload = excluded.payload;
+          v_unchanged := v_unchanged + 1;
+        else
         update public.pharmacy_products p
         set
           name = v_name,
@@ -1389,6 +1615,7 @@ begin
               action = excluded.action,
               payload = excluded.payload;
         v_updated := v_updated + 1;
+        end if;
       else
         insert into public.pharmacy_products (
           pharmacy_id, sku, ean, national_code, name, description, brand,
@@ -1450,6 +1677,9 @@ begin
     summary = jsonb_build_object(
       'created', coalesce((j.summary ->> 'created')::integer, 0) + v_created,
       'updated', coalesce((j.summary ->> 'updated')::integer, 0) + v_updated,
+      'unchanged', coalesce((j.summary ->> 'unchanged')::integer, 0) + v_unchanged,
+      'processed', coalesce((j.summary ->> 'processed')::integer, 0)
+        + v_created + v_updated + v_unchanged + v_skipped + v_errors,
       'skipped', coalesce((j.summary ->> 'skipped')::integer, 0) + v_skipped,
       'errors', coalesce((j.summary ->> 'errors')::integer, 0) + v_errors,
       'batches', coalesce((j.summary ->> 'batches')::integer, 0) + 1
@@ -1463,6 +1693,7 @@ begin
     'job_id', v_job_id,
     'created', v_created,
     'updated', v_updated,
+    'unchanged', v_unchanged,
     'skipped', v_skipped,
     'errors', v_errors,
     'replayed', v_replayed,
@@ -1605,7 +1836,7 @@ $$;
 comment on function public.ff_pharmacy_products_import_batch_v1(
   uuid, jsonb, uuid, text, boolean
 ) is
-  '157: upsert batch de catálogo. Marca origen importación para el historial.';
+  '157: upsert batch de catálogo. Las coincidencias sin cambios efectivos no escriben el producto y se cuentan como unchanged.';
 
 comment on function public.ff_pharmacy_products_import_revert_v1(uuid) is
   '157: revert suave 090. Registra la reversión como operación nueva de historial.';
