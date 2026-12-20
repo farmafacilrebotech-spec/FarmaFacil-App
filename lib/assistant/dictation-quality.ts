@@ -120,6 +120,14 @@ export function inspectAudioContainer(bytes: Uint8Array): {
   return { ok: false, kind: 'unknown' };
 }
 
+/** El analizador de algunos WebView Android entrega ceros aunque el audio exista. */
+export function isUnmeasuredDictationStats(
+  stats: DictationCaptureStats | null | undefined
+): boolean {
+  if (!stats) return true;
+  return stats.peak === 0 && stats.rms === 0 && stats.voicedMs === 0;
+}
+
 export function assessDictationCapture(input: {
   durationSeconds?: number | null;
   byteLength: number;
@@ -154,7 +162,8 @@ export function assessDictationCapture(input: {
     };
   }
 
-  const stats = input.stats;
+  const stats =
+    input.stats && !isUnmeasuredDictationStats(input.stats) ? input.stats : null;
   if (stats) {
     if (stats.peak < DICTATION_MIN_PEAK || stats.rms < DICTATION_MIN_RMS) {
       return {

@@ -79,6 +79,22 @@ describe('dictation quality', () => {
     if (!ambient.ok) assert.equal(ambient.reason, 'silence');
   });
 
+  it('no trata como silencio un analizador a cero del WebView', () => {
+    const unmeasured = assessDictationCapture({
+      durationSeconds: 2.5,
+      byteLength: 8000,
+      bytes: WEBM_HEADER,
+      stats: {
+        durationSeconds: 2.5,
+        byteLength: 8000,
+        peak: 0,
+        rms: 0,
+        voicedMs: 0,
+      },
+    });
+    assert.equal(unmeasured.ok, true);
+  });
+
   it('acepta una captura con voz suficiente', () => {
     const speech = assessDictationCapture({
       durationSeconds: 2.8,

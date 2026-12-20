@@ -58,6 +58,79 @@ describe('kiosk cart — add / qty / remove / total', () => {
     assert.equal(cartLineSubtotal(0, 4), 0);
   });
 
+  it('B53: un acondicionador y dos bálsamos, y dos acondicionadores sin aclarado', () => {
+    let cart = emptyKioskCart(PHARMACY_A);
+    cart = addOrUpdateCartLine(cart, {
+      productId: PRODUCT_1,
+      name: 'Acondicionador',
+      brand: null,
+      unitPrice: 5.3,
+      stock: 8,
+    });
+    cart = addOrUpdateCartLine(cart, {
+      productId: PRODUCT_2,
+      name: 'Bálsamo corporal',
+      brand: null,
+      unitPrice: 5.3,
+      stock: 6,
+    });
+    cart = addOrUpdateCartLine(cart, {
+      productId: PRODUCT_2,
+      name: 'Bálsamo corporal',
+      brand: null,
+      unitPrice: 5.3,
+      stock: 6,
+    });
+    assert.equal(cartLineSubtotal(cart.lines[0]!.unitPrice, cart.lines[0]!.quantity), 5.3);
+    assert.equal(cartLineSubtotal(cart.lines[1]!.unitPrice, cart.lines[1]!.quantity), 10.6);
+    assert.equal(cartDisplayTotal(cart), 15.9);
+
+    let reverse = emptyKioskCart(PHARMACY_A);
+    reverse = addOrUpdateCartLine(reverse, {
+      productId: PRODUCT_2,
+      name: 'Bálsamo corporal',
+      brand: null,
+      unitPrice: 5.3,
+      stock: 6,
+    });
+    reverse = addOrUpdateCartLine(reverse, {
+      productId: PRODUCT_2,
+      name: 'Bálsamo corporal',
+      brand: null,
+      unitPrice: 5.3,
+      stock: 6,
+    });
+    reverse = addOrUpdateCartLine(reverse, {
+      productId: PRODUCT_1,
+      name: 'Acondicionador',
+      brand: null,
+      unitPrice: 5.3,
+      stock: 8,
+    });
+    assert.equal(cartDisplayTotal(reverse), 15.9);
+
+    let leaveIn = emptyKioskCart(PHARMACY_A);
+    leaveIn = addOrUpdateCartLine(leaveIn, {
+      productId: PRODUCT_1,
+      name: 'Acondicionador sin aclarado',
+      brand: null,
+      unitPrice: 6.6,
+      stock: 14,
+    });
+    leaveIn = addOrUpdateCartLine(leaveIn, {
+      productId: PRODUCT_1,
+      name: 'Acondicionador sin aclarado',
+      brand: null,
+      unitPrice: 6.6,
+      stock: 14,
+    });
+    assert.equal(
+      cartLineSubtotal(leaveIn.lines[0]!.unitPrice, leaveIn.lines[0]!.quantity),
+      13.2
+    );
+    assert.equal(cartDisplayTotal(leaveIn), 13.2);
+  });
+
   it('stock 0 no bloquea el pedido; tope 99; qty 0 elimina', () => {
     let cart = emptyKioskCart(PHARMACY_A);
     cart = addOrUpdateCartLine(cart, {

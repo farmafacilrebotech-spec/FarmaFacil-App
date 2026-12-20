@@ -841,15 +841,18 @@ export function KioskAssistantView({
           </div>
         ) : null}
 
-        {error ? (
-          <p className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-base text-red-700">
-            {error}
-          </p>
-        ) : null}
       </div>
 
       <div className="sticky bottom-0 border-t border-slate-200/80 bg-[#F7F9FA]/95 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-5 lg:px-6">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
+          {error ? (
+            <p
+              className="rounded-2xl bg-red-50 px-4 py-3 text-base text-red-700"
+              role="alert"
+            >
+              {error}
+            </p>
+          ) : null}
           <div className="flex flex-col gap-1.5">
             <button
               type="button"

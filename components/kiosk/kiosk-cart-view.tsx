@@ -407,13 +407,18 @@ export function KioskCartView({ pharmacyName }: { pharmacyName: string }) {
                         <Plus className="h-6 w-6 lg:h-7 lg:w-7" />
                       </button>
                     </div>
-                    <p className="text-xl font-bold text-slate-900 lg:text-2xl">
-                      {isPricePending(line.unitPrice)
-                        ? formatLinePriceLabel(line.unitPrice)
-                        : formatEuro(
-                            cartLineSubtotal(line.unitPrice, line.quantity)
-                          )}
-                    </p>
+                    <div className="text-right">
+                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500 lg:text-sm">
+                        Subtotal
+                      </p>
+                      <p className="text-xl font-bold text-slate-900 lg:text-2xl">
+                        {isPricePending(line.unitPrice)
+                          ? formatLinePriceLabel(line.unitPrice)
+                          : formatEuro(
+                              cartLineSubtotal(line.unitPrice, line.quantity)
+                            )}
+                      </p>
+                    </div>
                   </div>
                 </li>
               ))}
