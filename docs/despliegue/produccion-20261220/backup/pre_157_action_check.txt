@@ -1,0 +1,1 @@
+CHECK ((action = ANY (ARRAY['create'::text, 'update'::text, 'skip'::text, 'error'::text])))

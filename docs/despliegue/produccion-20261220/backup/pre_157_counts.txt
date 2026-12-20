@@ -1,0 +1,4 @@
+pharmacies=2
+products=307
+import_jobs=4
+import_items=206
