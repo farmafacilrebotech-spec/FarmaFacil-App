@@ -11,6 +11,7 @@ export type PharmacyAssistantEntitlementView = {
   entitlement: AssistantEntitlementRecord | null;
   uiState: AssistantCommercialUiState;
   moduleUsable: boolean;
+  personalizedTrialActive: boolean;
 };
 
 /**
@@ -23,6 +24,7 @@ export async function getPharmacyAssistantEntitlement(
     entitlement: null,
     uiState: 'not_contracted',
     moduleUsable: false,
+    personalizedTrialActive: false,
   };
 
   if (!pharmacyId || !/^[0-9a-f-]{36}$/i.test(pharmacyId)) {
@@ -68,9 +70,22 @@ export async function getPharmacyAssistantEntitlement(
     limits: data.limits,
   });
 
+  const { data: trial } = await supabase
+    .from('pharmacy_commercial_trials')
+    .select('trial_plan_sku, status, ends_at')
+    .eq('pharmacy_id', pharmacyId)
+    .eq('trial_plan_sku', 'ai_personalized')
+    .in('status', ['active', 'extended'])
+    .maybeSingle();
+
+  const trialEnds = trial?.ends_at ? Date.parse(String(trial.ends_at)) : NaN;
+  const personalizedTrialActive =
+    Boolean(trial) && (!Number.isFinite(trialEnds) || trialEnds > Date.now());
+
   return {
     entitlement,
     uiState: resolveAssistantCommercialUiState(entitlement),
     moduleUsable: assistantModuleCurrentlyUsable(entitlement),
+    personalizedTrialActive,
   };
 }

@@ -237,6 +237,10 @@ export default async function PharmacyDetailPage({
       kioskAsset={kioskAsset}
       assistantCommercialUiState={assistantEnt.uiState}
       assistantEntitlement={assistantEnt.entitlement}
+      assistantConsultChannelEligible={
+        assistantEnt.uiState === 'contracted_active' ||
+        assistantEnt.personalizedTrialActive
+      }
       assistantUsageRequestCount={assistantUsage?.requestCount ?? 0}
       assistantUsagePeriodYm={assistantUsage?.periodYm ?? ''}
       assistantVoiceDictationEnabled={isAssistantVoiceDictationEnabled()}

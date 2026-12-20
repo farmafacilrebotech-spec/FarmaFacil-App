@@ -5,10 +5,13 @@
 
 /** Palabras de producto / parafarmacia (no bastan verbos genéricos como «tenéis»). */
 const PRODUCT_NOUN_RE =
-  /\b(producto|crema|champ[uú]|protector|solar|hidratante|higiene|bucal|pasta|cepillo|derm|piel|cabello|niñ[oa]s?|infantil|vitamina|complemento|parafarmacia|fps|serum|sérum|gel|loción|locion|desodorante|pañal|panales)\b/i;
+  /\b(producto|productos|crema|champ[uú]|protector|solar|hidratante|higiene|bucal|pasta|cepillo|derm|piel|cabello|niñ[oa]s?|infantil|vitamina|complemento|parafarmacia|fps|serum|sérum|gel|loción|locion|desodorante|pañal|panales|agua|micelar|acondicionador)\b/i;
+
+const BRAND_RE =
+  /\b(vichy|aven[eè]|isdin|roche(?:\s*-?\s*posay)?|cerave|bioderma|eucerin|nuxe|mustela)\b/i;
 
 const SEEK_VERB_RE =
-  /\b(busco|buscar|necesito|quiero|recomend|suger|ten[eé]is|tienen|hay)\b/i;
+  /\b(busco|buscar|necesito|quiero|recomend|suger|ten[eé]is|tienen|hay|mu[eé]strame|mostrar|ense[nñ]a)\b/i;
 
 const STOPWORDS = new Set(
   [
@@ -93,8 +96,10 @@ export function isProductSeekingMessage(text: string): boolean {
   const t = String(text ?? '').trim();
   if (!t) return false;
   if (QUERY_HINTS.some((h) => h.match.test(t))) return true;
+  if (BRAND_RE.test(t)) return true;
   if (PRODUCT_NOUN_RE.test(t) && SEEK_VERB_RE.test(t)) return true;
   if (PRODUCT_NOUN_RE.test(t) && /\b(para|de)\b/i.test(t)) return true;
+  if (/\bagua\s+micelar\b/i.test(t)) return true;
   return false;
 }
 
@@ -123,11 +128,16 @@ export function extractCatalogSearchQueries(text: string): string[] {
     }
   }
 
+  const brand = raw.match(BRAND_RE);
+  if (brand?.[0]) push(brand[0]);
+
   const tokens = tokenizeForSearch(raw).filter((t) => !STOPWORDS.has(t));
+  const brandTokens = tokens.filter((t) => BRAND_RE.test(t));
+  for (const t of brandTokens) push(t);
   if (tokens.length >= 2) {
     push(tokens.slice(0, 3).join(' '));
   }
-  for (const t of tokens.slice(0, 4)) {
+  for (const t of tokens) {
     if (t.length >= 4) push(t);
   }
 

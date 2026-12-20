@@ -78,6 +78,14 @@ describe('assistant entitlement status', () => {
     assert.equal(resolveAssistantCommercialUiState(demo), 'demo_active');
     assert.equal(demo.monthlyRequestLimit, 50);
     assert.equal(demo.pharmacistConsultEnabled, false);
+    const personalized = parseAssistantEntitlementRow({
+      status: 'trial',
+      source: 'addon',
+      ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+      config: { mode: 'demo', pharmacist_consult_enabled: true },
+      limits: { monthly_request_limit: 50 },
+    });
+    assert.equal(personalized.pharmacistConsultEnabled, true);
     assert.equal(
       resolveAssistantCommercialUiState(contracted),
       'contracted_active'

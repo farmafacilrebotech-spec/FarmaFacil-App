@@ -40,20 +40,32 @@ export async function savePharmacyAssistantSettingsAction(input: {
 
   // Nunca incluir pharmacist_consult_enabled: permiso comercial (solo SuperAdmin / trigger DB).
   const supabase = createClient();
-  const { error } = await supabase.from('pharmacy_assistant_settings').upsert(
-    {
-      pharmacy_id: pharmacyId,
-      assistant_name: sanitized.value.assistantName,
-      welcome_message: sanitized.value.welcomeMessage,
-      custom_instructions: sanitized.value.customInstructions,
-      faqs: sanitized.value.faqs,
-      services_info: sanitized.value.servicesInfo,
-      hours_info: sanitized.value.hoursInfo,
-      updated_by: profile.id,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'pharmacy_id' }
-  );
+  const contentPatch = {
+    assistant_name: sanitized.value.assistantName,
+    welcome_message: sanitized.value.welcomeMessage,
+    custom_instructions: sanitized.value.customInstructions,
+    faqs: sanitized.value.faqs,
+    services_info: sanitized.value.servicesInfo,
+    hours_info: sanitized.value.hoursInfo,
+    updated_by: profile.id,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data: existing } = await supabase
+    .from('pharmacy_assistant_settings')
+    .select('pharmacy_id')
+    .eq('pharmacy_id', pharmacyId)
+    .maybeSingle();
+
+  const { error } = existing
+    ? await supabase
+        .from('pharmacy_assistant_settings')
+        .update(contentPatch)
+        .eq('pharmacy_id', pharmacyId)
+    : await supabase.from('pharmacy_assistant_settings').insert({
+        pharmacy_id: pharmacyId,
+        ...contentPatch,
+      });
 
   if (error) {
     console.error('[assistant] save settings', error.message);
