@@ -8,7 +8,70 @@ const PRODUCT_NOUN_RE =
   /\b(producto|crema|champ[uú]|protector|solar|hidratante|higiene|bucal|pasta|cepillo|derm|piel|cabello|niñ[oa]s?|infantil|vitamina|complemento|parafarmacia|fps|serum|sérum|gel|loción|locion|desodorante|pañal|panales)\b/i;
 
 const SEEK_VERB_RE =
-  /\b(busco|buscar|necesito|quiero|recomend|suger|ten[eé]is|tienen|hay)\b/i;
+  /\b(busco|buscar|necesito|quiero|recomend|suger|ten[eé]is|tienen|tienes|hay|venden|vend[eé]is|mu[eé]strame|muestrame)\b/i;
+
+/**
+ * Temas de farmacia que no son una búsqueda de catálogo.
+ * Evita tratar «¿Tenéis horario…?» o «consultar al farmacéutico» como producto.
+ */
+const NON_PRODUCT_TOKENS = new Set(
+  [
+    'horario',
+    'horarios',
+    'hora',
+    'horas',
+    'domingo',
+    'domingos',
+    'lunes',
+    'martes',
+    'miercoles',
+    'jueves',
+    'viernes',
+    'sabado',
+    'pedido',
+    'pedidos',
+    'servicio',
+    'servicios',
+    'direccion',
+    'telefono',
+    'farmacia',
+    'consulta',
+    'consultar',
+    'farmaceutico',
+    'farmaceutica',
+    'mostrador',
+    'farmafacil',
+    'funciona',
+    'casa',
+    'donde',
+    'estamos',
+    'promocion',
+    'promociones',
+    'activa',
+    'activas',
+    'estado',
+    'catalogo',
+    'encontrar',
+    'puedo',
+    'puedes',
+    'vuestro',
+    'vuestra',
+    'abierto',
+    'abierta',
+    'cerrado',
+    'cerrados',
+    'hoy',
+    'manana',
+    'abrir',
+    'abre',
+    'cierran',
+    'cierra',
+    'cuenta',
+    'acceso',
+    'todos',
+    'todas',
+  ].map((w) => w.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase())
+);
 
 const STOPWORDS = new Set(
   [
@@ -89,12 +152,23 @@ const QUERY_HINTS: Array<{ match: RegExp; queries: string[] }> = [
   },
 ];
 
+function namedCatalogTokens(text: string): string[] {
+  return tokenizeForSearch(text).filter(
+    (token) =>
+      token.length >= 4 &&
+      !STOPWORDS.has(token) &&
+      !NON_PRODUCT_TOKENS.has(token)
+  );
+}
+
 export function isProductSeekingMessage(text: string): boolean {
   const t = String(text ?? '').trim();
   if (!t) return false;
   if (QUERY_HINTS.some((h) => h.match.test(t))) return true;
   if (PRODUCT_NOUN_RE.test(t) && SEEK_VERB_RE.test(t)) return true;
   if (PRODUCT_NOUN_RE.test(t) && /\b(para|de)\b/i.test(t)) return true;
+  // Nombre concreto de catálogo: «¿Tenéis agua micelar?» no contiene un sustantivo genérico.
+  if (SEEK_VERB_RE.test(t) && namedCatalogTokens(t).length >= 1) return true;
   return false;
 }
 
@@ -126,6 +200,9 @@ export function extractCatalogSearchQueries(text: string): string[] {
   const tokens = tokenizeForSearch(raw).filter((t) => !STOPWORDS.has(t));
   if (tokens.length >= 2) {
     push(tokens.slice(0, 3).join(' '));
+    // La frase completa acota el catálogo. No ampliar con el primer token genérico
+    // («agua» no debe devolver agua oxigenada cuando se pide agua micelar).
+    return out.slice(0, 3);
   }
   for (const t of tokens.slice(0, 4)) {
     if (t.length >= 4) push(t);

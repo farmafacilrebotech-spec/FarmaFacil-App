@@ -54,7 +54,7 @@ import {
 } from '@/lib/kiosk/assistant/types';
 import { getOrCreateClientTurn } from '@/lib/kiosk/client-turn-state';
 import { endKioskClientPurchaseSession } from '@/lib/kiosk/end-client-purchase-session';
-import { readVisualViewportBox } from '@/lib/kiosk/kiosk-keyboard-inset';
+import { useKioskKeyboardInset } from '@/components/kiosk/use-kiosk-keyboard-inset';
 import { cn } from '@/lib/utils';
 
 function productsMapToRecord(
@@ -132,47 +132,51 @@ export function KioskAssistantView({
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const composerRef = React.useRef<HTMLDivElement | null>(null);
+  const shellRef = React.useRef<HTMLDivElement | null>(null);
   const deliveredIdsRef = React.useRef<Set<string>>(new Set());
-  const [viewportBox, setViewportBox] = React.useState({
-    height: 0,
-    offsetTop: 0,
-  });
+  const [composerFocused, setComposerFocused] = React.useState(false);
+  const keyboardLayout = useKioskKeyboardInset(composerFocused);
+  const keyboardOpen = keyboardLayout.keyboardOpen;
 
-  React.useEffect(() => {
-    const update = () => {
-      const visual = window.visualViewport;
-      setViewportBox(
-        readVisualViewportBox(
-          window.innerHeight,
-          visual
-            ? { height: visual.height, offsetTop: visual.offsetTop }
-            : null
-        )
-      );
-    };
-    update();
-    window.addEventListener('resize', update);
-    window.visualViewport?.addEventListener('resize', update);
-    window.visualViewport?.addEventListener('scroll', update);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.visualViewport?.removeEventListener('resize', update);
-      window.visualViewport?.removeEventListener('scroll', update);
-    };
+  const syncComposerFocus = React.useCallback(() => {
+    const active = document.activeElement;
+    const root = shellRef.current;
+    const focused = Boolean(
+      active &&
+        root?.contains(active) &&
+        (active instanceof HTMLTextAreaElement ||
+          active instanceof HTMLInputElement)
+    );
+    setComposerFocused(focused);
   }, []);
 
   const keepComposerVisible = React.useCallback(() => {
+    setComposerFocused(true);
     window.setTimeout(() => {
-      composerRef.current?.scrollIntoView({
-        block: 'end',
-        inline: 'nearest',
-      });
       inputRef.current?.scrollIntoView({
         block: 'nearest',
         inline: 'nearest',
       });
+      composerRef.current?.scrollIntoView({
+        block: 'end',
+        inline: 'nearest',
+      });
     }, 80);
   }, []);
+
+  const releaseComposerFocus = React.useCallback(() => {
+    window.setTimeout(() => {
+      syncComposerFocus();
+    }, 160);
+  }, [syncComposerFocus]);
+
+  React.useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    const maxHeight = keyboardOpen ? 132 : 176;
+    input.style.height = `${Math.min(Math.max(input.scrollHeight, keyboardOpen ? 88 : 104), maxHeight)}px`;
+  }, [draft, keyboardOpen]);
 
   /**
    * Decisión 02/12/2026: el kiosko no abre consulta digital.
@@ -662,15 +666,21 @@ export function KioskAssistantView({
 
   return (
     <div
+      ref={shellRef}
       className="flex min-h-[100dvh] flex-col overflow-hidden bg-[#F7F9FA]"
+      onFocusCapture={syncComposerFocus}
+      onBlurCapture={releaseComposerFocus}
       style={
-        viewportBox.height
+        keyboardLayout.height
           ? {
-              height: viewportBox.height,
-              maxHeight: viewportBox.height,
-              transform: viewportBox.offsetTop
-                ? `translateY(${viewportBox.offsetTop}px)`
-                : undefined,
+              position: 'fixed',
+              left: 0,
+              right: 0,
+              top: keyboardLayout.offsetTop,
+              height: keyboardLayout.height,
+              maxHeight: keyboardLayout.height,
+              // min-h-[100dvh] no puede impedir el recorte del teclado.
+              minHeight: keyboardLayout.height,
             }
           : undefined
       }
@@ -911,28 +921,30 @@ export function KioskAssistantView({
               {error}
             </p>
           ) : null}
-          <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              disabled={sending || consultSending}
-              onClick={openConsultComposer}
-              className="inline-flex h-16 items-center gap-2 self-stretch rounded-2xl bg-[#0B0B0B] px-5 text-lg font-semibold text-white active:scale-[0.99] disabled:opacity-60 sm:h-[4.5rem] sm:self-start sm:text-xl"
-            >
-              {digitalConsultEnabled ? (
-                <Stethoscope className="h-5 w-5" />
-              ) : (
-                <Store className="h-5 w-5" />
-              )}
-              {digitalConsultEnabled
-                ? 'Consultar al farmacéutico'
-                : 'Acércate al mostrador'}
-            </button>
-            <p className="max-w-xl text-xs leading-snug text-slate-500 sm:text-sm">
-              {digitalConsultEnabled
-                ? 'Envía una consulta breve al equipo de la farmacia. No se comparte el historial del chat.'
-                : 'La consulta digital no está disponible. Acércate al mostrador para atención farmacéutica.'}
-            </p>
-          </div>
+          {keyboardOpen ? null : (
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                disabled={sending || consultSending}
+                onClick={openConsultComposer}
+                className="inline-flex h-16 items-center gap-2 self-stretch rounded-2xl bg-[#0B0B0B] px-5 text-lg font-semibold text-white active:scale-[0.99] disabled:opacity-60 sm:h-[4.5rem] sm:self-start sm:text-xl"
+              >
+                {digitalConsultEnabled ? (
+                  <Stethoscope className="h-5 w-5" />
+                ) : (
+                  <Store className="h-5 w-5" />
+                )}
+                {digitalConsultEnabled
+                  ? 'Consultar al farmacéutico'
+                  : 'Acércate al mostrador'}
+              </button>
+              <p className="max-w-xl text-xs leading-snug text-slate-500 sm:text-sm">
+                {digitalConsultEnabled
+                  ? 'Envía una consulta breve al equipo de la farmacia. No se comparte el historial del chat.'
+                  : 'La consulta digital no está disponible. Acércate al mostrador para atención farmacéutica.'}
+              </p>
+            </div>
+          )}
 
           <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:gap-3">
             {voiceEnabled ? (
@@ -969,6 +981,7 @@ export function KioskAssistantView({
                   setDraft(e.target.value);
                 }}
                 onFocus={keepComposerVisible}
+                onBlur={releaseComposerFocus}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -981,10 +994,12 @@ export function KioskAssistantView({
                     : 'Escribe tu consulta…'
                 }
                 className={cn(
-                  'flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-4 text-xl text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:text-2xl',
-                  voiceEnabled
-                    ? 'min-h-[5rem] sm:min-h-[5.5rem]'
-                    : 'min-h-[6.5rem] sm:min-h-[7.25rem]'
+                  'flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-white px-4 py-4 text-xl text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:text-2xl',
+                  keyboardOpen
+                    ? 'min-h-[5.5rem] max-h-[8.25rem]'
+                    : voiceEnabled
+                      ? 'min-h-[5rem] sm:min-h-[5.5rem]'
+                      : 'min-h-[6.5rem] sm:min-h-[7.25rem]'
                 )}
               />
               <button
@@ -1007,11 +1022,13 @@ export function KioskAssistantView({
             </div>
           </form>
 
-          <p className="flex items-start gap-2 text-xs leading-snug text-slate-500 sm:text-sm">
-            <MessageCircleHeart className="mt-0.5 h-4 w-4 shrink-0 text-[#1a9a9d]" />
-            Orientación general: no sustituye al profesional sanitario. Ante
-            dudas clínicas o urgencias, consulta al farmacéutico o a urgencias.
-          </p>
+          {keyboardOpen ? null : (
+            <p className="flex items-start gap-2 text-xs leading-snug text-slate-500 sm:text-sm">
+              <MessageCircleHeart className="mt-0.5 h-4 w-4 shrink-0 text-[#1a9a9d]" />
+              Orientación general: no sustituye al profesional sanitario. Ante
+              dudas clínicas o urgencias, consulta al farmacéutico o a urgencias.
+            </p>
+          )}
         </div>
       </div>
     </div>

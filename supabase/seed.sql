@@ -135,7 +135,9 @@ INNER JOIN public.permissions p ON p.key IN (
   'branding.view',
   'settings.view',
   'entrypoints.view',
-  'activity.view'
+  'activity.view',
+  'orders.view',
+  'orders.manage'
 )
 WHERE r.key = 'STAFF'
 ON CONFLICT DO NOTHING;
