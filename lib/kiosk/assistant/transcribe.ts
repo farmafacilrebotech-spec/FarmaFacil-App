@@ -1,5 +1,8 @@
 import { getAssistantOpenAiConfig } from '@/lib/kiosk/assistant/config';
-import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
+import {
+  isAssistantVoiceDictationEnabled,
+  isKioskAssistantVoiceDictationEnabled,
+} from '@/lib/assistant/channels';
 import type { AssistantChannel } from '@/lib/assistant/channels';
 import {
   DICTATION_UNHEARD_MESSAGE,
@@ -44,7 +47,11 @@ export async function transcribeAssistantAudio(input: {
   durationSeconds?: number;
   captureStats?: DictationCaptureStats | null;
 }): Promise<TranscribeResult> {
-  if (!isAssistantVoiceDictationEnabled()) {
+  const dictationEnabled =
+    input.channel === 'kiosk'
+      ? isKioskAssistantVoiceDictationEnabled()
+      : isAssistantVoiceDictationEnabled();
+  if (!dictationEnabled) {
     return {
       ok: false,
       code: 'feature_disabled',

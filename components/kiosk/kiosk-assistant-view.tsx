@@ -54,6 +54,7 @@ import {
 } from '@/lib/kiosk/assistant/types';
 import { getOrCreateClientTurn } from '@/lib/kiosk/client-turn-state';
 import { endKioskClientPurchaseSession } from '@/lib/kiosk/end-client-purchase-session';
+import { readVisualViewportBox } from '@/lib/kiosk/kiosk-keyboard-inset';
 import { cn } from '@/lib/utils';
 
 function productsMapToRecord(
@@ -100,7 +101,7 @@ export function KioskAssistantView({
   mode?: 'demo' | 'trial_personalized' | 'contracted';
   /** CONTRATADO + permiso comercial: habilita envío digital. */
   pharmacistConsultEnabled?: boolean;
-  /** Dictado STT; off hasta ASSISTANT_VOICE_DICTATION. */
+  /** Dictado STT del kiosko; off salvo ASSISTANT_KIOSK_VOICE_DICTATION. */
   voiceEnabled?: boolean;
   sessionBinding: AssistantConversationBinding;
 }) {
@@ -130,7 +131,48 @@ export function KioskAssistantView({
   const lastActivityAt = React.useRef(Date.now());
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = React.useRef<HTMLDivElement | null>(null);
   const deliveredIdsRef = React.useRef<Set<string>>(new Set());
+  const [viewportBox, setViewportBox] = React.useState({
+    height: 0,
+    offsetTop: 0,
+  });
+
+  React.useEffect(() => {
+    const update = () => {
+      const visual = window.visualViewport;
+      setViewportBox(
+        readVisualViewportBox(
+          window.innerHeight,
+          visual
+            ? { height: visual.height, offsetTop: visual.offsetTop }
+            : null
+        )
+      );
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
+    };
+  }, []);
+
+  const keepComposerVisible = React.useCallback(() => {
+    window.setTimeout(() => {
+      composerRef.current?.scrollIntoView({
+        block: 'end',
+        inline: 'nearest',
+      });
+      inputRef.current?.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+      });
+    }, 80);
+  }, []);
 
   /**
    * Decisión 02/12/2026: el kiosko no abre consulta digital.
@@ -619,7 +661,20 @@ export function KioskAssistantView({
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#F7F9FA]">
+    <div
+      className="flex min-h-[100dvh] flex-col overflow-hidden bg-[#F7F9FA]"
+      style={
+        viewportBox.height
+          ? {
+              height: viewportBox.height,
+              maxHeight: viewportBox.height,
+              transform: viewportBox.offsetTop
+                ? `translateY(${viewportBox.offsetTop}px)`
+                : undefined,
+            }
+          : undefined
+      }
+    >
       <header className="sticky top-0 z-20 border-b border-[#1ABBB3]/25 bg-[#1ABBB3] px-4 pb-4 pt-4 text-white shadow-md sm:px-6 lg:px-8 lg:pb-5 lg:pt-5">
         <div className="mx-auto flex w-full max-w-5xl items-center gap-3 lg:gap-4">
           <Link
@@ -843,7 +898,10 @@ export function KioskAssistantView({
 
       </div>
 
-      <div className="sticky bottom-0 border-t border-slate-200/80 bg-[#F7F9FA]/95 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-5 lg:px-6">
+      <div
+        ref={composerRef}
+        className="sticky bottom-0 border-t border-slate-200/80 bg-[#F7F9FA]/95 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-5 lg:px-6"
+      >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
           {error ? (
             <p
@@ -902,7 +960,7 @@ export function KioskAssistantView({
               <textarea
                 id="kiosk-assistant-input"
                 ref={inputRef}
-                rows={2}
+                rows={voiceEnabled ? 2 : 3}
                 value={draft}
                 maxLength={ASSISTANT_MAX_USER_CHARS}
                 disabled={sending}
@@ -910,19 +968,34 @@ export function KioskAssistantView({
                   touchActivity();
                   setDraft(e.target.value);
                 }}
+                onFocus={keepComposerVisible}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     void sendMessage(draft);
                   }
                 }}
-                placeholder="Escribe tu consulta… (revisa el dictado antes de enviar)"
-                className="min-h-[5rem] flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-4 text-xl text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:min-h-[5.5rem] sm:text-2xl"
+                placeholder={
+                  voiceEnabled
+                    ? 'Escribe tu consulta… (revisa el dictado antes de enviar)'
+                    : 'Escribe tu consulta…'
+                }
+                className={cn(
+                  'flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-4 text-xl text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:text-2xl',
+                  voiceEnabled
+                    ? 'min-h-[5rem] sm:min-h-[5.5rem]'
+                    : 'min-h-[6.5rem] sm:min-h-[7.25rem]'
+                )}
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
-                className="flex h-[5rem] w-[5rem] shrink-0 items-center justify-center rounded-2xl bg-[#1ABBB3] text-white shadow-md active:scale-95 disabled:opacity-50 sm:h-[5.5rem] sm:w-[5.5rem]"
+                className={cn(
+                  'flex shrink-0 items-center justify-center rounded-2xl bg-[#1ABBB3] text-white shadow-md active:scale-95 disabled:opacity-50',
+                  voiceEnabled
+                    ? 'h-[5rem] w-[5rem] sm:h-[5.5rem] sm:w-[5.5rem]'
+                    : 'h-[6.5rem] w-[6.5rem] sm:h-[7.25rem] sm:w-[7.25rem]'
+                )}
                 aria-label="Enviar"
               >
                 {sending ? (

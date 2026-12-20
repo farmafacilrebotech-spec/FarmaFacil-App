@@ -1,6 +1,6 @@
 'use server';
 
-import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
+import { isKioskAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
 import type { DictationCaptureStats } from '@/lib/assistant/dictation-quality';
 import { transcribeAssistantAudio } from '@/lib/kiosk/assistant/transcribe';
 import { requireValidKioskDeviceSession } from '@/lib/kiosk/device-session';
@@ -11,7 +11,7 @@ export async function transcribeKioskAssistantAudioAction(input: {
   durationSeconds?: number;
   captureStats?: DictationCaptureStats | null;
 }) {
-  if (!isAssistantVoiceDictationEnabled()) {
+  if (!isKioskAssistantVoiceDictationEnabled()) {
     return {
       ok: false as const,
       code: 'feature_disabled' as const,

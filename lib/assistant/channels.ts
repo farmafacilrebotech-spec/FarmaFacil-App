@@ -37,3 +37,15 @@ export function isAssistantVoiceDictationEnabled(
   const raw = (env.ASSISTANT_VOICE_DICTATION ?? '').trim().toLowerCase();
   return raw === '1' || raw === 'true' || raw === 'on';
 }
+
+/**
+ * Dictado del kiosko. Apagado por defecto para poder recuperarlo más adelante
+ * sin retirar el código. El área cliente sigue usando ASSISTANT_VOICE_DICTATION.
+ */
+export function isKioskAssistantVoiceDictationEnabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  if (!isAssistantVoiceDictationEnabled(env)) return false;
+  const raw = (env.ASSISTANT_KIOSK_VOICE_DICTATION ?? '').trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'on';
+}

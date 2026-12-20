@@ -5,6 +5,7 @@ import {
   isAssistantChannel,
   isAssistantVoiceDictationEnabled,
   isCustomerAssistantWebEnabled,
+  isKioskAssistantVoiceDictationEnabled,
 } from './channels.ts';
 
 describe('assistant channels', () => {
@@ -42,6 +43,32 @@ describe('assistant channels', () => {
     assert.equal(
       isAssistantVoiceDictationEnabled({ ASSISTANT_VOICE_DICTATION: 'on' }),
       true
+    );
+  });
+
+  it('el dictado del kiosko permanece apagado aunque el área cliente lo tenga activo', () => {
+    assert.equal(
+      isKioskAssistantVoiceDictationEnabled({
+        ASSISTANT_VOICE_DICTATION: 'on',
+      }),
+      false
+    );
+    assert.equal(
+      isAssistantVoiceDictationEnabled({ ASSISTANT_VOICE_DICTATION: 'on' }),
+      true
+    );
+    assert.equal(
+      isKioskAssistantVoiceDictationEnabled({
+        ASSISTANT_VOICE_DICTATION: 'on',
+        ASSISTANT_KIOSK_VOICE_DICTATION: 'on',
+      }),
+      true
+    );
+    assert.equal(
+      isKioskAssistantVoiceDictationEnabled({
+        ASSISTANT_KIOSK_VOICE_DICTATION: 'on',
+      }),
+      false
     );
   });
 });
