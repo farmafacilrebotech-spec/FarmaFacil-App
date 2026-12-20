@@ -93,6 +93,11 @@ export type PharmacyOrderSummary = {
   originSurface?: string | null;
   /** Clase de dispositivo al crear (122). null = histórico desconocido. */
   originDeviceClass?: string | null;
+  /** Responsable interno (158). null = sin asignar. No se expone al cliente. */
+  assignedTo?: string | null;
+  assignedAt?: string | null;
+  assignedBy?: string | null;
+  assigneeName?: string | null;
 };
 
 export type OrderLineAvailabilityStatus =

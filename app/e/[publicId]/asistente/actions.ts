@@ -6,6 +6,8 @@ import { isCustomerAssistantWebEnabled } from '@/lib/assistant/channels';
 import { customerAssistantAvailabilityMessage } from '@/lib/assistant/customer-availability';
 import { transcribeAssistantAudio } from '@/lib/kiosk/assistant/transcribe';
 import { getCustomerProfile } from '@/lib/customer/queries';
+import { loadPharmacyPublicContext } from '@/lib/assistant/load-pharmacy-public-context';
+import { describePharmacyHours } from '@/lib/assistant/pharmacy-hours';
 
 export async function getCustomerAssistantStatusAction(publicId: string) {
   if (!isCustomerAssistantWebEnabled()) {
@@ -20,9 +22,16 @@ export async function getCustomerAssistantStatusAction(publicId: string) {
     getCustomerProfile(),
   ]);
   if (!runtime.ok) return runtime;
+  const publicContext = await loadPharmacyPublicContext(
+    runtime.context.pharmacyId
+  );
   return {
     ...runtime,
     customerAuthenticated: customer.ok === true,
+    hours: describePharmacyHours({
+      schedule: publicContext?.schedule ?? null,
+      timezone: publicContext?.timezone ?? 'Europe/Madrid',
+    }),
   };
 }
 

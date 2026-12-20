@@ -21,6 +21,22 @@ describe('product intent', () => {
       isProductSeekingMessage('¿Qué horario tenéis los domingos?'),
       false
     );
+    assert.equal(isProductSeekingMessage('Vichy'), true);
+    assert.equal(
+      isProductSeekingMessage('Muéstrame todos los productos de Vichy'),
+      true
+    );
+    assert.equal(isProductSeekingMessage('crema de Avène'), true);
+    assert.equal(isProductSeekingMessage('ISDIN'), true);
+    assert.equal(isProductSeekingMessage('La Roche-Posay'), true);
+    assert.equal(isProductSeekingMessage('agua micelar'), true);
+  });
+
+  it('prioriza la marca en la consulta de catálogo', () => {
+    const qs = extractCatalogSearchQueries(
+      'Muéstrame todos los productos de Vichy'
+    );
+    assert.equal(qs[0]?.toLowerCase().includes('vichy'), true);
   });
 
   it('extrae consultas literales sin comodines SQL', () => {

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { PortfolioIntakeForm } from '@/components/cartera/portfolio-intake-form';
+import { CarteraSheetWorkbook } from '@/components/cartera/sheet-workbook';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { canManagePortfolio, listPortfolioAccounts } from '@/lib/cartera/queries';
@@ -114,6 +115,8 @@ export default async function CarteraPage({
           </tbody>
         </table>
       </div>
+
+      <CarteraSheetWorkbook />
 
       <section className="space-y-3 rounded-lg border p-4">
         <h2 className="text-base font-semibold">Registrar una solicitud de prueba</h2>

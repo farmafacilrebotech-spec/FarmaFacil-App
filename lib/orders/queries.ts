@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { requireOrdersView } from '@/lib/orders/authz';
+import { listPharmacyOrderAssignments } from '@/lib/orders/assignment';
 import type {
   OrderLineAvailabilityStatus,
   OrderSource,
@@ -28,6 +29,9 @@ type OrderRow = {
   customer_profile_id?: string | null;
   origin_surface?: string | null;
   origin_device_class?: string | null;
+  assigned_to?: string | null;
+  assigned_at?: string | null;
+  assigned_by?: string | null;
   amount_confirmed_at?: string | null;
   amount_confirmed_by?: string | null;
   lines_valued_at?: string | null;
@@ -89,6 +93,13 @@ const ORDER_SELECT_FULL = `
   quote_legacy_total_only
 `;
 
+const ORDER_SELECT_ASSIGN = `
+  ${ORDER_SELECT_FULL},
+  assigned_to,
+  assigned_at,
+  assigned_by
+`;
+
 const ORDER_SELECT_R3 = `
   ${ORDER_SELECT_WITH_AMOUNT},
   lines_valued_at,
@@ -136,6 +147,10 @@ function mapOrder(row: OrderRow): PharmacyOrderSummary {
     customerProfileId: row.customer_profile_id ?? null,
     originSurface: row.origin_surface ?? null,
     originDeviceClass: row.origin_device_class ?? null,
+    assignedTo: row.assigned_to ?? null,
+    assignedAt: row.assigned_at ?? null,
+    assignedBy: row.assigned_by ?? null,
+    assigneeName: null,
     amountConfirmedAt: row.amount_confirmed_at ?? null,
     amountConfirmedBy: row.amount_confirmed_by ?? null,
     linesValuedAt: row.lines_valued_at ?? null,
@@ -176,6 +191,9 @@ function isMissingOptionalColumnError(message: string): boolean {
     m.includes('priced_by') ||
     m.includes('price_pending') ||
     m.includes('returned_quantity') ||
+    m.includes('assigned_to') ||
+    m.includes('assigned_at') ||
+    m.includes('assigned_by') ||
     (m.includes('column') && m.includes('does not exist'))
   );
 }
@@ -252,7 +270,10 @@ export async function listPharmacyOrders(
     return q;
   };
 
-  let { data, error } = await run(ORDER_SELECT_FULL);
+  let { data, error } = await run(ORDER_SELECT_ASSIGN);
+  if (error && isMissingOptionalColumnError(error.message)) {
+    ({ data, error } = await run(ORDER_SELECT_FULL));
+  }
   if (error && isMissingOptionalColumnError(error.message)) {
     ({ data, error } = await run(ORDER_SELECT_R3));
   }
@@ -274,10 +295,41 @@ export async function listPharmacyOrders(
     return { ok: false, error: 'No se han podido cargar los pedidos.' };
   }
 
+  const orders = ((data as OrderRow[] | null) ?? []).map(mapOrder);
   return {
     ok: true,
-    orders: ((data as OrderRow[] | null) ?? []).map(mapOrder),
+    orders: await attachAssignmentLabels(pharmacyId, orders),
   };
+}
+
+async function attachAssignmentLabels<T extends PharmacyOrderSummary>(
+  pharmacyId: string,
+  orders: T[]
+): Promise<T[]> {
+  const listed = await listPharmacyOrderAssignments(pharmacyId);
+  if (!listed.ok) return orders;
+  const byOrder = new Map(
+    listed.assignments.map((row) => [row.orderId, row] as const)
+  );
+  return orders.map((order) => {
+    const assignment = byOrder.get(order.id);
+    if (!assignment) {
+      return {
+        ...order,
+        assignedTo: order.assignedTo ?? null,
+        assignedAt: order.assignedAt ?? null,
+        assignedBy: order.assignedBy ?? null,
+        assigneeName: order.assigneeName ?? null,
+      };
+    }
+    return {
+      ...order,
+      assignedTo: assignment.assignedTo,
+      assignedAt: assignment.assignedAt,
+      assignedBy: assignment.assignedBy,
+      assigneeName: assignment.assigneeName,
+    };
+  });
 }
 
 export async function getPharmacyOrderDetail(
@@ -331,6 +383,7 @@ export async function getPharmacyOrderDetail(
     `;
 
   const orderSelects = [
+    ORDER_SELECT_ASSIGN,
     ORDER_SELECT_FULL,
     ORDER_SELECT_ORIGIN,
     ORDER_SELECT_R3,
@@ -419,10 +472,14 @@ export async function getPharmacyOrderDetail(
     })),
   }));
 
+  const [order] = await attachAssignmentLabels(pharmacyId, [
+    mapOrder(orderRow as OrderRow),
+  ]);
+
   return {
     ok: true,
     order: {
-      ...mapOrder(orderRow as OrderRow),
+      ...order,
       items,
       returns,
     },

@@ -25,6 +25,7 @@ import {
 import { LIVE_REFRESH_INTERVALS } from '@/lib/ui/live-refresh';
 import { unlockNotificationAudio } from '@/lib/ui/notification-chime';
 import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
+import type { PharmacyHoursAvailability } from '@/lib/assistant/pharmacy-hours';
 import { cn } from '@/lib/utils';
 
 function formatWhen(iso: string): string {
@@ -63,12 +64,16 @@ export function CustomerConsultsLiveList({
   initialConsults,
   initialError,
   requiresAccount,
+  canCreateNew = true,
+  hours = null,
 }: {
   publicId: string;
   pharmacyName?: string | null;
   initialConsults: PharmacistConsultSummary[];
   initialError: string | null;
   requiresAccount?: boolean;
+  canCreateNew?: boolean;
+  hours?: PharmacyHoursAvailability | null;
 }) {
   const [consults, setConsults] = React.useState(initialConsults);
   const [error, setError] = React.useState<string | null>(initialError);
@@ -416,22 +421,32 @@ export function CustomerConsultsLiveList({
             Comunicación directa con {pharmacyLabel}. Distinto del asistente
             virtual: aquí responde un profesional de la farmacia.
           </p>
+          {hours ? (
+            <p className="mt-1 text-xs font-medium text-slate-700">
+              {hours.statusLabel}
+              {hours.scheduleText ? ` · ${hours.scheduleText}` : ''}
+            </p>
+          ) : null}
           <p className="mt-1 text-xs text-slate-500">
-            Tu farmacia responderá a tu consulta en cuanto pueda atenderte. Este
-            servicio no es de atención urgente.
+            {canCreateNew
+              ? (hours?.consultHint ??
+                'Tu farmacia responderá a tu consulta en cuanto pueda atenderte. Este servicio no es de atención urgente.')
+              : 'Puedes consultar el historial y seguir las consultas pendientes. Las nuevas consultas no están disponibles ahora.'}
           </p>
         </div>
-        <Button
-          type="button"
-          className="w-full bg-[#1ABBB3] text-white hover:bg-[#0B6F6A] sm:w-auto"
-          onClick={() => {
-            setNewOpen(true);
-            setError(null);
-          }}
-        >
-          <Plus className="mr-2 h-4 w-4" aria-hidden />
-          Nueva consulta al farmacéutico
-        </Button>
+        {canCreateNew ? (
+          <Button
+            type="button"
+            className="w-full bg-[#1ABBB3] text-white hover:bg-[#0B6F6A] sm:w-auto"
+            onClick={() => {
+              setNewOpen(true);
+              setError(null);
+            }}
+          >
+            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            Nueva consulta al farmacéutico
+          </Button>
+        ) : null}
       </header>
 
       {newOpen ? (
