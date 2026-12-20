@@ -1,6 +1,15 @@
 import { getAssistantOpenAiConfig } from '@/lib/kiosk/assistant/config';
 import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
 import type { AssistantChannel } from '@/lib/assistant/channels';
+import {
+  DICTATION_UNHEARD_MESSAGE,
+  DICTATION_WHISPER_LANGUAGE,
+  DICTATION_WHISPER_PROMPT,
+  acceptDictationTranscript,
+  assessDictationCapture,
+  normalizeDictationCaptureStats,
+  type DictationCaptureStats,
+} from '@/lib/assistant/dictation-quality';
 import { createClient } from '@/lib/supabase/server';
 
 const MAX_AUDIO_BYTES = 2_500_000; // ~2.5 MB en memoria; no se persiste
@@ -15,6 +24,7 @@ export type TranscribeResult =
         | 'config_missing'
         | 'invalid_audio'
         | 'too_long'
+        | 'unheard'
         | 'provider_error'
         | 'timeout'
         | 'not_authorized';
@@ -23,7 +33,7 @@ export type TranscribeResult =
 
 /**
  * Transcribe audio en memoria (Whisper). No guarda el Blob ni el audio.
- * No llama al proveedor si falta clave o flag de dictado.
+ * No llama al proveedor si falta clave, flag de dictado o la captura es insuficiente.
  * Las llamadas de pago requieren autorización + ASSISTANT_VOICE_DICTATION=on.
  */
 export async function transcribeAssistantAudio(input: {
@@ -32,6 +42,7 @@ export async function transcribeAssistantAudio(input: {
   audioBase64: string;
   mimeType: string;
   durationSeconds?: number;
+  captureStats?: DictationCaptureStats | null;
 }): Promise<TranscribeResult> {
   if (!isAssistantVoiceDictationEnabled()) {
     return {
@@ -59,8 +70,8 @@ export async function transcribeAssistantAudio(input: {
   if (!b64 || b64.length < 32) {
     return {
       ok: false,
-      code: 'invalid_audio',
-      message: 'No se ha recibido audio válido.',
+      code: 'unheard',
+      message: DICTATION_UNHEARD_MESSAGE,
     };
   }
 
@@ -77,13 +88,33 @@ export async function transcribeAssistantAudio(input: {
   if (bytes.length === 0 || bytes.length > MAX_AUDIO_BYTES) {
     return {
       ok: false,
-      code: 'invalid_audio',
-      message: 'El audio es demasiado grande o está vacío.',
+      code: bytes.length === 0 ? 'unheard' : 'invalid_audio',
+      message:
+        bytes.length === 0
+          ? DICTATION_UNHEARD_MESSAGE
+          : 'El audio es demasiado grande o está vacío.',
+    };
+  }
+
+  const stats = normalizeDictationCaptureStats(input.captureStats ?? null);
+  const capture = assessDictationCapture({
+    durationSeconds: duration,
+    byteLength: bytes.length,
+    bytes,
+    stats,
+  });
+  if (!capture.ok) {
+    bytes.fill(0);
+    return {
+      ok: false,
+      code: 'unheard',
+      message: capture.message,
     };
   }
 
   const config = getAssistantOpenAiConfig();
   if (!config.ok) {
+    bytes.fill(0);
     console.error(
       '[assistant/stt] config_missing: OPENAI_API_KEY ausente en el entorno'
     );
@@ -101,7 +132,8 @@ export async function transcribeAssistantAudio(input: {
   const blob = new Blob([bytes], { type: mime });
   form.append('file', blob, `dictation.${ext}`);
   form.append('model', 'whisper-1');
-  form.append('language', 'es');
+  form.append('language', DICTATION_WHISPER_LANGUAGE);
+  form.append('prompt', DICTATION_WHISPER_PROMPT);
   form.append('response_format', 'json');
 
   const controller = new AbortController();
@@ -126,16 +158,16 @@ export async function transcribeAssistantAudio(input: {
       };
     }
     const json = (await res.json()) as { text?: string };
-    const text = String(json.text ?? '').trim();
-    if (!text) {
+    const accepted = acceptDictationTranscript(String(json.text ?? ''));
+    if (!accepted.ok) {
       return {
         ok: false,
-        code: 'provider_error',
-        message: 'No se ha entendido el audio. Prueba de nuevo o escribe.',
+        code: 'unheard',
+        message: accepted.message,
       };
     }
 
-    // Metering opcional (mig. 119); no bloquea si falta.
+    // Metering solo si el dictado ha producido un texto usable.
     if (input.publicId && duration != null && duration > 0) {
       try {
         const supabase = createClient();
@@ -149,7 +181,7 @@ export async function transcribeAssistantAudio(input: {
       }
     }
 
-    return { ok: true, text, durationSeconds: duration };
+    return { ok: true, text: accepted.text, durationSeconds: duration };
   } catch (err) {
     const aborted =
       err instanceof Error &&
@@ -169,7 +201,6 @@ export async function transcribeAssistantAudio(input: {
     };
   } finally {
     clearTimeout(timer);
-    // No retener buffer
     bytes.fill(0);
   }
 }

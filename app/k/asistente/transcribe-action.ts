@@ -1,6 +1,7 @@
 'use server';
 
 import { isAssistantVoiceDictationEnabled } from '@/lib/assistant/channels';
+import type { DictationCaptureStats } from '@/lib/assistant/dictation-quality';
 import { transcribeAssistantAudio } from '@/lib/kiosk/assistant/transcribe';
 import { requireValidKioskDeviceSession } from '@/lib/kiosk/device-session';
 
@@ -8,6 +9,7 @@ export async function transcribeKioskAssistantAudioAction(input: {
   audioBase64: string;
   mimeType: string;
   durationSeconds?: number;
+  captureStats?: DictationCaptureStats | null;
 }) {
   if (!isAssistantVoiceDictationEnabled()) {
     return {
@@ -30,5 +32,6 @@ export async function transcribeKioskAssistantAudioAction(input: {
     audioBase64: input.audioBase64,
     mimeType: input.mimeType,
     durationSeconds: input.durationSeconds,
+    captureStats: input.captureStats,
   });
 }

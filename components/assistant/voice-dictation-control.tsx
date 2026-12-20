@@ -3,14 +3,24 @@
 import * as React from 'react';
 import { Loader2, Mic, Square } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  DICTATION_MIN_PEAK,
+  DICTATION_MIN_RMS,
+  DICTATION_UNHEARD_MESSAGE,
+  assessDictationCapture,
+  type DictationCaptureStats,
+} from '@/lib/assistant/dictation-quality';
 
 const MAX_MS = 45_000;
 
 function pickMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return '';
-  // Safari / iOS WebView: preferir mp4/aac antes que webm.
+  // Android WebView / Chromium: webm/opus. Safari / iOS: mp4/aac.
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-  const safariLike = /iPhone|iPad|Macintosh/.test(ua) && /Safari/.test(ua);
+  const safariLike =
+    /iPhone|iPad|Macintosh/.test(ua) &&
+    /Safari/.test(ua) &&
+    !/Chrome|Chromium|CriOS|Edg/.test(ua);
   const candidates = safariLike
     ? ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm']
     : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
@@ -30,6 +40,74 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(binary);
 }
 
+type LevelMonitor = {
+  stop: () => DictationCaptureStats;
+};
+
+function startLevelMonitor(stream: MediaStream): LevelMonitor | null {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return null;
+  const context = new AudioCtx();
+  const source = context.createMediaStreamSource(stream);
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 2048;
+  source.connect(analyser);
+  const data = new Uint8Array(analyser.fftSize);
+  let peak = 0;
+  let sumSq = 0;
+  let samples = 0;
+  let voicedMs = 0;
+  let lastTick = Date.now();
+  const startedAt = lastTick;
+  void context.resume();
+
+  const timer = window.setInterval(() => {
+    analyser.getByteTimeDomainData(data);
+    let localPeak = 0;
+    let localSum = 0;
+    for (let i = 0; i < data.length; i++) {
+      const value = (data[i]! - 128) / 128;
+      const abs = Math.abs(value);
+      if (abs > localPeak) localPeak = abs;
+      localSum += value * value;
+    }
+    const rms = Math.sqrt(localSum / data.length);
+    if (localPeak > peak) peak = localPeak;
+    sumSq += rms * rms;
+    samples += 1;
+    const now = Date.now();
+    if (rms >= DICTATION_MIN_RMS || localPeak >= DICTATION_MIN_PEAK) {
+      voicedMs += now - lastTick;
+    }
+    lastTick = now;
+  }, 50);
+
+  return {
+    stop: () => {
+      window.clearInterval(timer);
+      try {
+        source.disconnect();
+        analyser.disconnect();
+      } catch {
+        // ignore
+      }
+      void context.close();
+      const durationSeconds = Math.max(0, (Date.now() - startedAt) / 1000);
+      const rms = samples > 0 ? Math.sqrt(sumSq / samples) : 0;
+      return {
+        durationSeconds,
+        byteLength: 0,
+        peak,
+        rms,
+        voicedMs,
+      };
+    },
+  };
+}
+
 export type VoiceDictationControlProps = {
   disabled?: boolean;
   className?: string;
@@ -43,6 +121,7 @@ export type VoiceDictationControlProps = {
     audioBase64: string;
     mimeType: string;
     durationSeconds: number;
+    captureStats: DictationCaptureStats;
   }) => Promise<{ ok: true; text: string } | { ok: false; message: string }>;
   onTranscript: (text: string) => void;
   onError?: (message: string) => void;
@@ -67,11 +146,16 @@ export function VoiceDictationControl({
   const mediaRef = React.useRef<MediaStream | null>(null);
   const recorderRef = React.useRef<MediaRecorder | null>(null);
   const chunksRef = React.useRef<BlobPart[]>([]);
+  const monitorRef = React.useRef<LevelMonitor | null>(null);
   const startedAtRef = React.useRef(0);
   const timerRef = React.useRef<number | null>(null);
   const maxTimerRef = React.useRef<number | null>(null);
 
   const cleanupStream = React.useCallback(() => {
+    if (monitorRef.current) {
+      monitorRef.current.stop();
+      monitorRef.current = null;
+    }
     mediaRef.current?.getTracks().forEach((t) => t.stop());
     mediaRef.current = null;
     recorderRef.current = null;
@@ -99,7 +183,7 @@ export function VoiceDictationControl({
     }
     const mimeType = recorder.mimeType || pickMimeType() || 'audio/webm';
     const durationSeconds = Math.max(
-      0.5,
+      0,
       (Date.now() - startedAtRef.current) / 1000
     );
 
@@ -113,6 +197,8 @@ export function VoiceDictationControl({
     });
 
     const parts = chunksRef.current.slice();
+    const measured = monitorRef.current?.stop() ?? null;
+    monitorRef.current = null;
     cleanupStream();
 
     if (!send) {
@@ -121,9 +207,27 @@ export function VoiceDictationControl({
       return;
     }
     if (parts.length === 0) {
-      onError?.(
-        'No se ha capturado audio (micrófono vacío o permiso incompleto). Revisa el permiso del navegador o escribe el mensaje.'
-      );
+      onError?.(DICTATION_UNHEARD_MESSAGE);
+      setPhase('idle');
+      setElapsedMs(0);
+      return;
+    }
+
+    const blob = new Blob(parts, { type: mimeType });
+    const captureStats: DictationCaptureStats = {
+      durationSeconds,
+      byteLength: blob.size,
+      peak: measured?.peak ?? 1,
+      rms: measured?.rms ?? 1,
+      voicedMs: measured?.voicedMs ?? Math.round(durationSeconds * 1000),
+    };
+    const quality = assessDictationCapture({
+      durationSeconds,
+      byteLength: blob.size,
+      stats: measured ? captureStats : null,
+    });
+    if (!quality.ok) {
+      onError?.(quality.message);
       setPhase('idle');
       setElapsedMs(0);
       return;
@@ -131,12 +235,12 @@ export function VoiceDictationControl({
 
     setPhase('transcribing');
     try {
-      const blob = new Blob(parts, { type: mimeType });
       const audioBase64 = await blobToBase64(blob);
       const result = await onAudioReady({
         audioBase64,
         mimeType,
         durationSeconds,
+        captureStats,
       });
       if (!result.ok) {
         onError?.(result.message);
@@ -169,10 +273,13 @@ export function VoiceDictationControl({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
         },
       });
       mediaRef.current = stream;
       chunksRef.current = [];
+      monitorRef.current = startLevelMonitor(stream);
       const recorder = new MediaRecorder(
         stream,
         mime ? { mimeType: mime } : undefined

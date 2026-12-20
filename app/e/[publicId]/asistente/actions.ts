@@ -5,6 +5,7 @@ import { sendCustomerAssistantMessage } from '@/lib/kiosk/assistant/customer-tur
 import { isCustomerAssistantWebEnabled } from '@/lib/assistant/channels';
 import { customerAssistantAvailabilityMessage } from '@/lib/assistant/customer-availability';
 import { transcribeAssistantAudio } from '@/lib/kiosk/assistant/transcribe';
+import type { DictationCaptureStats } from '@/lib/assistant/dictation-quality';
 import { getCustomerProfile } from '@/lib/customer/queries';
 
 export async function getCustomerAssistantStatusAction(publicId: string) {
@@ -40,6 +41,7 @@ export async function transcribeCustomerAssistantAudioAction(input: {
   audioBase64: string;
   mimeType: string;
   durationSeconds?: number;
+  captureStats?: DictationCaptureStats | null;
 }) {
   return transcribeAssistantAudio({
     channel: 'customer_portal',
@@ -47,5 +49,6 @@ export async function transcribeCustomerAssistantAudioAction(input: {
     audioBase64: input.audioBase64,
     mimeType: input.mimeType,
     durationSeconds: input.durationSeconds,
+    captureStats: input.captureStats,
   });
 }
