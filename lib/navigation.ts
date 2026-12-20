@@ -14,6 +14,7 @@ import {
   Mail,
   Truck,
   FileStack,
+  Briefcase,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -57,6 +58,12 @@ export const navGroups: NavGroup[] = [
     id: 'comercial',
     label: 'Gestión comercial',
     items: [
+      {
+        label: 'Cartera',
+        href: '/cartera',
+        icon: Briefcase,
+        description: 'Oportunidades comerciales, sin crear farmacias',
+      },
       {
         label: 'Presupuestos',
         href: '/presupuestos',

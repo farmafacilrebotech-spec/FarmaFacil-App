@@ -50,6 +50,11 @@ function isPublicBuildInfoRoute(pathname: string): boolean {
   return pathname === '/api/build-info';
 }
 
+/** Recepción de solicitudes públicas hacia la cartera. El handler exige secreto y STAGING. */
+function isPublicPortfolioIntakeRoute(pathname: string): boolean {
+  return pathname === '/api/cartera/solicitudes';
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -60,7 +65,8 @@ export async function middleware(request: NextRequest) {
     isPublicKioskRoute(pathname) ||
     isPublicQuoteRoute(pathname) ||
     isPublicOrderAccessRoute(pathname) ||
-    isPublicBuildInfoRoute(pathname);
+    isPublicBuildInfoRoute(pathname) ||
+    isPublicPortfolioIntakeRoute(pathname);
 
   const { supabaseResponse, user, sessionCheckUnavailable } = await updateSession(
     request,
@@ -75,7 +81,8 @@ export async function middleware(request: NextRequest) {
     isPublicCustomerAccountRoute(pathname) ||
     isPublicQuoteRoute(pathname) ||
     isPublicOrderAccessRoute(pathname) ||
-    isPublicBuildInfoRoute(pathname);
+    isPublicBuildInfoRoute(pathname) ||
+    isPublicPortfolioIntakeRoute(pathname);
 
   // Sin sesión en ruta protegida → login del panel (farmacia/plataforma).
   // /cuenta y /e/* son públicos: no usar /login ahí.
