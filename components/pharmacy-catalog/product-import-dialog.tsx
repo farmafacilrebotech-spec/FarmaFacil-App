@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
   FileSpreadsheet,
@@ -12,15 +13,12 @@ import { toast } from 'sonner';
 
 import {
   confirmProductImportBatchAction,
-  listCatalogImportJobsAction,
   listImportEquivalencesAction,
   parseProductImportHeadersAction,
   previewProductImportAction,
   saveImportColumnProfileAction,
   previewStockUnknownCorrectionAction,
-  revertCatalogImportJobAction,
   upsertImportEquivalencesAction,
-  type ImportJobSummary,
 } from '@/app/f/[pharmacyId]/catalogo/actions';
 import {
   PRODUCT_COLUMN_HINTS,
@@ -75,8 +73,7 @@ type Step =
   | 'mapping'
   | 'equivalences'
   | 'preview'
-  | 'done'
-  | 'history';
+  | 'done';
 
 export function ProductImportDialog({
   open,
@@ -87,6 +84,7 @@ export function ProductImportDialog({
   onOpenChange: (open: boolean) => void;
   pharmacyId: string;
 }) {
+  const router = useRouter();
   const [step, setStep] = React.useState<Step>('upload');
   const [file, setFile] = React.useState<File | null>(null);
   const [headers, setHeaders] = React.useState<string[]>([]);
@@ -110,10 +108,11 @@ export function ProductImportDialog({
   const [familyMap, setFamilyMap] = React.useState<
     Record<string, string>
   >({});
-  const [jobs, setJobs] = React.useState<ImportJobSummary[]>([]);
   const [result, setResult] = React.useState<{
     created: number;
     updated: number;
+    unchanged: number;
+    read: number;
     skipped: number;
     errors?: number;
     elapsedMs?: number;
@@ -421,11 +420,19 @@ export function ProductImportDialog({
         (r) =>
           r.action === 'create' ||
           r.action === 'update' ||
+          r.action === 'unchanged' ||
           r.action === 'pending_classification'
       )
       .map((r) => ({
         matchedProductId: r.matchedProductId,
         draft: r.draft,
+        action:
+          r.action === 'create' ||
+          r.action === 'update' ||
+          r.action === 'unchanged' ||
+          r.action === 'pending_classification'
+            ? r.action
+            : undefined,
       }));
 
     const started = Date.now();
@@ -455,6 +462,8 @@ export function ProductImportDialog({
     setResult({
       created: batchResult.totals.created,
       updated: batchResult.totals.updated,
+      unchanged: batchResult.totals.unchanged,
+      read: preview.summary.rowsRead,
       skipped: batchResult.totals.skipped,
       errors: batchResult.totals.errors,
       elapsedMs,
@@ -468,35 +477,9 @@ export function ProductImportDialog({
     );
   }
 
-  async function openHistory() {
-    setBusy(true);
-    const res = await listCatalogImportJobsAction(pharmacyId);
-    setBusy(false);
-    if (!res.ok) {
-      toast.error(res.error);
-      return;
-    }
-    setJobs(res.jobs);
-    setStep('history');
-    if (!res.jobs.length) {
-      toast.message(
-        'Sin historial en BD (migración 090 no aplicada en este entorno).'
-      );
-    }
-  }
-
-  async function onRevert(jobId: string) {
-    setBusy(true);
-    const res = await revertCatalogImportJobAction(pharmacyId, jobId);
-    setBusy(false);
-    if (!res.ok) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success(
-      `Revertido: ${res.deactivated} desactivados · ${res.keptActiveModified} conservados (editados después).`
-    );
-    void openHistory();
+  function openHistory() {
+    onOpenChange(false);
+    router.push(`/f/${pharmacyId}/catalogo/historial?tab=imports`);
   }
 
   const families = preview
@@ -518,18 +501,16 @@ export function ProductImportDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between gap-2 pr-6">
             <span>Importar catálogo</span>
-            {step !== 'history' ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 gap-1 text-xs"
-                onClick={() => void openHistory()}
-              >
-                <History className="h-3.5 w-3.5" />
-                Historial
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1 text-xs"
+              onClick={() => openHistory()}
+            >
+              <History className="h-3.5 w-3.5" />
+              Historial
+            </Button>
           </DialogTitle>
         </DialogHeader>
 
@@ -987,6 +968,7 @@ export function ProductImportDialog({
                   busy ||
                   preview.summary.creates +
                     preview.summary.updates +
+                    (preview.summary.unchanged ?? 0) +
                     (preview.summary.pendingClassification ?? 0) ===
                     0
                 }
@@ -1006,8 +988,9 @@ export function ProductImportDialog({
                 Importación completada
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {result.created} nuevos · {result.updated} actualizados ·{' '}
-                {result.skipped} omitidos
+                Leídos: {result.read} · Nuevos: {result.created} · Actualizados:{' '}
+                {result.updated} · Sin cambios: {result.unchanged} · Omitidos:{' '}
+                {result.skipped}
                 {result.errors ? ` · ${result.errors} errores` : ''}
                 {result.elapsedMs != null
                   ? ` · ${(result.elapsedMs / 1000).toFixed(1)} s`
@@ -1025,58 +1008,6 @@ export function ProductImportDialog({
           </div>
         )}
 
-        {step === 'history' && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Revertir solo desactiva altas no editadas después por la
-              farmacia.
-            </p>
-            {jobs.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-                No hay jobs registrados. Requiere migración 090 en BD aislada.
-              </p>
-            ) : (
-              <ul className="max-h-72 space-y-2 overflow-auto">
-                {jobs.map((j) => (
-                  <li
-                    key={j.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"
-                  >
-                    <div>
-                      <p className="font-medium">
-                        {j.sourceFilename || j.id.slice(0, 8)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {j.status} · {new Date(j.createdAt).toLocaleString('es')}
-                      </p>
-                    </div>
-                    {j.status === 'completed' || j.status === 'partially_reverted' ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => void onRevert(j.id)}
-                      >
-                        Revertir
-                      </Button>
-                    ) : (
-                      <Badge variant="outline">{j.status}</Badge>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setStep('upload')}>
-                Nueva importación
-              </Button>
-              <Button type="button" onClick={() => onOpenChange(false)}>
-                Cerrar
-              </Button>
-            </DialogFooter>
-          </div>
-        )}
       </DialogContent>
     </Dialog>
   );

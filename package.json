@@ -19,6 +19,7 @@
     "test:pre05b-pdf": "node --experimental-strip-types --test lib/pdf/html-to-pdf.test.ts lib/commercial/quote-pdf.test.ts",
     "test:pharmacy-onboarding": "node --experimental-strip-types --test lib/commercial/pharmacy-onboarding.test.ts",
     "test:product-import": "node --experimental-strip-types --test lib/pharmacies/product-import-validate.test.ts lib/pharmacies/product-import.test.ts lib/pharmacies/product-import-batch.test.ts lib/import/csv-encoding.test.ts",
+    "test:catalog-history": "node --experimental-strip-types --test lib/pharmacies/catalog-history.test.ts lib/pharmacies/catalog-permissions.test.ts",
     "test:public-catalog-eligibility": "node --experimental-strip-types --test lib/catalog/public-catalog-eligibility.test.ts",
     "test:kiosk-create-order-143": "node --experimental-strip-types --test lib/kiosk/kiosk-create-order-migration-143.test.ts",
     "test:customer-orders-scope-144": "node --experimental-strip-types --test lib/customer/customer-orders-pharmacy-scope-144.test.ts",

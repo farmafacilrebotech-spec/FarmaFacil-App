@@ -25,6 +25,8 @@ export function chunkArray<T>(items: readonly T[], size: number): T[][] {
 export type ProductImportBatchRow = {
   matchedProductId: string | null;
   draft: ProductImportDraft;
+  /** Acción de la vista previa. El servidor no confía solo en este valor. */
+  action?: 'create' | 'update' | 'unchanged' | 'pending_classification';
 };
 
 export type ProductImportBatchPayload = {
@@ -47,6 +49,7 @@ export type ProductImportBatchResult =
       jobId: string;
       created: number;
       updated: number;
+      unchanged: number;
       skipped: number;
       errors: number;
       replayed: number;
@@ -65,6 +68,7 @@ export type ProductImportBatchTotals = {
   batches: number;
   created: number;
   updated: number;
+  unchanged: number;
   skipped: number;
   errors: number;
   replayed: number;
@@ -115,6 +119,7 @@ export async function runProductImportBatches(options: {
     batches: 0,
     created: 0,
     updated: 0,
+    unchanged: 0,
     skipped: 0,
     errors: 0,
     replayed: 0,
@@ -138,6 +143,7 @@ export async function runProductImportBatches(options: {
     totals.batches += 1;
     totals.created += result.created;
     totals.updated += result.updated;
+    totals.unchanged += result.unchanged ?? 0;
     totals.skipped += result.skipped;
     totals.errors += result.errors;
     totals.replayed += result.replayed;
