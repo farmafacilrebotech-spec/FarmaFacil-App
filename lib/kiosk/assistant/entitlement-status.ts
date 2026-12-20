@@ -54,8 +54,7 @@ export function parseAssistantEntitlementRow(row: {
     endsAt: row.ends_at,
     mode: mode === 'off' ? (row.status === 'trial' ? 'demo' : 'contracted') : mode,
     monthlyRequestLimit: parseLimit(row.limits),
-    pharmacistConsultEnabled:
-      mode === 'contracted' && config.pharmacist_consult_enabled === true,
+    pharmacistConsultEnabled: config.pharmacist_consult_enabled === true,
   };
 }
 

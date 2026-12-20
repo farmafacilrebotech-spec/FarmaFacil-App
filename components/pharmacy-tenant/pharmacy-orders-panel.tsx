@@ -6,15 +6,24 @@ import { ArrowLeft, MessageCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
+  claimPharmacyOrderAction,
   confirmPublicQrLineValuationAction,
   getPharmacyOrderDetailAction,
+  handoverPharmacyOrderAction,
   issuePharmacyOrderTrackingLinkAction,
   issuePublicQrQuoteLinkAction,
+  listPharmacyOrderAssignmentEventsAction,
   listPharmacyOrderQuoteEventsAction,
   listPharmacyOrdersAction,
+  reassignPharmacyOrderAction,
   updatePharmacyOrderPaymentStatusAction,
   updatePharmacyOrderStatusAction,
 } from '@/app/f/[pharmacyId]/pedidos/actions';
+import {
+  canMutateAssignedOrder,
+  type OrderAssignmentEvent,
+  type OrderAssignmentMember,
+} from '@/lib/orders/assignment-policy';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -143,12 +152,18 @@ export function PharmacyOrdersPanel({
   pharmacyName,
   initialOrders,
   canManage,
+  canSupervise = false,
+  actorId = '',
+  members = [],
   initialOrderId = null,
 }: {
   pharmacyId: string;
   pharmacyName: string;
   initialOrders: PharmacyOrderSummary[];
   canManage: boolean;
+  canSupervise?: boolean;
+  actorId?: string;
+  members?: OrderAssignmentMember[];
   /** Deep-link desde notificaciones (`?order=`). */
   initialOrderId?: string | null;
 }) {
@@ -171,6 +186,10 @@ export function PharmacyOrdersPanel({
     PharmacyOrderQuoteEvent[]
   >([]);
   const [quoteEventsAvailable, setQuoteEventsAvailable] = React.useState(false);
+  const [assignmentEvents, setAssignmentEvents] = React.useState<
+    OrderAssignmentEvent[]
+  >([]);
+  const [handoverTo, setHandoverTo] = React.useState('');
   const [confirmRevision, setConfirmRevision] = React.useState(false);
   const [whatsappError, setWhatsappError] = React.useState<string | null>(null);
   const [lineDrafts, setLineDrafts] = React.useState<Record<string, LineDraft>>(
@@ -188,6 +207,92 @@ export function PharmacyOrdersPanel({
   const visible =
     filter === 'all' ? orders : orders.filter((o) => o.status === filter);
   const showingDetail = selectedId != null;
+
+  function canMutateCurrent() {
+    return canMutateAssignedOrder({
+      canManage,
+      canSupervise,
+      actorId,
+      assignedTo: detail?.assignedTo,
+    });
+  }
+
+  function canMutateOrder(order: PharmacyOrderSummary) {
+    return canMutateAssignedOrder({
+      canManage,
+      canSupervise,
+      actorId,
+      assignedTo: order.assignedTo,
+    });
+  }
+
+  async function refreshAssignment(orderId: string) {
+    const [listed, events] = await Promise.all([
+      listPharmacyOrdersAction(pharmacyId, { limit: 80 }),
+      listPharmacyOrderAssignmentEventsAction({ pharmacyId, orderId }),
+    ]);
+    if (listed.ok) setOrders(listed.orders);
+    const refreshed = await getPharmacyOrderDetailAction(pharmacyId, orderId);
+    if (refreshed.ok) setDetail(refreshed.order);
+    if (events.ok) setAssignmentEvents(events.events);
+  }
+
+  async function claimOrder(orderId: string) {
+    if (!canManage) return;
+    setBusy(true);
+    setError(null);
+    const result = await claimPharmacyOrderAction({ pharmacyId, orderId });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      await refreshList();
+      return;
+    }
+    setMessage('Te has encargado de este pedido.');
+    if (selectedId === orderId) {
+      await refreshAssignment(orderId);
+    } else {
+      await refreshList({ preserveSuccessMessage: true });
+    }
+  }
+
+  async function handoverOrder() {
+    if (!detail || !handoverTo) return;
+    setBusy(true);
+    setError(null);
+    const result = await handoverPharmacyOrderAction({
+      pharmacyId,
+      orderId: detail.id,
+      toProfileId: handoverTo,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setMessage('Pedido relevado.');
+    setHandoverTo('');
+    await refreshAssignment(detail.id);
+  }
+
+  async function reassignOrder() {
+    if (!detail || !handoverTo || !canSupervise) return;
+    setBusy(true);
+    setError(null);
+    const result = await reassignPharmacyOrderAction({
+      pharmacyId,
+      orderId: detail.id,
+      toProfileId: handoverTo,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setMessage('Pedido reasignado.');
+    setHandoverTo('');
+    await refreshAssignment(detail.id);
+  }
 
   function syncOrderQuery(orderId: string | null) {
     const params = new URLSearchParams(searchParams.toString());
@@ -235,6 +340,8 @@ export function PharmacyOrdersPanel({
     setTrackingLinkUrl(null);
     setQuoteEvents([]);
     setQuoteEventsAvailable(false);
+    setAssignmentEvents([]);
+    setHandoverTo('');
     setConfirmRevision(false);
     if (opts?.syncUrl !== false) syncOrderQuery(null);
     requestAnimationFrame(() => {
@@ -309,7 +416,15 @@ export function PharmacyOrdersPanel({
             ? listPharmacyOrderQuoteEventsAction({ pharmacyId, orderId })
             : Promise.resolve(null);
 
-        const [result, hist] = await Promise.all([detailPromise, histPromise]);
+        const assignmentPromise = listPharmacyOrderAssignmentEventsAction({
+          pharmacyId,
+          orderId,
+        });
+        const [result, hist, assignmentHist] = await Promise.all([
+          detailPromise,
+          histPromise,
+          assignmentPromise,
+        ]);
         if (cancelled) return;
         if (!result.ok) {
           setError(result.error);
@@ -317,6 +432,9 @@ export function PharmacyOrdersPanel({
           return;
         }
         setDetail(result.order);
+        if (assignmentHist.ok) {
+          setAssignmentEvents(assignmentHist.events);
+        }
         setLineDrafts(draftsFromOrder(result.order));
         if (hist && hist.ok) {
           setQuoteEvents(hist.events);
@@ -375,7 +493,7 @@ export function PharmacyOrdersPanel({
   }
 
   async function changeStatus(next: OrderStatus) {
-    if (!detail || !canManage) return;
+    if (!detail || !canMutateCurrent()) return;
     setBusy(true);
     setMessage(null);
     setError(null);
@@ -404,7 +522,7 @@ export function PharmacyOrdersPanel({
   }
 
   async function changePayment(next: PaymentStatus) {
-    if (!detail || !canManage) return;
+    if (!detail || !canMutateCurrent()) return;
     setBusy(true);
     setMessage(null);
     setError(null);
@@ -433,7 +551,7 @@ export function PharmacyOrdersPanel({
   }
 
   async function confirmValuation() {
-    if (!detail || !canManage) return;
+    if (!detail || !canMutateCurrent()) return;
     setBusy(true);
     setMessage(null);
     setError(null);
@@ -553,7 +671,7 @@ export function PharmacyOrdersPanel({
   }
 
   async function copyTrackingLink() {
-    if (!detail || !canManage) return;
+    if (!detail || !canMutateCurrent()) return;
     setBusy(true);
     setError(null);
     const result = await issuePharmacyOrderTrackingLinkAction({
@@ -579,7 +697,7 @@ export function PharmacyOrdersPanel({
   }
 
   async function copyQuoteLink() {
-    if (!detail || !canManage) return;
+    if (!detail || !canMutateCurrent()) return;
     setBusy(true);
     setError(null);
     const result = await issuePublicQrQuoteLinkAction({
@@ -662,8 +780,10 @@ export function PharmacyOrdersPanel({
       })
     : null;
 
+  const canMutate = canMutateCurrent();
+
   const showLineValuation =
-    canManage &&
+    canMutate &&
     detail &&
     detail.source === 'public_qr' &&
     canConfirmOrderAmount(detail.status) &&
@@ -671,18 +791,18 @@ export function PharmacyOrdersPanel({
     !valuationLockedByStatus(detail.status);
 
   const showKioskValuation =
-    canManage && detail ? canValuateKioskLines(detail) : false;
+    canMutate && detail ? canValuateKioskLines(detail) : false;
   const showModify =
-    canManage && detail ? canModifyOrderLines(detail) : false;
+    canMutate && detail ? canModifyOrderLines(detail) : false;
   const showReturn =
-    canManage && detail ? canRegisterOrderReturn(detail) : false;
+    canMutate && detail ? canRegisterOrderReturn(detail) : false;
   const pendingPriceCount =
     detail && detail.source !== 'public_qr'
       ? detail.items.filter(isLineAwaitingValuation).length
       : 0;
 
   const showQuoteLink =
-    canManage &&
+    canMutate &&
     detail &&
     canIssueQuoteLink({
       source: detail.source,
@@ -745,6 +865,13 @@ export function PharmacyOrdersPanel({
           </Button>
         </div>
 
+        {message && !showingDetail ? (
+          <p className="px-4 pt-3 text-sm text-emerald-700">{message}</p>
+        ) : null}
+        {error && !showingDetail ? (
+          <p className="px-4 pt-3 text-sm text-red-700">{error}</p>
+        ) : null}
+
         {visible.length === 0 ? (
           <p className="px-5 py-12 text-center text-sm text-muted-foreground">
             No hay pedidos en este filtro para esta farmacia.
@@ -752,12 +879,12 @@ export function PharmacyOrdersPanel({
         ) : (
           <ul className="divide-y divide-border">
             {visible.map((order) => (
-              <li key={order.id}>
+              <li key={order.id} className="px-4 py-4">
                 <button
                   type="button"
                   onClick={() => openOrder(order.id)}
                   className={cn(
-                    'flex w-full items-start justify-between gap-3 px-4 py-4 text-left transition hover:bg-muted/40',
+                    'flex w-full items-start justify-between gap-3 text-left transition hover:bg-muted/40',
                     lastViewedId === order.id && 'bg-muted/50'
                   )}
                 >
@@ -774,6 +901,18 @@ export function PharmacyOrdersPanel({
                         customerProfileId: order.customerProfileId,
                       })}
                     </p>
+                    {order.assignedTo ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        A cargo de {order.assigneeName ?? 'un compañero'}
+                        {order.assignedAt
+                          ? ` · ${new Date(order.assignedAt).toLocaleString('es-ES')}`
+                          : ''}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Sin asignar
+                      </p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Badge
                         variant="outline"
@@ -820,6 +959,18 @@ export function PharmacyOrdersPanel({
                     })}
                   </p>
                 </button>
+                {canManage && !order.assignedTo ? (
+                  <div className="mt-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void claimOrder(order.id)}
+                    >
+                      Me encargo
+                    </Button>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -913,6 +1064,92 @@ export function PharmacyOrdersPanel({
                 })}{' '}
                 · {new Date(detail.createdAt).toLocaleString('es-ES')}
               </p>
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-border bg-muted/20 px-3 py-3">
+              {detail.assignedTo ? (
+                <p className="text-sm text-foreground">
+                  A cargo de {detail.assigneeName ?? 'un compañero'}
+                  {detail.assignedAt
+                    ? ` desde ${new Date(detail.assignedAt).toLocaleString('es-ES')}`
+                    : ''}
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Este pedido aún no tiene responsable.
+                </p>
+              )}
+              {canManage && !detail.assignedTo ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void claimOrder(detail.id)}
+                >
+                  Me encargo
+                </Button>
+              ) : null}
+              {canManage &&
+              (detail.assignedTo === actorId || canSupervise) &&
+              members.filter((m) => m.profileId !== actorId).length > 0 ? (
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="text-xs text-muted-foreground">
+                    {detail.assignedTo === actorId ? 'Relevar a' : 'Reasignar a'}
+                    <select
+                      className="mt-1 block rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                      value={handoverTo}
+                      onChange={(e) => setHandoverTo(e.target.value)}
+                    >
+                      <option value="">Elegir compañero</option>
+                      {members
+                        .filter((m) => m.profileId !== detail.assignedTo)
+                        .map((m) => (
+                          <option key={m.profileId} value={m.profileId}>
+                            {m.displayName}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {detail.assignedTo === actorId ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || !handoverTo}
+                      onClick={() => void handoverOrder()}
+                    >
+                      Relevar
+                    </Button>
+                  ) : null}
+                  {canSupervise ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || !handoverTo}
+                      onClick={() => void reassignOrder()}
+                    >
+                      Reasignar
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+              {assignmentEvents.length > 0 ? (
+                <ul className="space-y-1 text-xs text-muted-foreground">
+                  {assignmentEvents.map((event) => (
+                    <li key={event.id}>
+                      {event.action === 'claim'
+                        ? `${event.toName ?? event.actorName} se encargó`
+                        : event.action === 'handover'
+                          ? `${event.fromName ?? 'Responsable'} relevó a ${event.toName ?? 'un compañero'}`
+                          : `${event.actorName} reasignó a ${event.toName ?? 'un compañero'}`}
+                      {event.createdAt
+                        ? ` · ${new Date(event.createdAt).toLocaleString('es-ES')}`
+                        : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
 
             {detail.source === 'public_qr' &&
@@ -1304,7 +1541,7 @@ export function PharmacyOrdersPanel({
             )}
 
             {detail.source === 'public_qr' &&
-            canManage &&
+            canMutate &&
             detail.status !== 'cancelled' ? (
               <div className="space-y-2">
                 <Button
@@ -1376,7 +1613,7 @@ export function PharmacyOrdersPanel({
               </div>
             ) : null}
 
-            {canManage ? (
+            {canMutate ? (
               <div className="space-y-4 border-t border-border pt-4">
                 {showModify && detail ? (
                   <OrderModifySection
@@ -1467,6 +1704,11 @@ export function PharmacyOrdersPanel({
                   />
                 ) : null}
               </div>
+            ) : canManage && detail.assignedTo && detail.assignedTo !== actorId ? (
+              <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                Este pedido está a cargo de {detail.assigneeName ?? 'otra persona'}.
+                Solo el responsable o la supervisión pueden modificarlo.
+              </p>
             ) : (
               <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                 Tu rol puede ver pedidos, pero no cambiar estados

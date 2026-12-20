@@ -247,6 +247,7 @@ export function PharmacyDetailClient({
   kioskAsset = null,
   assistantCommercialUiState = 'not_contracted',
   assistantEntitlement = null,
+  assistantConsultChannelEligible = false,
   assistantUsageRequestCount = 0,
   assistantUsagePeriodYm = '',
   assistantVoiceDictationEnabled = false,
@@ -298,6 +299,7 @@ export function PharmacyDetailClient({
   kioskAsset?: { assetCode: string; serial: string | null } | null;
   assistantCommercialUiState?: AssistantCommercialUiState;
   assistantEntitlement?: AssistantEntitlementRecord | null;
+  assistantConsultChannelEligible?: boolean;
   assistantUsageRequestCount?: number;
   assistantUsagePeriodYm?: string;
   assistantVoiceDictationEnabled?: boolean;
@@ -1443,6 +1445,7 @@ export function PharmacyDetailClient({
             voiceDictationEnabled={assistantVoiceDictationEnabled}
             customerPortalFlagEnabled={assistantCustomerPortalFlagEnabled}
             openAiConfigured={assistantOpenAiConfigured}
+            consultChannelEligible={assistantConsultChannelEligible}
           />
         )}
 

@@ -19,7 +19,7 @@ Roles: **OWNER** = `PHARMACY_OWNER`, **ADMIN** = `PHARMACY_ADMIN`, **PHARMACIST*
 |-----------|:-----:|:-----:|:----------:|:-----:|----------|----------------|
 | Dashboard / datos básicos (`pharmacy.view`) | ✅ | ✅ | ✅ | ✅ | Todos | No |
 | Pedidos: ver (`orders.view`) | ✅ | ✅ | ✅ | ✅ | Operativo | No |
-| Pedidos: gestionar (`orders.manage`) | ✅ | ✅ | ✅ | ❌ | STAFF solo lectura | No |
+| Pedidos: gestionar (`orders.manage`) | ✅ | ✅ | ✅ | ✅ | P05 piloto: Empleado gestiona pedidos | No. Stock, precios, usuarios, kioskos y configuración siguen restringidos |
 | Catálogo: ver (`catalog.view`) | ✅ | ✅ | 👁 | 👁 | Sí | No |
 | Catálogo: crear/editar producto y **precios** (`catalog.manage`) | ✅ | ✅ | ❌ | ❌ | Solo OWNER/ADMIN | No (acción + RLS + trigger `074`) |
 | Catálogo: stock/disponibilidad (`catalog.stock.update`) | ✅ | ✅ | ✅ | ❌ | PHARMACIST sí | No |

@@ -18,6 +18,13 @@ import {
   listPharmacyOrders,
 } from '@/lib/orders/queries';
 import {
+  claimPharmacyOrder,
+  handoverPharmacyOrder,
+  listPharmacyOrderAssignmentEvents,
+  listPharmacyOrderAssignments,
+  reassignPharmacyOrder,
+} from '@/lib/orders/assignment';
+import {
   registerPharmacyOrderReturn,
   type ReturnItemInput,
 } from '@/lib/orders/register-order-return';
@@ -176,4 +183,50 @@ export async function listPharmacyOrderQuoteEventsAction(input: {
   orderId: string;
 }) {
   return listPharmacyOrderQuoteEvents(input);
+}
+
+export async function claimPharmacyOrderAction(input: {
+  pharmacyId: string;
+  orderId: string;
+}) {
+  const result = await claimPharmacyOrder(input);
+  if (result.ok) {
+    revalidateOrders(input.pharmacyId);
+  }
+  return result;
+}
+
+export async function handoverPharmacyOrderAction(input: {
+  pharmacyId: string;
+  orderId: string;
+  toProfileId: string;
+}) {
+  const result = await handoverPharmacyOrder(input);
+  if (result.ok) {
+    revalidateOrders(input.pharmacyId);
+  }
+  return result;
+}
+
+export async function reassignPharmacyOrderAction(input: {
+  pharmacyId: string;
+  orderId: string;
+  toProfileId: string;
+}) {
+  const result = await reassignPharmacyOrder(input);
+  if (result.ok) {
+    revalidateOrders(input.pharmacyId);
+  }
+  return result;
+}
+
+export async function listPharmacyOrderAssignmentsAction(pharmacyId: string) {
+  return listPharmacyOrderAssignments(pharmacyId);
+}
+
+export async function listPharmacyOrderAssignmentEventsAction(input: {
+  pharmacyId: string;
+  orderId: string;
+}) {
+  return listPharmacyOrderAssignmentEvents(input);
 }

@@ -1,0 +1,17 @@
+[assert-staging] OK: target=staging env=.env.staging.local
+[assert-staging] OK: supabase project ref=dazfdcjscnpfvhcyjddt (≠ producción)
+                  id                  |                 name                 |  status   |            ends_at            |                           config                            | settings_consult 
+--------------------------------------+--------------------------------------+-----------+-------------------------------+-------------------------------------------------------------+------------------
+ 16f7daa3-be3b-4572-a9a2-c480d8f896fe | Farmacia Aurelia                     | trial     | 2027-01-14 15:54:39.588118+00 | {"mode": "demo", "pharmacist_consult_enabled": false}       | f
+ d70a6ae1-000b-4657-9ad6-dd35b3d33c86 | Farmacia Diciembre                   |           |                               |                                                             | f
+ 3ce51e5a-bb85-4782-a279-f46a1dc5256b | Farmacia Lumea                       | trial     | 2027-01-18 08:13:19.451879+00 | {"mode": "demo", "pharmacist_consult_enabled": false}       | f
+ f55f94af-2d0f-424b-81d3-a4f687abd495 | Farmacia Piloto Integral             |           |                               |                                                             | f
+ af477147-a1cf-4520-b4cf-ba65596d6f4a | Farmacia Prueba Piloto               | cancelled | 2026-11-16 18:45:39.764972+00 | {"mode": "demo", "pharmacist_consult_enabled": false}       | f
+ 187c908e-1f21-4db9-92f4-eae0e79ad2a2 | Farmacia Staging 1                   |           |                               |                                                             | 
+ e5be9e6e-5bf4-4f91-9ade-abf43c288d67 | TEST Fase6 Piloto 20261021103334     | trial     | 2026-11-20 10:34:33.499621+00 | {"mode": "demo", "pharmacist_consult_enabled": false}       | f
+ 98ea2742-5b57-4271-8448-b132cae70598 | TEST Fase7 QR Requests 20261021      | active    |                               | {"mode": "contracted", "pharmacist_consult_enabled": true}  | t
+ e32e7f53-69a2-4f86-8ab6-56bff53c7cb2 | TEST Piloto Comercial 20261021084244 | trial     | 2026-11-20 08:43:03.162291+00 | {"mode": "demo", "pharmacist_consult_enabled": false}       | f
+ 5678313c-b3fa-4fdb-b2d6-c0235219c6a0 | TEST Piloto Comercial 20261021090021 | trial     | 2026-11-20 09:00:39.839897+00 | {"mode": "demo", "pharmacist_consult_enabled": false}       | f
+ 1e77debd-7b92-4267-9184-1f9b6eb275da | TEST3070 - Farmacia Piloto Valencia  | active    |                               | {"mode": "contracted", "pharmacist_consult_enabled": false} | f
+(11 rows)
+

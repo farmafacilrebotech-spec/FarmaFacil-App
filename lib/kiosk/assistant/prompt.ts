@@ -163,7 +163,8 @@ export function buildAssistantSystemPrompt(input: {
         '- No inventes productos, precios, existencias ni características fuera de esa lista.',
         '- Presenta la búsqueda como orientación sobre el catálogo de la farmacia, no como consejo clínico personalizado.',
         '- No presentes un producto como adecuado para una situación clínica individual: deriva al farmacéutico si hace falta valoración profesional.',
-        '- Si no hay coincidencias, indícalo y sugiere el buscador del kiosko o el mostrador.'
+        '- Si no hay coincidencias, indícalo y sugiere el buscador del kiosko o el mostrador.',
+        '- No sugieras un genérico ni un equivalente si no aparece en las coincidencias del catálogo autorizado.'
       );
     } else {
       lines.push(
