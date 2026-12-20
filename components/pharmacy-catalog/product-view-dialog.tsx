@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProductCatalogHistoryPanel } from '@/components/pharmacy-catalog/product-catalog-history-panel';
+import type { CatalogHistorySurface } from '@/lib/pharmacies/catalog-history-paths';
 
 function availabilityLabel(
   status: PharmacyProduct['availabilityStatus']
@@ -116,6 +117,7 @@ export function ProductViewDialog({
   loading = false,
   pharmacyId,
   canViewHistory = false,
+  historySurface = 'tenant',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -124,6 +126,7 @@ export function ProductViewDialog({
   loading?: boolean;
   pharmacyId?: string;
   canViewHistory?: boolean;
+  historySurface?: CatalogHistorySurface;
 }) {
   const isGeneric = catalogMode === 'generic';
   const showHistory = Boolean(canViewHistory && pharmacyId && product);
@@ -150,6 +153,7 @@ export function ProductViewDialog({
                 <ProductCatalogHistoryPanel
                   pharmacyId={pharmacyId!}
                   productId={product.id}
+                  historySurface={historySurface}
                 />
               </TabsContent>
             </Tabs>

@@ -37,9 +37,14 @@ export function cartLineCount(state: KioskCartState): number {
   return state.lines.reduce((n, l) => n + l.quantity, 0);
 }
 
+/** Subtotal de una línea: precio unitario × cantidad. */
+export function cartLineSubtotal(unitPrice: number, quantity: number): number {
+  return round2(unitPrice * quantity);
+}
+
 export function cartDisplayTotal(state: KioskCartState): number {
   return round2(
-    state.lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0)
+    state.lines.reduce((sum, l) => sum + cartLineSubtotal(l.unitPrice, l.quantity), 0)
   );
 }
 

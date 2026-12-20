@@ -56,6 +56,10 @@ import {
   type CatalogWriteCapability,
 } from '@/lib/pharmacies/catalog-permissions';
 import {
+  catalogHistoryHref,
+  catalogHistorySurfaceFromCatalogVariant,
+} from '@/lib/pharmacies/catalog-history-paths';
+import {
   PENDING_CLASSIFICATION_NAME,
   isPendingClassificationCategory,
   listCommercialCategories,
@@ -102,6 +106,7 @@ export function PharmacyCatalogView({
   const ui = catalogUiPermissions(writeCapability);
   const showWriteActions = !isGeneric && (ui.canEditStock || ui.canEditCommercial);
   const canViewHistory = writeCapability === 'manage';
+  const historySurface = catalogHistorySurfaceFromCatalogVariant(variant);
   const router = useRouter();
   const pathname = usePathname();
   const [query, setQuery] = React.useState(initialQuery);
@@ -304,11 +309,9 @@ export function PharmacyCatalogView({
       {!isGeneric && canViewHistory ? (
         <Button asChild type="button" variant="outline" size="sm" className="gap-1.5">
           <Link
-            href={
-              catalogQuery
-                ? `/f/${pharmacyId}/catalogo/historial?ret=${encodeURIComponent(catalogQuery)}`
-                : `/f/${pharmacyId}/catalogo/historial`
-            }
+            href={catalogHistoryHref(pharmacyId, historySurface, {
+              ret: catalogQuery || undefined,
+            })}
           >
             <History className="h-4 w-4" /> Historial de cambios
           </Link>
@@ -772,6 +775,7 @@ export function PharmacyCatalogView({
         loading={viewLoading}
         pharmacyId={pharmacyId}
         canViewHistory={canViewHistory}
+        historySurface={historySurface}
       />
       {!isGeneric && showWriteActions ? (
         <ProductFormDialog
@@ -791,6 +795,7 @@ export function PharmacyCatalogView({
             if (!open) void refreshList(page);
           }}
           pharmacyId={pharmacyId}
+          historySurface={historySurface}
         />
       ) : null}
     </div>

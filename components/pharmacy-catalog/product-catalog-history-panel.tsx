@@ -14,13 +14,19 @@ import {
   formatCatalogHistoryFieldValue,
 } from '@/lib/pharmacies/catalog-history';
 import { Button } from '@/components/ui/button';
+import {
+  catalogHistoryHref,
+  type CatalogHistorySurface,
+} from '@/lib/pharmacies/catalog-history-paths';
 
 export function ProductCatalogHistoryPanel({
   pharmacyId,
   productId,
+  historySurface = 'tenant',
 }: {
   pharmacyId: string;
   productId: string;
+  historySurface?: CatalogHistorySurface;
 }) {
   const [page, setPage] = React.useState(1);
   const [loading, setLoading] = React.useState(true);
@@ -134,7 +140,10 @@ export function ProductCatalogHistoryPanel({
             {item.importJobId ? (
               <Button asChild variant="link" className="h-auto px-0">
                 <Link
-                  href={`/f/${pharmacyId}/catalogo/historial?tab=imports&job=${item.importJobId}`}
+                  href={catalogHistoryHref(pharmacyId, historySurface, {
+                    tab: 'imports',
+                    job: item.importJobId,
+                  })}
                 >
                   Ver importación
                   {item.sourceFilename ? ` · ${item.sourceFilename}` : ''}

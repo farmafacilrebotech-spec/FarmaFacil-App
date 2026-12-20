@@ -7,6 +7,7 @@ import {
   bindCartToPharmacy,
   cartDisplayTotal,
   cartLineCount,
+  cartLineSubtotal,
   clearCart,
   emptyKioskCart,
   isCartIdle,
@@ -47,6 +48,14 @@ describe('kiosk cart — add / qty / remove / total', () => {
     assert.equal(cart.lines.length, 2);
     assert.equal(cart.lines[0]?.quantity, 2);
     assert.equal(cartDisplayTotal(cart), 14);
+    assert.equal(cartLineSubtotal(5.5, 2), 11);
+    assert.equal(cartLineSubtotal(3, 1), 3);
+  });
+
+  it('el subtotal de línea multiplica precio unitario por cantidad', () => {
+    assert.equal(cartLineSubtotal(4.25, 3), 12.75);
+    assert.equal(cartLineSubtotal(1.1, 3), 3.3);
+    assert.equal(cartLineSubtotal(0, 4), 0);
   });
 
   it('stock 0 no bloquea el pedido; tope 99; qty 0 elimina', () => {

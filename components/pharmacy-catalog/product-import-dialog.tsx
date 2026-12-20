@@ -25,6 +25,10 @@ import {
   buildProductImportReport,
 } from '@/lib/pharmacies/product-import';
 import type { ColumnMapping } from '@/lib/import/spreadsheet';
+import {
+  catalogHistoryHref,
+  type CatalogHistorySurface,
+} from '@/lib/pharmacies/catalog-history-paths';
 import type {
   ProductImportAction,
   ProductImportPreview,
@@ -79,10 +83,12 @@ export function ProductImportDialog({
   open,
   onOpenChange,
   pharmacyId,
+  historySurface = 'tenant',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pharmacyId: string;
+  historySurface?: CatalogHistorySurface;
 }) {
   const router = useRouter();
   const [step, setStep] = React.useState<Step>('upload');
@@ -479,7 +485,9 @@ export function ProductImportDialog({
 
   function openHistory() {
     onOpenChange(false);
-    router.push(`/f/${pharmacyId}/catalogo/historial?tab=imports`);
+    router.push(
+      catalogHistoryHref(pharmacyId, historySurface, { tab: 'imports' })
+    );
   }
 
   const families = preview

@@ -32,6 +32,10 @@ import {
   type CatalogHistoryListItem,
   type CatalogHistoryTab,
 } from '@/lib/pharmacies/catalog-history';
+import {
+  catalogHistoryBackHref,
+  type CatalogHistorySurface,
+} from '@/lib/pharmacies/catalog-history-paths';
 import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -82,11 +86,13 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 
 export function CatalogHistoryView({
   pharmacyId,
+  surface = 'tenant',
   initialTab = 'all',
   returnQuery = '',
   initialJobId,
 }: {
   pharmacyId: string;
+  surface?: CatalogHistorySurface;
   initialTab?: CatalogHistoryTab;
   returnQuery?: string;
   initialJobId?: string;
@@ -124,9 +130,7 @@ export function CatalogHistoryView({
   } | null>(null);
   const [revertBusy, setRevertBusy] = React.useState(false);
 
-  const backHref = returnQuery
-    ? `/f/${pharmacyId}/catalogo?${returnQuery}`
-    : `/f/${pharmacyId}/catalogo`;
+  const backHref = catalogHistoryBackHref(pharmacyId, surface, returnQuery);
 
   const advancedCount = [
     actorId !== 'all',
