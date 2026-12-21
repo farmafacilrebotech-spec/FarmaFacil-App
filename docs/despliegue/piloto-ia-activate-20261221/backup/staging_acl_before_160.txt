@@ -1,0 +1,5 @@
+proname	pg_get_function_identity_arguments	coalesce
+ff_commercial_trial_activate_v1	p_pharmacy_id uuid	postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
+ff_commercial_trial_activate_v1	p_pharmacy_id uuid, p_trial_plan_sku text	postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres
+ff_sync_pharmacy_assistant_consult_flag_v1	p_pharmacy_id uuid, p_enabled boolean	postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres
+(3 rows)

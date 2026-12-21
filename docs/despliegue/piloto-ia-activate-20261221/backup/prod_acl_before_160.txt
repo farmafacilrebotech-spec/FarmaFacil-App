@@ -1,0 +1,5 @@
+proname	coalesce
+ff_commercial_trial_activate_v1	postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
+ff_commercial_trial_activate_v1	postgres=X/postgres,authenticated=X/postgres
+ff_sync_pharmacy_assistant_consult_flag_v1	postgres=X/postgres
+(3 rows)
