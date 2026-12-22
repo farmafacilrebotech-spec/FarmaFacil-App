@@ -52,7 +52,6 @@ export function AssistantEntitlementAdminPanel({
   voiceDictationEnabled = false,
   customerPortalFlagEnabled = false,
   openAiConfigured = false,
-  consultChannelEligible = false,
 }: {
   pharmacyId: string;
   uiState: AssistantCommercialUiState;
@@ -65,8 +64,6 @@ export function AssistantEntitlementAdminPanel({
   customerPortalFlagEnabled?: boolean;
   /** OPENAI_API_KEY presente en el entorno (disponibilidad técnica). */
   openAiConfigured?: boolean;
-  /** Contrato activo o piloto ai_personalized vigente. */
-  consultChannelEligible?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<AssistantEntitlementAction | null>(
@@ -233,20 +230,14 @@ export function AssistantEntitlementAdminPanel({
           <div>
             <p className="text-sm font-medium">Consultas al farmacéutico</p>
             <p className="text-xs text-muted-foreground">
-              Canal digital en el área cliente (con cuenta). Disponible en el
-              plan IA contratado y en el piloto personalizado vigente. El
-              historial permanece en la bandeja de la farmacia.
+              Canal digital desde kiosko y área cliente (con cuenta). Solo en
+              modalidad contratada. Historial en bandeja de la farmacia.
             </p>
           </div>
           <Switch
             checked={pharmacistConsult}
             onCheckedChange={setPharmacistConsult}
-            disabled={
-              !(
-                uiState === 'contracted_active' ||
-                (uiState === 'demo_active' && consultChannelEligible)
-              ) && busy == null
-            }
+            disabled={uiState !== 'contracted_active' && busy == null}
           />
         </div>
       </div>

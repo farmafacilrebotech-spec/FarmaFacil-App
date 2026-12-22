@@ -48,12 +48,8 @@ export default async function PharmacyAsistentePage({
   };
 
   const pharmacistConsultEnabled = resolvePharmacistConsultEnabled({
-    mode: ent.personalizedTrialActive
-      ? 'trial_personalized'
-      : (ent.entitlement?.mode ?? 'off'),
-    entitlementFlag:
-      ent.entitlement?.pharmacistConsultEnabled === true ||
-      resolvedSettings.pharmacistConsultEnabled === true,
+    mode: ent.entitlement?.mode ?? 'off',
+    entitlementFlag: ent.entitlement?.pharmacistConsultEnabled === true,
   });
 
   const ctxForFaqs =

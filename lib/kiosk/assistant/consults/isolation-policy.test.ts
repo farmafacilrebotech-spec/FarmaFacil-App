@@ -73,18 +73,18 @@ describe('aislamiento poll kiosko (B1)', () => {
 
 describe('gates comerciales (espejo)', () => {
   function canCreate(input: {
-    mode: 'demo' | 'contracted' | 'trial_personalized' | 'off';
+    mode: 'demo' | 'contracted' | 'off';
     moduleUsable: boolean;
     pharmacistConsultEnabled: boolean;
   }): boolean {
     return (
       input.moduleUsable &&
-      (input.mode === 'contracted' || input.mode === 'trial_personalized') &&
+      input.mode === 'contracted' &&
       input.pharmacistConsultEnabled
     );
   }
 
-  it('DEMO y sin módulo bloqueados; contratado o piloto IA con permiso ok', () => {
+  it('DEMO y sin módulo bloqueados; contratado+permiso ok', () => {
     assert.equal(
       canCreate({
         mode: 'demo',
@@ -108,22 +108,6 @@ describe('gates comerciales (espejo)', () => {
         pharmacistConsultEnabled: true,
       }),
       true
-    );
-    assert.equal(
-      canCreate({
-        mode: 'trial_personalized',
-        moduleUsable: true,
-        pharmacistConsultEnabled: true,
-      }),
-      true
-    );
-    assert.equal(
-      canCreate({
-        mode: 'trial_personalized',
-        moduleUsable: true,
-        pharmacistConsultEnabled: false,
-      }),
-      false
     );
   });
 });

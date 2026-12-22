@@ -93,13 +93,6 @@ const ORDER_SELECT_FULL = `
   quote_legacy_total_only
 `;
 
-const ORDER_SELECT_ASSIGN = `
-  ${ORDER_SELECT_FULL},
-  assigned_to,
-  assigned_at,
-  assigned_by
-`;
-
 const ORDER_SELECT_R3 = `
   ${ORDER_SELECT_WITH_AMOUNT},
   lines_valued_at,
@@ -270,10 +263,9 @@ export async function listPharmacyOrders(
     return q;
   };
 
-  let { data, error } = await run(ORDER_SELECT_ASSIGN);
-  if (error && isMissingOptionalColumnError(error.message)) {
-    ({ data, error } = await run(ORDER_SELECT_FULL));
-  }
+  // B45: assigned_* no se leen de la tabla. El cliente autenticado no tiene
+  // SELECT sobre esas columnas; el panel las obtiene por RPC interno.
+  let { data, error } = await run(ORDER_SELECT_FULL);
   if (error && isMissingOptionalColumnError(error.message)) {
     ({ data, error } = await run(ORDER_SELECT_R3));
   }
@@ -383,7 +375,6 @@ export async function getPharmacyOrderDetail(
     `;
 
   const orderSelects = [
-    ORDER_SELECT_ASSIGN,
     ORDER_SELECT_FULL,
     ORDER_SELECT_ORIGIN,
     ORDER_SELECT_R3,

@@ -18,6 +18,7 @@ import {
   type KioskTicketData,
 } from '@/components/kiosk/kiosk-order-ticket';
 import { displayKioskBrand } from '@/lib/kiosk/catalog-display';
+import { cartLineSubtotal } from '@/lib/kiosk/cart-state';
 import { endKioskClientPurchaseSession } from '@/lib/kiosk/end-client-purchase-session';
 import {
   PRICE_COPY,
@@ -112,10 +113,7 @@ export function KioskCartView({ pharmacyName }: { pharmacyName: string }) {
   const hasPendingPrice = cart.lines.some((l) => isPricePending(l.unitPrice));
   const valuedSubtotal = cart.lines
     .filter((l) => !isPricePending(l.unitPrice))
-    .reduce(
-      (sum, l) => sum + Math.round(l.unitPrice * l.quantity * 100) / 100,
-      0
-    );
+    .reduce((sum, l) => sum + cartLineSubtotal(l.unitPrice, l.quantity), 0);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [ticket, setTicket] = React.useState<KioskTicketData | null>(null);
@@ -409,9 +407,18 @@ export function KioskCartView({ pharmacyName }: { pharmacyName: string }) {
                         <Plus className="h-6 w-6 lg:h-7 lg:w-7" />
                       </button>
                     </div>
-                    <p className="text-xl font-bold text-slate-900 lg:text-2xl">
-                      {formatLinePriceLabel(line.unitPrice)}
-                    </p>
+                    <div className="text-right">
+                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500 lg:text-sm">
+                        Subtotal
+                      </p>
+                      <p className="text-xl font-bold text-slate-900 lg:text-2xl">
+                        {isPricePending(line.unitPrice)
+                          ? formatLinePriceLabel(line.unitPrice)
+                          : formatEuro(
+                              cartLineSubtotal(line.unitPrice, line.quantity)
+                            )}
+                      </p>
+                    </div>
                   </div>
                 </li>
               ))}

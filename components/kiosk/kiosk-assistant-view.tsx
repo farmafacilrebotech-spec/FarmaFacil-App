@@ -54,6 +54,7 @@ import {
 } from '@/lib/kiosk/assistant/types';
 import { getOrCreateClientTurn } from '@/lib/kiosk/client-turn-state';
 import { endKioskClientPurchaseSession } from '@/lib/kiosk/end-client-purchase-session';
+import { useKioskKeyboardInset } from '@/components/kiosk/use-kiosk-keyboard-inset';
 import { cn } from '@/lib/utils';
 
 function productsMapToRecord(
@@ -130,7 +131,52 @@ export function KioskAssistantView({
   const lastActivityAt = React.useRef(Date.now());
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = React.useRef<HTMLDivElement | null>(null);
+  const shellRef = React.useRef<HTMLDivElement | null>(null);
   const deliveredIdsRef = React.useRef<Set<string>>(new Set());
+  const [composerFocused, setComposerFocused] = React.useState(false);
+  const keyboardLayout = useKioskKeyboardInset(composerFocused);
+  const keyboardOpen = keyboardLayout.keyboardOpen;
+
+  const syncComposerFocus = React.useCallback(() => {
+    const active = document.activeElement;
+    const root = shellRef.current;
+    const focused = Boolean(
+      active &&
+        root?.contains(active) &&
+        (active instanceof HTMLTextAreaElement ||
+          active instanceof HTMLInputElement)
+    );
+    setComposerFocused(focused);
+  }, []);
+
+  const keepComposerVisible = React.useCallback(() => {
+    setComposerFocused(true);
+    window.setTimeout(() => {
+      inputRef.current?.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+      });
+      composerRef.current?.scrollIntoView({
+        block: 'end',
+        inline: 'nearest',
+      });
+    }, 80);
+  }, []);
+
+  const releaseComposerFocus = React.useCallback(() => {
+    window.setTimeout(() => {
+      syncComposerFocus();
+    }, 160);
+  }, [syncComposerFocus]);
+
+  React.useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    const maxHeight = keyboardOpen ? 132 : 176;
+    input.style.height = `${Math.min(Math.max(input.scrollHeight, keyboardOpen ? 88 : 104), maxHeight)}px`;
+  }, [draft, keyboardOpen]);
 
   /**
    * Decisión 02/12/2026: el kiosko no abre consulta digital.
@@ -619,7 +665,26 @@ export function KioskAssistantView({
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#F7F9FA]">
+    <div
+      ref={shellRef}
+      className="flex min-h-[100dvh] flex-col overflow-hidden bg-[#F7F9FA]"
+      onFocusCapture={syncComposerFocus}
+      onBlurCapture={releaseComposerFocus}
+      style={
+        keyboardLayout.height
+          ? {
+              position: 'fixed',
+              left: 0,
+              right: 0,
+              top: keyboardLayout.offsetTop,
+              height: keyboardLayout.height,
+              maxHeight: keyboardLayout.height,
+              // min-h-[100dvh] no puede impedir el recorte del teclado.
+              minHeight: keyboardLayout.height,
+            }
+          : undefined
+      }
+    >
       <header className="sticky top-0 z-20 border-b border-[#1ABBB3]/25 bg-[#1ABBB3] px-4 pb-4 pt-4 text-white shadow-md sm:px-6 lg:px-8 lg:pb-5 lg:pt-5">
         <div className="mx-auto flex w-full max-w-5xl items-center gap-3 lg:gap-4">
           <Link
@@ -841,15 +906,22 @@ export function KioskAssistantView({
           </div>
         ) : null}
 
-        {error ? (
-          <p className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-base text-red-700">
-            {error}
-          </p>
-        ) : null}
       </div>
 
-      <div className="sticky bottom-0 border-t border-slate-200/80 bg-[#F7F9FA]/95 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-5 lg:px-6">
+      <div
+        ref={composerRef}
+        className="sticky bottom-0 border-t border-slate-200/80 bg-[#F7F9FA]/95 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-5 lg:px-6"
+      >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
+          {error ? (
+            <p
+              className="rounded-2xl bg-red-50 px-4 py-3 text-base text-red-700"
+              role="alert"
+            >
+              {error}
+            </p>
+          ) : null}
+          {keyboardOpen ? null : (
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
@@ -872,6 +944,7 @@ export function KioskAssistantView({
                 : 'La consulta digital no está disponible. Acércate al mostrador para atención farmacéutica.'}
             </p>
           </div>
+          )}
 
           <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:gap-3">
             {voiceEnabled ? (
@@ -907,6 +980,8 @@ export function KioskAssistantView({
                   touchActivity();
                   setDraft(e.target.value);
                 }}
+                onFocus={keepComposerVisible}
+                onBlur={releaseComposerFocus}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -914,7 +989,12 @@ export function KioskAssistantView({
                   }
                 }}
                 placeholder="Escribe tu consulta… (revisa el dictado antes de enviar)"
-                className="min-h-[5rem] flex-1 resize-none rounded-2xl border-0 bg-white px-4 py-4 text-xl text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:min-h-[5.5rem] sm:text-2xl"
+                className={cn(
+                  'flex-1 resize-none overflow-y-auto rounded-2xl border-0 bg-white px-4 py-4 text-xl text-slate-900 shadow-inner outline-none ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-4 focus:ring-[#1ABBB3]/35 disabled:opacity-60 sm:text-2xl',
+                  keyboardOpen
+                    ? 'min-h-[5.5rem] max-h-[8.25rem]'
+                    : 'min-h-[5rem] sm:min-h-[5.5rem]'
+                )}
               />
               <button
                 type="submit"
@@ -931,11 +1011,13 @@ export function KioskAssistantView({
             </div>
           </form>
 
+          {keyboardOpen ? null : (
           <p className="flex items-start gap-2 text-xs leading-snug text-slate-500 sm:text-sm">
             <MessageCircleHeart className="mt-0.5 h-4 w-4 shrink-0 text-[#1a9a9d]" />
             Orientación general: no sustituye al profesional sanitario. Ante
             dudas clínicas o urgencias, consulta al farmacéutico o a urgencias.
           </p>
+          )}
         </div>
       </div>
     </div>

@@ -30,7 +30,13 @@ const labels: Record<string, string> = {
   drafts: 'Borradores',
   templates: 'Plantillas',
   trash: 'Papelera',
+  cartera: 'Cartera',
+  oportunidades: 'Oportunidades pendientes',
+  presupuestos: 'Presupuestos',
 };
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function composeLabel(search: URLSearchParams): string {
   if (search.get('editTemplate')) return 'Editar plantilla';
@@ -50,7 +56,9 @@ export function Breadcrumbs({ className }: { className?: string }) {
     label:
       seg === 'compose'
         ? composeLabel(searchParams)
-        : labels[seg] ?? seg,
+        : segments[i - 1] === 'cartera' && UUID_RE.test(seg)
+          ? 'Ficha comercial'
+          : labels[seg] ?? seg,
     href: '/' + segments.slice(0, i + 1).join('/'),
     last: i === segments.length - 1,
   }));

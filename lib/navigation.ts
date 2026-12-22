@@ -62,7 +62,7 @@ export const navGroups: NavGroup[] = [
         label: 'Cartera',
         href: '/cartera',
         icon: Briefcase,
-        description: 'Oportunidades comerciales, sin crear farmacias',
+        description: 'Farmacias comerciales, sin crear farmacias operativas',
       },
       {
         label: 'Presupuestos',

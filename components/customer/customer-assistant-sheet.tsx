@@ -34,7 +34,6 @@ import {
 } from '@/lib/kiosk/assistant/types';
 import { CONSULT_CLIENT_MESSAGE_MAX } from '@/lib/kiosk/assistant/consults/types';
 import { formatKioskProductPrice } from '@/lib/kiosk/catalog-display';
-import type { PharmacyHoursAvailability } from '@/lib/assistant/pharmacy-hours';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -82,8 +81,6 @@ export function CustomerAssistantSheet({
   const [assistantName, setAssistantName] = React.useState('Asistente');
   const [pharmacistConsultEnabled, setPharmacistConsultEnabled] =
     React.useState(false);
-  const [consultHours, setConsultHours] =
-    React.useState<PharmacyHoursAvailability | null>(null);
   const [customerAuthenticated, setCustomerAuthenticated] =
     React.useState(false);
   const [messages, setMessages] = React.useState<AssistantChatMessage[]>([]);
@@ -116,9 +113,6 @@ export function CustomerAssistantSheet({
     if (!status.ok) {
       setAvailable(false);
       setGateMessage(status.message);
-      setPharmacistConsultEnabled(false);
-      setConsultHours(null);
-      setConsultOpen(false);
       return;
     }
     setAvailable(true);
@@ -132,7 +126,6 @@ export function CustomerAssistantSheet({
         status.context.mode === 'trial_personalized') &&
       status.context.pharmacistConsultEnabled === true;
     setPharmacistConsultEnabled(consultEnabled);
-    setConsultHours(status.hours ?? null);
     if (consultEnabled && preferConsultForm) setConsultOpen(true);
     else if (!consultEnabled) setConsultOpen(false);
     setCustomerAuthenticated(status.customerAuthenticated === true);
@@ -555,17 +548,9 @@ export function CustomerAssistantSheet({
                     se comparte el historial del asistente virtual: solo el
                     mensaje que escribas. No incluyas datos identificativos.
                   </p>
-                  {consultHours ? (
-                    <p className="text-[11px] font-medium text-teal-900">
-                      {consultHours.statusLabel}
-                      {consultHours.scheduleText
-                        ? ` · ${consultHours.scheduleText}`
-                        : ''}
-                    </p>
-                  ) : null}
                   <p className="text-[11px] text-teal-900/80">
-                    {consultHours?.consultHint ??
-                      'Tu farmacia responderá a tu consulta en cuanto pueda atenderte. Este servicio no es de atención urgente.'}
+                    Tu farmacia responderá a tu consulta en cuanto pueda
+                    atenderte. Este servicio no es de atención urgente.
                   </p>
                   <textarea
                     value={consultDraft}
@@ -626,7 +611,7 @@ export function CustomerAssistantSheet({
               }}
             >
               <div className="flex flex-wrap items-center gap-2">
-                {pharmacistConsultEnabled ? (
+                {available && pharmacistConsultEnabled ? (
                   <button
                     type="button"
                     disabled={busy || consultBusy}
