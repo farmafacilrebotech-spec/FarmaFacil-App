@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { ImageStatus } from '@/components/catalogo/master/image-status';
+import { ReferenceEnrichmentForm } from '@/components/catalogo/master/reference-enrichment-form';
 import { Card } from '@/components/ui/card';
 import { requireIsolatedSuperAdmin } from '@/lib/catalog/isolated-access';
 import { masterCatalogUiEnabled } from '@/lib/catalog/catalog-runtime';
@@ -99,6 +100,20 @@ export default async function ReferenceSheetPage({
           ['Fecha de actualización', when(sheet.updatedAt)],
           ['Clasificación', labels.productType(String(sheet.productType ?? ''))],
         ])}
+      </Card>
+      <Card className="space-y-3 p-4">
+        <h2 className="font-medium">Enriquecimiento y derechos</h2>
+        <p className="text-sm text-muted-foreground">
+          Descripción, sinónimos, etiquetas, fotografía y procedencia. Guardar no
+          duplica la referencia. Precio y stock no se editan aquí.
+        </p>
+        <ReferenceEnrichmentForm
+          refId={params.id}
+          description={String(sheet.description ?? '')}
+          synonyms={Array.isArray(sheet.synonyms) ? sheet.synonyms.join(', ') : ''}
+          searchTags={Array.isArray(sheet.searchTags) ? sheet.searchTags.join(', ') : ''}
+          originSupplier={String(sheet.originSupplier ?? '')}
+        />
       </Card>
       <Card className="space-y-3 p-4">
         <h2 className="font-medium">Información regulatoria</h2>

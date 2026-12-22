@@ -5,6 +5,9 @@ import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
 import { CatalogImportWizard, type ImportResume } from '@/components/catalogo/master/catalog-import-wizard';
 import { IntelligenceSection } from '@/components/catalogo/master/intelligence-panel';
+import { EnrichmentPanel } from '@/components/catalogo/master/enrichment-panel';
+import { HefameSimulationPanel } from '@/components/catalogo/master/hefame-simulation-panel';
+import { PharmacyLinkPanel } from '@/components/catalogo/master/pharmacy-link-panel';
 import { ImportResults } from '@/components/catalogo/master/import-results';
 import { SyncButton } from '@/components/catalogo/master/sync-button';
 import { SortableHeader, type SortDirection } from '@/components/shared/sortable-header';
@@ -52,6 +55,9 @@ const SECTIONS = [
   ['alertas', 'Alertas e incidencias'],
   ['sincronizacion', 'Importaciones y sincronización'],
   ['enriquecimiento', 'Enriquecimiento inteligente'],
+  ['gestion', 'Gestión del Maestro'],
+  ['hefame', 'Simulación Hefame'],
+  ['farmacias', 'Vincular a farmacias'],
 ] as const;
 
 type Section = (typeof SECTIONS)[number][0];
@@ -203,6 +209,11 @@ export async function MasterScreen({
       ) : null}
       {section === 'enriquecimiento' ? (
         <IntelligenceSection profileId={profileId} searchParams={searchParams ?? {}} />
+      ) : null}
+      {section === 'gestion' ? <EnrichmentPanel profileId={profileId} /> : null}
+      {section === 'hefame' ? <HefameSimulationPanel profileId={profileId} /> : null}
+      {section === 'farmacias' ? (
+        <PharmacyLinkPanel profileId={profileId} searchParams={searchParams} />
       ) : null}
     </div>
   );
