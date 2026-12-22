@@ -4,9 +4,11 @@ import { describe, it } from 'node:test';
 
 const DIR = new URL('../../supabase/migrations/', import.meta.url);
 const FILE = '161_catalog_search_engine_v1.sql';
+const FILE_PERF = '162_catalog_search_engine_perf_v1.sql';
 
 describe('migración 161 motor de búsqueda compartido (estática)', () => {
   const sql = readFileSync(new URL(FILE, DIR), 'utf8');
+  const sqlPerf = readFileSync(new URL(FILE_PERF, DIR), 'utf8');
 
   it('número 161 sin colisión', () => {
     assert.ok(existsSync(new URL(FILE, DIR)));
@@ -34,5 +36,20 @@ describe('migración 161 motor de búsqueda compartido (estática)', () => {
     assert.match(sql, /profilactico/);
     assert.match(sql, /preservativo/);
     assert.equal(/OR pr\.name ILIKE/.test(sql), false);
+  });
+
+  it('162 prepara la consulta una vez y no borra productos', () => {
+    assert.ok(existsSync(new URL(FILE_PERF, DIR)));
+    const with162 = readdirSync(DIR).filter((f) => f.startsWith('162_'));
+    assert.deepEqual(with162, [FILE_PERF]);
+    assert.match(sqlPerf, /ff_search_prepare_v1/);
+    assert.match(sqlPerf, /ff_catalog_search_match_prepared_v1/);
+    assert.equal((sqlPerf.match(/v_plan := public\.ff_search_prepare_v1/g) || []).length, 3);
+    const code = sqlPerf
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
+    assert.ok(!/\bTRUNCATE\b/i.test(code));
   });
 });
