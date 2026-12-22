@@ -60,7 +60,8 @@ describe('buildAssistantSystemPrompt', () => {
         'Coincidencias reales: 1. Crema X · 10.00 € · disponible',
     });
     assert.match(p, /Coincidencias reales/);
-    assert.match(p, /ÚNICAMENTE productos y precios/i);
+    assert.match(p, /ÚNICAMENTE las coincidencias del catálogo/i);
+    assert.match(p, /tarjetas presentan los productos/i);
     assert.match(p, /orientación sobre el catálogo/i);
     assert.match(p, /acuda al mostrador/i);
   });

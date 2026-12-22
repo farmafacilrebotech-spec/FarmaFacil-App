@@ -27,6 +27,7 @@ import {
   demoSafePromptSettings,
   resolveQuotaAfterProviderCall,
 } from '@/lib/kiosk/assistant/turn-gates';
+import { sanitizeCommercialAssistantReply } from '@/lib/kiosk/assistant/commercial-reply';
 import type {
   AssistantProductCard,
   AssistantSendResult,
@@ -230,12 +231,14 @@ export async function sendKioskAssistantMessageAction(input: {
     };
   }
 
+  const prior = sanitizeHistoryForModel(input.history);
   const catalog = await searchAssistantCatalog({
     userMessage: normalized.text,
     mode: turn.context.mode,
     catalogAccess: turn.context.catalogAccess,
     pharmacyId: session.session.pharmacyId,
-    limit: 6,
+    limit: 12,
+    history: prior,
   });
 
   const productCards: AssistantProductCard[] = catalog.products.map((p) => ({
@@ -250,7 +253,7 @@ export async function sendKioskAssistantMessageAction(input: {
   }));
 
   const catalogGrounding = catalog.sought
-    ? formatCatalogHitsForPrompt(catalog.products)
+    ? formatCatalogHitsForPrompt(catalog.products, catalog.sought)
     : null;
 
   const pharmacyName =
@@ -267,7 +270,6 @@ export async function sendKioskAssistantMessageAction(input: {
     },
   });
 
-  const prior = sanitizeHistoryForModel(input.history);
   const messages = [
     ...prior,
     { role: 'user' as const, content: normalized.text },
@@ -313,6 +315,7 @@ export async function sendKioskAssistantMessageAction(input: {
         autoFaqsBlock,
       },
       catalogGrounding,
+      channel: 'kiosk',
     }),
     messages,
   });
@@ -348,7 +351,14 @@ export async function sendKioskAssistantMessageAction(input: {
 
   return {
     ok: true,
-    reply: completion.content,
+    reply: sanitizeCommercialAssistantReply({
+      reply: completion.content,
+      productCount: productCards.length,
+      sought: catalog.sought,
+      askedBudget: catalog.askedBudget,
+      followUpYes: catalog.followUpYes,
+      channel: 'kiosk',
+    }),
     escalated: false,
     products: productCards,
   };

@@ -35,6 +35,7 @@ export type AssistantCatalogPort = {
     mode: 'demo' | 'trial_personalized' | 'contracted';
     catalogAccess: boolean;
     limit?: number;
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   }): Promise<AssistantCatalogPortSearchResult>;
 };
 
@@ -44,23 +45,16 @@ export function formatAssistantCatalogPortForPrompt(
   if (products.length === 0) {
     return [
       'Búsqueda de catálogo: sin coincidencias autorizadas.',
+      'Las tarjetas no se muestran.',
       'No inventes productos, precios ni disponibilidad.',
-      'Sugiere confirmar en mostrador o en el catálogo de la farmacia.',
+      'No enumeres productos. No uses listas, asteriscos ni Markdown.',
     ].join('\n');
   }
-  const lines = products.slice(0, 8).map((p, i) => {
-    const bits = [`${i + 1}. ${p.name}`];
-    if (p.brand) bits.push(`marca=${p.brand}`);
-    if (p.price != null) bits.push(`precio=${p.price}`);
-    else bits.push('precio=confirmar en farmacia');
-    if (p.stock != null) bits.push(`stock=${p.stock}`);
-    else bits.push('stock=no mostrar cifra');
-    bits.push(p.available ? 'disponible=sí' : 'disponible=consultar');
-    return bits.join(' | ');
-  });
   return [
-    'Productos del catálogo autorizado (únicos permitidos para citar):',
-    ...lines,
-    'No menciones productos fuera de esta lista. No inventes PVP ni stock.',
+    `Búsqueda de catálogo: ${products.length} coincidencia(s) autorizada(s).`,
+    'Las tarjetas de producto se muestran al cliente a partir de este mismo conjunto.',
+    'Conversa de forma breve. No enumeres nombres comerciales, precios ni formatos.',
+    'No uses listas numeradas, asteriscos ni Markdown.',
+    'No inventes PVP, stock, características ni plazos.',
   ].join('\n');
 }

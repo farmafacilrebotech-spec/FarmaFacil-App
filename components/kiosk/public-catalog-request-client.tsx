@@ -43,6 +43,11 @@ import {
 import { resolveCatalogCategoryIcon } from '@/lib/catalog/taxonomy';
 import { resolveProductIllustration } from '@/lib/catalog/product-illustration';
 import { customerOrderStatusLabel } from '@/lib/customer/order-display';
+import {
+  MOBILE_SEARCH_HELP_BODY,
+  MOBILE_SEARCH_HELP_TITLE,
+  SEARCH_EMPTY_RETRY,
+} from '@/lib/search/empty-copy';
 
 function detectOriginSurface(): 'qr_catalog' | 'customer_app' | 'other' {
   if (typeof window === 'undefined') return 'qr_catalog';
@@ -281,7 +286,7 @@ export function PublicCatalogRequestClient({
       } finally {
         if (seq === searchSeqRef.current) setSearching(false);
       }
-    }, 300);
+    }, 200);
     return () => window.clearTimeout(timer);
   }, [publicId, searchActive, trimmedQuery]);
 
@@ -651,6 +656,16 @@ export function PublicCatalogRequestClient({
             </span>
           ) : null}
         </div>
+        <aside className="mt-3 rounded-2xl border border-teal-100 bg-white px-4 py-3 text-sm text-slate-600">
+          <p className="font-medium text-slate-800">{MOBILE_SEARCH_HELP_TITLE}</p>
+          <p className="mt-1 leading-relaxed">{MOBILE_SEARCH_HELP_BODY}</p>
+          <Link
+            href={`/e/${publicId}/catalogo?consulta=1`}
+            className="mt-2 inline-flex text-sm font-semibold text-[#0F7A7E] underline-offset-2 hover:underline"
+          >
+            Consultar al farmacéutico
+          </Link>
+        </aside>
       </div>
 
       {categories.length > 0 ? (
@@ -715,7 +730,7 @@ export function PublicCatalogRequestClient({
             ? 'Buscando…'
             : browseItems.length === 0 && !searchActive
               ? 'No hay productos visibles en este catálogo.'
-              : 'Ningún producto coincide con la búsqueda.'}
+              : `No hemos encontrado coincidencias en el catálogo publicado. ${SEARCH_EMPTY_RETRY}`}
         </p>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">

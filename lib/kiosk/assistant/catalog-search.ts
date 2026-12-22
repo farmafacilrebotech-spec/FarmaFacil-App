@@ -2,16 +2,15 @@ import { searchKioskCatalog, type KioskCatalogProduct } from '@/lib/kiosk/catalo
 import { searchDemoCatalog } from '@/lib/kiosk/assistant/demo-catalog';
 import {
   extractCatalogSearchQueries,
+  extractPriceFilter,
+  isAffirmativeFollowUp,
   isProductSeekingMessage,
 } from '@/lib/kiosk/assistant/product-intent';
-import {
-  canAddKioskProductToCart,
-  formatKioskProductAvailability,
-  formatKioskProductPrice,
-} from '@/lib/kiosk/catalog-display';
+import { canAddKioskProductToCart } from '@/lib/kiosk/catalog-display';
+import { formatCatalogHitsForConversation } from '@/lib/kiosk/assistant/commercial-reply';
+import type { AssistantChatMessage } from '@/lib/kiosk/assistant/types';
 
 export type AssistantCatalogHit = KioskCatalogProduct & {
-  /** false en DEMO: no se añade al carrito real. */
   canAddToCart: boolean;
 };
 
@@ -19,52 +18,98 @@ export type AssistantCatalogSearchResult = {
   sought: boolean;
   queries: string[];
   products: AssistantCatalogHit[];
+  hasMore: boolean;
+  askedBudget: boolean;
+  followUpYes: boolean;
 };
 
-/**
- * Búsqueda controlada para el asistente.
- * DEMO → catálogo demo. CONTRATADO → RPC 043 vía sesión.
- * Sin acceso a catálogo → vacío (no inventa).
- */
+function lastProductQuery(history: AssistantChatMessage[] | undefined): string | null {
+  if (!history?.length) return null;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const msg = history[i];
+    if (msg.role === 'user' && isProductSeekingMessage(msg.content) && !isAffirmativeFollowUp(msg.content)) {
+      return msg.content;
+    }
+  }
+  return null;
+}
+
+function applyPriceFilter(
+  products: AssistantCatalogHit[],
+  filter: { maxPrice?: number; minPrice?: number }
+): AssistantCatalogHit[] {
+  return products.filter((p) => {
+    if (p.price == null) return filter.maxPrice == null && filter.minPrice == null;
+    if (filter.maxPrice != null && p.price > filter.maxPrice) return false;
+    if (filter.minPrice != null && p.price < filter.minPrice) return false;
+    return true;
+  });
+}
+
 export async function searchAssistantCatalog(input: {
   userMessage: string;
   mode: 'demo' | 'trial_personalized' | 'contracted';
   catalogAccess: boolean;
   pharmacyId: string;
   limit?: number;
+  history?: AssistantChatMessage[];
 }): Promise<AssistantCatalogSearchResult> {
-  const sought = isProductSeekingMessage(input.userMessage);
+  const followUpYes = isAffirmativeFollowUp(input.userMessage);
+  const price = extractPriceFilter(input.userMessage);
+  const askedBudget = price.maxPrice != null || price.minPrice != null;
+  const previous = followUpYes || askedBudget ? lastProductQuery(input.history) : null;
+  const queryText = previous || input.userMessage;
+  const sought =
+    followUpYes || askedBudget
+      ? Boolean(previous) || isProductSeekingMessage(input.userMessage)
+      : isProductSeekingMessage(input.userMessage);
+
   if (!sought) {
-    return { sought: false, queries: [], products: [] };
-  }
-
-  const queries = extractCatalogSearchQueries(input.userMessage);
-  const limit = input.limit ?? 6;
-
-  if (input.mode === 'demo' || !input.catalogAccess) {
-    const items = searchDemoCatalog({ queries, limit });
     return {
-      sought: true,
-      queries,
-      products: items.map((p) => ({ ...p, canAddToCart: false })),
+      sought: false,
+      queries: [],
+      products: [],
+      hasMore: false,
+      askedBudget,
+      followUpYes,
     };
   }
 
-  // CONTRATADO: hasta 2 búsquedas en paralelo, fusionadas por id.
+  const queries = extractCatalogSearchQueries(queryText);
+  const limit = input.limit ?? 12;
+  const fetchLimit = askedBudget ? 40 : Math.max(limit, 12);
+
+  if (input.mode === 'demo' || !input.catalogAccess) {
+    const items = applyPriceFilter(
+      searchDemoCatalog({ queries, limit: fetchLimit }).map((p) => ({
+        ...p,
+        canAddToCart: false,
+      })),
+      price
+    );
+    return {
+      sought: true,
+      queries,
+      products: items.slice(0, limit),
+      hasMore: items.length > 6,
+      askedBudget,
+      followUpYes,
+    };
+  }
+
   const byId = new Map<string, KioskCatalogProduct>();
-  const searchQueries = queries.length > 0 ? queries : [''];
+  const searchQueries = queries.length > 0 ? queries : [queryText];
   const results = await Promise.all(
     searchQueries.slice(0, 2).map((q) =>
       searchKioskCatalog({
         query: q || undefined,
-        limit: Math.max(limit, 12),
+        limit: fetchLimit,
       })
     )
   );
 
   for (const result of results) {
     if (!result.ok) {
-      // Sesión/comercial: devolver vacío; el caller gestiona errores graves.
       if (
         result.code === 'session_missing' ||
         result.code === 'session_invalid' ||
@@ -75,43 +120,53 @@ export async function searchAssistantCatalog(input: {
           sought: true,
           queries,
           products: [],
+          hasMore: false,
+          askedBudget,
+          followUpYes,
         };
       }
       continue;
     }
     if (result.pharmacyId !== input.pharmacyId) {
       console.error('[assistant] catalog pharmacy mismatch');
-      return { sought: true, queries, products: [] };
+      return {
+        sought: true,
+        queries,
+        products: [],
+        hasMore: false,
+        askedBudget,
+        followUpYes,
+      };
     }
     for (const item of result.items) {
       if (!byId.has(item.id)) byId.set(item.id, item);
     }
   }
 
-  const products = Array.from(byId.values())
-    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-    .slice(0, limit)
-    .map((p) => ({
+  const products = applyPriceFilter(
+    Array.from(byId.values()).map((p) => ({
       ...p,
       canAddToCart: canAddKioskProductToCart(p),
-    }));
+    })),
+    price
+  );
 
-  return { sought: true, queries, products };
+  return {
+    sought: true,
+    queries,
+    products: products.slice(0, limit),
+    hasMore: products.length > 6,
+    askedBudget,
+    followUpYes,
+  };
 }
 
 export function formatCatalogHitsForPrompt(
-  products: AssistantCatalogHit[]
+  products: AssistantCatalogHit[],
+  sought = true
 ): string {
-  if (!products.length) {
-    return 'No hay coincidencias en el catálogo autorizado para esta consulta. Orienta al buscador del kiosko o al mostrador; no inventes productos ni precios.';
-  }
-  return [
-    'Coincidencias reales del catálogo autorizado (únicas fuentes de producto/precio; no inventes otras):',
-    ...products.map((p, i) => {
-      const priceNote = formatKioskProductPrice(p);
-      const stockNote = formatKioskProductAvailability(p);
-      return `${i + 1}. id=${p.id} · ${p.name}${p.brand ? ` (${p.brand})` : ''} · ${priceNote} · ${stockNote}`;
-    }),
-    'Presenta estas coincidencias como orientación sobre el catálogo autorizado. No inventes PVP ni cantidades de stock. No digas «agotado». Indica que están disponibles para solicitar y que la farmacia confirmará la recogida. No inventes características ni afirmes idoneidad clínica individual. Si no encajan del todo, dilo y sugiere el buscador o el farmacéutico del mostrador.',
-  ].join('\n');
+  return formatCatalogHitsForConversation({
+    productCount: products.length,
+    sought,
+  });
 }

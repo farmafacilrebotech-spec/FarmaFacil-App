@@ -27,9 +27,14 @@ import {
 } from '@/lib/kiosk/catalog-display';
 import { useLiveRefresh } from '@/lib/ui/use-live-refresh';
 import { cn } from '@/lib/utils';
+import {
+  KIOSK_SEARCH_HELP_BODY,
+  KIOSK_SEARCH_HELP_TITLE,
+  SEARCH_EMPTY_RETRY,
+} from '@/lib/search/empty-copy';
 
-/** Debounce de búsqueda: reduce RPC por tecla en pantallas táctiles lentas. */
-const SEARCH_DEBOUNCE_MS = 350;
+/** Debounce de búsqueda progresiva: 150-250 ms, sin IA. */
+const SEARCH_DEBOUNCE_MS = 200;
 
 function useDebounced(value: string, ms: number) {
   const [v, setV] = React.useState(value);
@@ -286,7 +291,7 @@ export function KioskCatalogView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Nombre, marca o código"
+              placeholder="Nombre, marca, categoría o código"
               autoCapitalize="off"
               autoCorrect="off"
               className="h-14 w-full rounded-2xl border-0 bg-white pl-14 pr-4 text-lg text-slate-900 shadow-inner outline-none ring-0 placeholder:text-slate-400 focus:ring-4 focus:ring-white/50 sm:h-16 sm:text-xl lg:h-[4.5rem] lg:rounded-3xl lg:pl-16 lg:pr-5 lg:text-2xl"
@@ -296,6 +301,17 @@ export function KioskCatalogView({
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6">
+        <aside className="mb-5 rounded-2xl border border-[#1ABBB3]/20 bg-white/90 px-4 py-3 text-sm text-slate-600 shadow-sm lg:text-base">
+          <p className="font-medium text-slate-800">{KIOSK_SEARCH_HELP_TITLE}</p>
+          <p className="mt-1 leading-relaxed">{KIOSK_SEARCH_HELP_BODY}</p>
+          <Link
+            href="/k/asistente"
+            className="mt-2 inline-flex text-sm font-semibold text-[#1a9a9d] underline-offset-2 hover:underline"
+          >
+            Consultar al farmacéutico
+          </Link>
+        </aside>
+
         {error ? (
           <p className="mb-4 rounded-2xl bg-white px-5 py-4 text-base text-red-700 shadow lg:text-lg">
             {error}
@@ -312,10 +328,10 @@ export function KioskCatalogView({
           <div className="rounded-3xl bg-white px-6 py-14 text-center shadow">
             <Package className="mx-auto h-12 w-12 text-slate-300 lg:h-14 lg:w-14" />
             <p className="mt-4 text-lg font-medium text-slate-700 lg:text-xl">
-              No hay productos para esta búsqueda
+              No hemos encontrado coincidencias en el catálogo publicado
             </p>
             <p className="mt-2 text-sm text-slate-500 lg:text-base">
-              Prueba con otro nombre, marca, SKU o EAN.
+              {SEARCH_EMPTY_RETRY}
             </p>
           </div>
         ) : null}

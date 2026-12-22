@@ -41,6 +41,11 @@ import type {
   AssistantProductCard,
   AssistantSendResult,
 } from '@/lib/kiosk/assistant/types';
+import { sanitizeCommercialAssistantReply } from '@/lib/kiosk/assistant/commercial-reply';
+import {
+  extractPriceFilter,
+  isAffirmativeFollowUp,
+} from '@/lib/kiosk/assistant/product-intent';
 import { getCustomerProfile } from '@/lib/customer/queries';
 import { headers } from 'next/headers';
 
@@ -225,13 +230,15 @@ export async function sendCustomerAssistantMessage(input: {
     return { ok: false, code: 'busy', message: turn.message };
   }
 
+  const prior = sanitizeHistoryForModel(input.history);
   const catalogPort = createPublicQrCatalogPort(publicId);
   const catalog = await catalogPort.searchForAssistant({
     userMessage: normalized.text,
     pharmacyId: turn.context.pharmacyId,
     mode: turn.context.mode,
     catalogAccess: turn.context.catalogAccess,
-    limit: 6,
+    limit: 12,
+    history: prior,
   });
 
   const productCards: AssistantProductCard[] = catalog.products.map((p) => ({
@@ -248,6 +255,9 @@ export async function sendCustomerAssistantMessage(input: {
   const catalogGrounding = catalog.sought
     ? formatAssistantCatalogPortForPrompt(catalog.products)
     : null;
+  const priceFilter = extractPriceFilter(normalized.text);
+  const askedBudget = priceFilter.maxPrice != null || priceFilter.minPrice != null;
+  const followUpYes = isAffirmativeFollowUp(normalized.text);
 
   const promptSettings = demoSafePromptSettings({
     mode: turn.context.mode,
@@ -260,7 +270,6 @@ export async function sendCustomerAssistantMessage(input: {
     },
   });
 
-  const prior = sanitizeHistoryForModel(input.history);
   const messages = [
     ...prior,
     { role: 'user' as const, content: normalized.text },
@@ -299,6 +308,7 @@ export async function sendCustomerAssistantMessage(input: {
           : null,
       },
       catalogGrounding,
+      channel: 'customer_portal',
     }),
     messages,
   });
@@ -335,7 +345,14 @@ export async function sendCustomerAssistantMessage(input: {
 
   return {
     ok: true,
-    reply: completion.content,
+    reply: sanitizeCommercialAssistantReply({
+      reply: completion.content,
+      productCount: productCards.length,
+      sought: catalog.sought,
+      askedBudget,
+      followUpYes,
+      channel: 'customer_portal',
+    }),
     escalated: false,
     products: productCards,
   };

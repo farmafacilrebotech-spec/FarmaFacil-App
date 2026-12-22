@@ -48,6 +48,68 @@ type Props = {
   hideFab?: boolean;
 };
 
+function CustomerAssistantProductList({
+  products,
+  publicId,
+}: {
+  products: AssistantProductCard[];
+  publicId: string;
+}) {
+  const [showAll, setShowAll] = React.useState(false);
+  const visible = showAll ? products : products.slice(0, 6);
+  return (
+    <div className="mt-2 space-y-2">
+      <ul className="space-y-2">
+        {visible.map((p) => (
+          <li key={p.id}>
+            <article className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-2.5">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
+                {p.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={p.imageUrl}
+                    alt=""
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <Package className="h-7 w-7" aria-hidden />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="line-clamp-2 text-sm font-semibold text-slate-900">
+                  {p.name}
+                </p>
+                <p className="mt-0.5 text-sm font-bold text-[#1ABBB3]">
+                  {formatKioskProductPrice({
+                    price: p.price,
+                    source: null,
+                  })}
+                </p>
+                <Link
+                  href={`/e/${publicId}/catalogo?q=${encodeURIComponent(p.name)}`}
+                  className="mt-1.5 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1ABBB3] px-3 text-xs font-semibold text-white"
+                >
+                  <ShoppingCart className="h-3.5 w-3.5" />
+                  Ver / añadir
+                </Link>
+              </div>
+            </article>
+          </li>
+        ))}
+      </ul>
+      {!showAll && products.length > 6 ? (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+        >
+          Ver más resultados
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function newRequestId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID();
@@ -479,44 +541,10 @@ export function CustomerAssistantSheet({
                     ? renderActions(actionsByIdx[idx]!)
                     : null}
                   {productsByIdx[idx]?.length ? (
-                    <ul className="mt-2 space-y-2">
-                      {productsByIdx[idx]!.map((p) => (
-                        <li key={p.id}>
-                          <article className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-2.5">
-                            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
-                              {p.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={p.imageUrl}
-                                  alt=""
-                                  className="h-full w-full object-contain"
-                                />
-                              ) : (
-                                <Package className="h-7 w-7" aria-hidden />
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="line-clamp-2 text-sm font-semibold text-slate-900">
-                                {p.name}
-                              </p>
-                              <p className="mt-0.5 text-sm font-bold text-[#1ABBB3]">
-                                {formatKioskProductPrice({
-                                  price: p.price,
-                                  source: null,
-                                })}
-                              </p>
-                              <Link
-                                href={`/e/${publicId}/catalogo?q=${encodeURIComponent(p.name)}`}
-                                className="mt-1.5 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1ABBB3] px-3 text-xs font-semibold text-white"
-                              >
-                                <ShoppingCart className="h-3.5 w-3.5" />
-                                Ver / añadir
-                              </Link>
-                            </div>
-                          </article>
-                        </li>
-                      ))}
-                    </ul>
+                    <CustomerAssistantProductList
+                      products={productsByIdx[idx]!}
+                      publicId={publicId}
+                    />
                   ) : null}
                 </div>
               ))}

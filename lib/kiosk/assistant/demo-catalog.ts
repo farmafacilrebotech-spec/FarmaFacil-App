@@ -4,6 +4,7 @@
  */
 
 import type { KioskCatalogProduct } from '@/lib/kiosk/catalog';
+import { searchProducts } from '../../search/match.ts';
 
 export const DEMO_CATALOG_PRODUCTS: KioskCatalogProduct[] = [
   {
@@ -69,32 +70,13 @@ export function searchDemoCatalog(input: {
   limit?: number;
 }): KioskCatalogProduct[] {
   const limit = Math.max(1, Math.min(input.limit ?? 8, 12));
-  const needles = input.queries
-    .map((q) => q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''))
-    .filter(Boolean);
-
-  if (needles.length === 0) {
+  const query = input.queries.filter(Boolean).join(' o ');
+  if (!query) {
     return DEMO_CATALOG_PRODUCTS.filter((p) => p.available).slice(0, limit);
   }
-
-  const scored = DEMO_CATALOG_PRODUCTS.map((p) => {
-    const hay = `${p.name} ${p.brand ?? ''} ${p.category ?? ''} ${p.sku ?? ''}`
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '');
-    let score = 0;
-    for (const n of needles) {
-      if (hay.includes(n)) score += 2;
-      for (const token of n.split(/\s+/)) {
-        if (token.length >= 3 && hay.includes(token)) score += 1;
-      }
-    }
-    return { p, score };
-  })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score || a.p.name.localeCompare(b.p.name));
-
-  return scored.slice(0, limit).map((x) => x.p);
+  return searchProducts(DEMO_CATALOG_PRODUCTS, query)
+    .map((hit) => hit.item)
+    .slice(0, limit);
 }
 
 export function isDemoCatalogProductId(id: string): boolean {
