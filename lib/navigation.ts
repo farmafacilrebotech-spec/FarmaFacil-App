@@ -92,7 +92,7 @@ export const navGroups: NavGroup[] = [
         label: 'Catálogo',
         href: '/catalogo',
         icon: Pill,
-        description: 'Catálogo maestro FarmaFácil',
+        description: 'Maestro de productos FarmaFácil',
       },
       {
         label: 'Categorías',

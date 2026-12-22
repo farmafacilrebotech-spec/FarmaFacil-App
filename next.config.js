@@ -28,6 +28,7 @@ const nextConfig = {
       'pdf-parse',
       'puppeteer-core',
       '@sparticuz/chromium',
+      'pg',
     ],
     // Clave = ruta App Router. Server Actions no reciben este tracing;
     // la descarga PDF usa /api/commercial/quote-pdf (ver route.ts).
