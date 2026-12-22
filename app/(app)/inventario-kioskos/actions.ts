@@ -54,6 +54,10 @@ function mapRpcStatus(status: string | undefined): string {
       return 'Un activo retirado no se puede asignar.';
     case 'invalid_status':
       return 'Estado no válido.';
+    case 'laboratory_locked':
+      return 'Un kiosko de laboratorio no entra en el inventario disponible para clientes.';
+    case 'laboratory_code_required':
+      return 'El estado de laboratorio exige un código KSK-LAB-….';
     case 'needs_assignment':
       return 'Para marcar como asignado, vincula primero una farmacia.';
     case 'invalid_input':

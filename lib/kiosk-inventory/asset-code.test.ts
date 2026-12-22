@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { kioskAssetStablePath } from './types.ts';
+import { isValidKioskAssetCode, kioskAssetStablePath } from './types.ts';
 
-/** Espejo de la regla SQL asset_code ~ '^KSK-[0-9]{4,}$' */
 function isValidAssetCode(code: string): boolean {
-  return /^KSK-[0-9]{4,}$/.test(code);
+  return isValidKioskAssetCode(code);
 }
 
 function formatAssetCode(n: number): string {
@@ -21,6 +20,8 @@ describe('kiosk asset codes', () => {
     assert.equal(isValidAssetCode('KSK-0001'), true);
     assert.equal(isValidAssetCode('KSK-1'), false);
     assert.equal(isValidAssetCode('KSK-ABCD'), false);
+    assert.equal(isValidAssetCode('KSK-LAB-001'), true);
+    assert.equal(isValidAssetCode('KSK-LAB-1'), false);
   });
 
   it('path estable del QR no incluye farmacia', () => {

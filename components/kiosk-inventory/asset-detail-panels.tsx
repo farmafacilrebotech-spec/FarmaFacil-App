@@ -78,6 +78,7 @@ export function AssetDetailPanels({
     asset.status ??
     'Sin estado';
   const retired = asset.status === 'retired';
+  const laboratory = asset.status === 'laboratory';
 
   async function run(
     fn: () => Promise<{ ok: boolean; error?: string; message?: string }>
@@ -100,6 +101,13 @@ export function AssetDetailPanels({
 
   return (
     <div className="space-y-6">
+      {laboratory ? (
+        <p className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
+          Dispositivo de laboratorio. No forma parte del inventario disponible
+          para clientes, no requiere impresora física y no depende de KSK-0001.
+        </p>
+      ) : null}
+
       {asset.needsIdentification ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Pendiente de identificar: falta el número de serie del conjunto
@@ -184,7 +192,7 @@ export function AssetDetailPanels({
             </Button>
             <Button
               variant="outline"
-              disabled={busy}
+              disabled={busy || laboratory}
               onClick={() =>
                 void run(() =>
                   setKioskAssetSerialsAction({
@@ -313,7 +321,7 @@ export function AssetDetailPanels({
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button
-                disabled={busy || !pharmacyId || retired}
+                disabled={busy || !pharmacyId || retired || laboratory}
                 onClick={() =>
                   void run(() =>
                     assignKioskAssetAction({
@@ -363,7 +371,7 @@ export function AssetDetailPanels({
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button
-                disabled={busy || retired || !exhibitionLocation.trim()}
+                disabled={busy || retired || laboratory || !exhibitionLocation.trim()}
                 onClick={() => {
                   const loc = exhibitionLocation.trim();
                   const stamp = new Date().toLocaleString('es-ES');
@@ -418,7 +426,7 @@ export function AssetDetailPanels({
             <div className="mt-4 flex flex-wrap gap-2">
               <Button
                 variant="outline"
-                disabled={busy || retired}
+                disabled={busy || retired || laboratory}
                 onClick={() =>
                   void run(() =>
                     setKioskAssetStatusAction({

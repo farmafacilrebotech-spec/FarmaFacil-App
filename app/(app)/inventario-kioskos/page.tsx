@@ -31,7 +31,8 @@ function parseStatus(raw: string | undefined): StatusFilter {
     raw === 'retired' ||
     raw === 'needs_serial' ||
     raw === 'warehouse' ||
-    raw === 'pending_identification'
+    raw === 'pending_identification' ||
+    raw === 'laboratory'
   ) {
     return raw;
   }

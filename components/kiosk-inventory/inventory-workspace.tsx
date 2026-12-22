@@ -28,6 +28,7 @@ type StatusFilterKey =
   | 'received'
   | 'repair'
   | 'retired'
+  | 'laboratory'
   | 'needs_serial';
 
 export function InventoryWorkspace({
@@ -54,6 +55,7 @@ export function InventoryWorkspace({
       key,
       label: INVENTORY_UI_STATUS_LABELS[key],
     })),
+    { key: 'laboratory', label: 'Laboratorio' },
     { key: 'needs_serial', label: 'Sin serie (identificar)' },
   ];
 
@@ -110,6 +112,12 @@ export function InventoryWorkspace({
       </header>
 
       {counts ? <InventoryCounts counts={counts} /> : null}
+      {counts && counts.laboratory > 0 ? (
+        <p className="text-xs text-indigo-900">
+          {counts.laboratory} dispositivo(s) de laboratorio. No se cuentan como
+          disponibles para clientes.
+        </p>
+      ) : null}
       {counts && counts.needsSerial > 0 ? (
         <p className="text-xs text-amber-800">
           {counts.needsSerial} activo(s) recibido(s) sin número de serie del

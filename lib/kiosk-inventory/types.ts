@@ -4,12 +4,14 @@ export type KioskAssetStatus =
   | 'assigned'
   | 'exhibition'
   | 'repair'
-  | 'retired';
+  | 'retired'
+  | 'laboratory';
 
 /**
  * Estados operativos de presentación (incluye unidades previstas).
  * Orden canónico: 0 pendientes → 1 asignados → 2 exposición →
  * 3 disponibles → 4 reparación → 5 retirados.
+ * laboratory queda fuera de ese recuento comercial.
  */
 export type InventoryUiStatus =
   | 'ordered'
@@ -17,7 +19,8 @@ export type InventoryUiStatus =
   | 'exhibition'
   | 'received'
   | 'repair'
-  | 'retired';
+  | 'retired'
+  | 'laboratory';
 
 export const KIOSK_ASSET_STATUS_LABELS: Record<KioskAssetStatus, string> = {
   pending_identification: 'Disponible',
@@ -26,6 +29,7 @@ export const KIOSK_ASSET_STATUS_LABELS: Record<KioskAssetStatus, string> = {
   exhibition: 'En exposición',
   repair: 'En reparación',
   retired: 'Retirado',
+  laboratory: 'Laboratorio',
 };
 
 export const INVENTORY_UI_STATUS_LABELS: Record<InventoryUiStatus, string> = {
@@ -35,7 +39,13 @@ export const INVENTORY_UI_STATUS_LABELS: Record<InventoryUiStatus, string> = {
   received: 'Disponibles',
   repair: 'En reparación',
   retired: 'Retirados',
+  laboratory: 'Laboratorio',
 };
+
+/** Códigos comerciales KSK-0001… y de laboratorio KSK-LAB-001…. */
+export function isValidKioskAssetCode(code: string): boolean {
+  return /^KSK-[0-9]{4,}$/.test(code) || /^KSK-LAB-[0-9]{3,}$/.test(code);
+}
 
 /** Orden obligatorio de tarjetas / filtros / listado. */
 export const INVENTORY_UI_STATUS_ORDER: InventoryUiStatus[] = [
@@ -58,6 +68,7 @@ export const INVENTORY_UI_STATUS_COLORS: Record<
   received: { bg: '#FDE68A', border: '#D97706', text: '#78350F' },
   repair: { bg: '#FDBA74', border: '#EA580C', text: '#7C2D12' },
   retired: { bg: '#FCA5A5', border: '#DC2626', text: '#7F1D1D' },
+  laboratory: { bg: '#E0E7FF', border: '#4338CA', text: '#312E81' },
 };
 
 export function assetStatusToUi(status: KioskAssetStatus): InventoryUiStatus {
@@ -140,6 +151,7 @@ export const KIOSK_HISTORY_STATUS_LABELS: Record<string, string> = {
   exhibition: 'En exposición',
   repair: 'En reparación',
   retired: 'Retirado',
+  laboratory: 'Laboratorio',
   returned: 'Devuelto',
   reassigned: 'Reasignado',
   device_replaced: 'Dispositivo sustituido',
@@ -180,6 +192,8 @@ export type KioskInventoryCounts = {
   exhibition: number;
   repair: number;
   retired: number;
+  /** Tablets de laboratorio; no forman parte del inventario disponible. */
+  laboratory: number;
   /** Indicador secundario: activos físicos sin serie. */
   needsSerial: number;
 };

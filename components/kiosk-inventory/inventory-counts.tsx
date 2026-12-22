@@ -13,6 +13,7 @@ export function InventoryCounts({ counts }: { counts: KioskInventoryCounts }) {
     received: counts.received,
     repair: counts.repair,
     retired: counts.retired,
+    laboratory: counts.laboratory,
   } as const;
 
   return (

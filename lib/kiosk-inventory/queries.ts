@@ -13,6 +13,7 @@ import type {
 import {
   assetStatusToUi,
   inventorySortRank,
+  isValidKioskAssetCode,
   parseExhibitionLocation,
 } from '@/lib/kiosk-inventory/types';
 
@@ -23,7 +24,8 @@ function mapStatus(raw: string | null | undefined): KioskAssetStatus {
     raw === 'assigned' ||
     raw === 'exhibition' ||
     raw === 'repair' ||
-    raw === 'retired'
+    raw === 'retired' ||
+    raw === 'laboratory'
   ) {
     return raw;
   }
@@ -44,6 +46,7 @@ function locationFor(
   if (status === 'warehouse' || status === 'pending_identification') {
     return 'Almacén';
   }
+  if (status === 'laboratory') return pharmacyName ?? 'Laboratorio';
   return '—';
 }
 
@@ -79,7 +82,7 @@ function mapAsset(
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     activePolicyRef,
-    needsIdentification: !equipmentSerial,
+    needsIdentification: status !== 'laboratory' && !equipmentSerial,
     isPendingSlot: false,
     locationLabel: locationFor(status, pharmacyName, notes),
     exhibitionLocation,
@@ -191,6 +194,7 @@ export async function getKioskInventoryCounts(): Promise<KioskInventoryCounts | 
     exhibition: 0,
     repair: 0,
     retired: 0,
+    laboratory: 0,
     needsSerial: 0,
   };
   for (const row of data ?? []) {
@@ -202,7 +206,11 @@ export async function getKioskInventoryCounts(): Promise<KioskInventoryCounts | 
     else if (ui === 'exhibition') counts.exhibition += 1;
     else if (ui === 'repair') counts.repair += 1;
     else if (ui === 'retired') counts.retired += 1;
-    if (!(row as { equipment_serial?: string | null }).equipment_serial) {
+    else if (ui === 'laboratory') counts.laboratory += 1;
+    if (
+      s !== 'laboratory' &&
+      !(row as { equipment_serial?: string | null }).equipment_serial
+    ) {
       counts.needsSerial += 1;
     }
   }
@@ -233,7 +241,7 @@ export async function listKioskAssets(input?: {
       .order('asset_code', { ascending: true });
 
     if (filter === 'needs_serial') {
-      q = q.is('equipment_serial', null);
+      q = q.is('equipment_serial', null).neq('status', 'laboratory');
     } else if (filter === 'received') {
       q = q.in('status', ['warehouse', 'pending_identification']);
     } else if (
@@ -242,7 +250,8 @@ export async function listKioskAssets(input?: {
       filter === 'repair' ||
       filter === 'retired' ||
       filter === 'warehouse' ||
-      filter === 'pending_identification'
+      filter === 'pending_identification' ||
+      filter === 'laboratory'
     ) {
       q = q.eq('status', filter);
     }
@@ -354,7 +363,7 @@ export async function getKioskAssetDetailByCode(
 ): Promise<KioskAssetDetail | null> {
   if (!(await hasKioskInventoryRead())) return null;
   const code = assetCode.trim().toUpperCase();
-  if (!/^KSK-[0-9]{4,}$/.test(code)) return null;
+  if (!isValidKioskAssetCode(code)) return null;
 
   const supabase = createClient();
   const { data, error } = await supabase

@@ -271,6 +271,11 @@ export function KioskCartView({ pharmacyName }: { pharmacyName: string }) {
 
           <KioskOrderTicket ticket={ticket} />
 
+          <p className="mt-4 text-center text-sm text-slate-600 print:hidden lg:text-base">
+            El ticket y el QR de seguimiento ya están en pantalla. La impresora
+            es opcional.
+          </p>
+
           {printError ? (
             <p
               className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-center text-base text-amber-950 print:hidden lg:text-lg"
