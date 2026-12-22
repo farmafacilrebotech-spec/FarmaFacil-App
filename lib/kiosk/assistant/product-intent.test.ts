@@ -24,6 +24,8 @@ describe('product intent', () => {
     assert.equal(isProductSeekingMessage('¿Tenéis agua micelar?'), true);
     assert.equal(isProductSeekingMessage('¿Tienes agua micelar?'), true);
     assert.equal(isProductSeekingMessage('Busco Vichy'), true);
+    assert.equal(isProductSeekingMessage('preservativos'), true);
+    assert.equal(isProductSeekingMessage('Busco Vichy'), true);
     assert.equal(isProductSeekingMessage('¿Tenéis promociones activas?'), false);
     assert.equal(isProductSeekingMessage('Quiero consultar al farmacéutico'), false);
     assert.equal(isProductSeekingMessage('¿Puedo hacer un pedido desde casa?'), false);

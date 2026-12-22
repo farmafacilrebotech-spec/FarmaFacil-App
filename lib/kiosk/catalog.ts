@@ -78,7 +78,7 @@ export async function searchKioskCatalog(input: {
   const supabase = createClient();
   const rpcArgs: Record<string, unknown> = {
     p_credential_hash: sha256Hex(parsed.credential),
-    p_query: input.query?.trim() || null,
+    p_query: input.query?.trim().slice(0, 120) || null,
     p_limit: limit,
   };
   // Compat: RPC pre-130 sin p_offset; solo enviar si > 0.

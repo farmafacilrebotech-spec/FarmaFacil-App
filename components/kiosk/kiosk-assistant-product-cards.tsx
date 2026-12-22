@@ -27,6 +27,8 @@ export function KioskAssistantProductCards({
 }) {
   const { addProduct } = useKioskCart();
   const [flashId, setFlashId] = React.useState<string | null>(null);
+  const [showAll, setShowAll] = React.useState(false);
+  const visible = showAll ? products : products.slice(0, 6);
 
   if (!products.length) return null;
 
@@ -67,7 +69,7 @@ export function KioskAssistantProductCards({
         </p>
       ) : null}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {products.map((product) => {
+        {visible.map((product) => {
           const justAdded = flashId === product.id;
           return (
             <li key={product.id}>
@@ -158,6 +160,15 @@ export function KioskAssistantProductCards({
           );
         })}
       </ul>
+      {!showAll && products.length > 6 ? (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700"
+        >
+          Ver más resultados
+        </button>
+      ) : null}
     </div>
   );
 }

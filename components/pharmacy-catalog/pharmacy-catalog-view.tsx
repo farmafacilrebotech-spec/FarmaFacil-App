@@ -128,7 +128,7 @@ export function PharmacyCatalogView({
   }, [categories, taxonomyCats]);
 
   React.useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 200);
     return () => window.clearTimeout(t);
   }, [query]);
 

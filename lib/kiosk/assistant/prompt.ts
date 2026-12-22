@@ -72,6 +72,7 @@ export function buildAssistantSystemPrompt(input: {
   runtime?: AssistantPromptRuntime | null;
   /** Bloque de coincidencias reales (o vacío). No inventar fuera de esta lista. */
   catalogGrounding?: string | null;
+  channel?: 'kiosk' | 'customer_portal';
 }): string {
   const pharmacy =
     input.pharmacyName.trim() || 'esta farmacia FarmaFácil';
@@ -102,6 +103,12 @@ export function buildAssistantSystemPrompt(input: {
     '- Usa lenguaje claro, amable y breve.',
     '- Prioriza respuestas de 2–4 frases cuando sea posible.',
     '- Haz una sola pregunta aclaratoria cada vez.',
+    '- En búsquedas comerciales, conversa; las tarjetas presentan los productos.',
+    '- No enumeres productos, no uses listas numeradas, asteriscos ni Markdown visible.',
+    '- No repitas nombres comerciales, precios ni formatos: eso va en las tarjetas.',
+    input.channel === 'kiosk'
+      ? '- Estás atendiendo en el kiosko: no indiques al cliente que se dirija al kiosko.'
+      : '- Si no hay coincidencias, invita a seguir buscando o a consultar con la farmacia.',
     '',
     SAFETY_RULES,
     '',
@@ -159,15 +166,19 @@ export function buildAssistantSystemPrompt(input: {
     }
     if (runtime!.catalogAccess) {
       lines.push(
-        '- Puedes orientar usando ÚNICAMENTE productos y precios de las coincidencias del catálogo autorizado que te proporcione el sistema en este turno.',
-        '- No inventes productos, precios, existencias ni características fuera de esa lista.',
+        '- Puedes orientar usando ÚNICAMENTE las coincidencias del catálogo autorizado de este turno.',
+        '- No inventes productos, precios, existencias ni características.',
         '- Presenta la búsqueda como orientación sobre el catálogo de la farmacia, no como consejo clínico personalizado.',
         '- No presentes un producto como adecuado para una situación clínica individual: deriva al farmacéutico si hace falta valoración profesional.',
-        '- Si no hay coincidencias, indícalo y sugiere el buscador del kiosko o el mostrador.'
+        input.channel === 'kiosk'
+          ? '- Si no hay coincidencias, indícalo y sugiere el buscador o el mostrador. No digas que el producto no existe ni que está agotado.'
+          : '- Si no hay coincidencias, indícalo y sugiere seguir buscando o consultar con la farmacia. No digas que el producto no existe ni que está agotado.'
       );
     } else {
       lines.push(
-        '- No afirmes que has consultado el inventario: sugiere el buscador del kiosko o el mostrador.'
+        input.channel === 'kiosk'
+          ? '- No afirmes que has consultado el inventario: sugiere el buscador o el mostrador.'
+          : '- No afirmes que has consultado el inventario: sugiere el catálogo o consultar con la farmacia.'
       );
     }
     if (runtime!.pharmacistConsultEnabled) {
