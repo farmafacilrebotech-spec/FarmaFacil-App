@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+
+const DIR = new URL('../../supabase/migrations/', import.meta.url);
+const FILE = '161_catalog_search_engine_v1.sql';
+
+describe('migración 161 motor de búsqueda compartido (estática)', () => {
+  const sql = readFileSync(new URL(FILE, DIR), 'utf8');
+
+  it('número 161 sin colisión', () => {
+    assert.ok(existsSync(new URL(FILE, DIR)));
+    const with161 = readdirSync(DIR).filter((f) => f.startsWith('161_'));
+    assert.deepEqual(with161, [FILE]);
+  });
+
+  it('no borra productos ni toca stock comercial', () => {
+    const code = sql
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
+    assert.ok(!/\bTRUNCATE\b/i.test(code));
+    assert.ok(!/DROP\s+TABLE/i.test(code));
+  });
+
+  it('aplica el matcher compartido antes de paginar en los tres canales', () => {
+    assert.match(sql, /ff_catalog_search_match_v1/);
+    assert.match(sql, /ff_kiosk_search_products_v1/);
+    assert.match(sql, /ff_public_catalog_list_v1/);
+    assert.match(sql, /ff_pharmacy_catalog_list_v1/);
+    assert.match(sql, /ff_customer_catalog_product_visible_v1/);
+    assert.match(sql, /ff_public_catalog_product_eligible_v1/);
+    assert.match(sql, /profilactico/);
+    assert.match(sql, /preservativo/);
+    assert.equal(/OR pr\.name ILIKE/.test(sql), false);
+  });
+});

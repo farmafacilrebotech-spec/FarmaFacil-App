@@ -69,7 +69,7 @@ export async function searchPublicCatalogAction(
   publicId: string,
   input: SearchPublicCatalogInput = {}
 ): Promise<SearchPublicCatalogActionResult> {
-  const q = typeof input.q === 'string' ? input.q.trim().slice(0, 80) : '';
+  const q = typeof input.q === 'string' ? input.q.trim().slice(0, 120) : '';
   const offset =
     typeof input.offset === 'number' && Number.isFinite(input.offset)
       ? Math.max(0, Math.min(Math.floor(input.offset), 10_000))

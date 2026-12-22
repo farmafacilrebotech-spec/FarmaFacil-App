@@ -63,7 +63,7 @@ export async function listPublicCatalog(input: {
   offset?: number;
 }): Promise<PublicCatalogResult> {
   const supabase = createClient();
-  const query = input.query?.trim().slice(0, 80) || null;
+  const query = input.query?.trim().slice(0, 120) || null;
   const limit = resolvePublicCatalogLimit({ query, limit: input.limit });
   const offset =
     typeof input.offset === 'number' && Number.isFinite(input.offset)

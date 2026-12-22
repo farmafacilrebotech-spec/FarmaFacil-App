@@ -10,7 +10,7 @@ describe('catalog port prompt', () => {
     assert.match(text, /No inventes/i);
   });
 
-  it('lista productos autorizados sin inventar stock nulo', () => {
+  it('indica coincidencias sin enumerar productos ni precios', () => {
     const text = formatAssistantCatalogPortForPrompt([
       {
         id: '1',
@@ -22,8 +22,9 @@ describe('catalog port prompt', () => {
         canAddToCart: false,
       },
     ]);
-    assert.match(text, /Crema hidratante/);
-    assert.match(text, /precio=confirmar/);
-    assert.match(text, /stock=no mostrar/);
+    assert.match(text, /1 coincidencia/);
+    assert.match(text, /tarjetas/i);
+    assert.equal(text.includes('Crema hidratante'), false);
+    assert.equal(text.includes('*'), false);
   });
 });
