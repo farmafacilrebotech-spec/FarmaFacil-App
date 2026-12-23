@@ -72,6 +72,27 @@ describe('motor de búsqueda compartido', () => {
     assert.ok(ids('kloran').includes('f3'));
   });
 
+  it('evita coincidencias irrelevantes y recupera etiquetas comerciales', () => {
+    const condones = ids('condones');
+    assert.ok(condones.includes('f4'));
+    assert.ok(!condones.includes('f21'));
+    assert.ok(!condones.includes('f22'));
+    assert.deepEqual(ids('pintauñas').sort(), ids('esmalte').sort());
+    assert.ok(!ids('pintauñas').includes('f23'));
+    assert.ok(ids('pintalabios').includes('f7'));
+    assert.ok(ids('pintalabios').includes('f27'));
+    assert.ok(!ids('pintalabios').includes('f24'));
+    assert.ok(ids('rimel').includes('f8'));
+    assert.ok(!ids('rimel').includes('f25'));
+    assert.ok(ids('anticelu').includes('f17'));
+    assert.ok(!ids('anticelu').includes('f26'));
+    assert.ok(ids('Líquido para lentillas').includes('f28'));
+    assert.ok(ids('crema').includes('f29'));
+    assert.ok(ids('Maquillaje').includes('f7'));
+    assert.ok(ids('Maquillaje').includes('f8'));
+    assert.ok(ids('Maquillaje').includes('f30'));
+  });
+
   it('rinde con 50.000 referencias ficticias', () => {
     const big = Array.from({ length: 50000 }, (_, i) => ({
       id: `p${i}`,

@@ -84,15 +84,37 @@ export function levenshtein(a: string, b: string): number {
 export function tokensCloseEnough(queryToken: string, fieldToken: string): boolean {
   if (!queryToken || !fieldToken) return false;
   if (fieldToken === queryToken) return true;
+  // Prefijo: el término del producto empieza por lo escrito. No al revés:
+  // «anticelu» no debe coincidir con «anti», ni «profilactico» con «prof».
   if (fieldToken.startsWith(queryToken) && queryToken.length >= 3) return true;
-  if (queryToken.startsWith(fieldToken) && fieldToken.length >= 4) return true;
   const q = canonicalToken(queryToken);
   const f = canonicalToken(fieldToken);
   if (q === f) return true;
   if (f.startsWith(q) && q.length >= 3) return true;
-  if (q.length >= 5 && f.length >= 5 && levenshtein(q, f) <= 1) return true;
-  if (q.length >= 8 && f.length >= 8 && levenshtein(q, f) <= 2) return true;
+  if (
+    q.length >= 6 &&
+    f.length >= 6 &&
+    q.slice(0, 3) === f.slice(0, 3) &&
+    levenshtein(q, f) <= 1
+  ) {
+    return true;
+  }
+  if (
+    q.length >= 8 &&
+    f.length >= 8 &&
+    q.slice(0, 3) === f.slice(0, 3) &&
+    levenshtein(q, f) <= 2
+  ) {
+    return true;
+  }
   return false;
+}
+
+export function haystackHasTerm(haystack: string, term: string): boolean {
+  const h = ` ${normalizeSearchText(haystack)} `;
+  const n = normalizeSearchText(term);
+  if (!n) return false;
+  return h.includes(` ${n} `);
 }
 
 export function looksLikeProductCode(query: string): boolean {

@@ -5,10 +5,12 @@ import { describe, it } from 'node:test';
 const DIR = new URL('../../supabase/migrations/', import.meta.url);
 const FILE = '161_catalog_search_engine_v1.sql';
 const FILE_PERF = '162_catalog_search_engine_perf_v1.sql';
+const FILE_PRECISION = '163_catalog_search_precision_v1.sql';
 
 describe('migración 161 motor de búsqueda compartido (estática)', () => {
   const sql = readFileSync(new URL(FILE, DIR), 'utf8');
   const sqlPerf = readFileSync(new URL(FILE_PERF, DIR), 'utf8');
+  const sqlPrecision = readFileSync(new URL(FILE_PRECISION, DIR), 'utf8');
 
   it('número 161 sin colisión', () => {
     assert.ok(existsSync(new URL(FILE, DIR)));
@@ -46,6 +48,20 @@ describe('migración 161 motor de búsqueda compartido (estática)', () => {
     assert.match(sqlPerf, /ff_catalog_search_match_prepared_v1/);
     assert.equal((sqlPerf.match(/v_plan := public\.ff_search_prepare_v1/g) || []).length, 3);
     const code = sqlPerf
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
+    assert.ok(!/\bTRUNCATE\b/i.test(code));
+  });
+
+  it('163 precisa el matcher sin tocar productos', () => {
+    assert.ok(existsSync(new URL(FILE_PRECISION, DIR)));
+    const with163 = readdirSync(DIR).filter((f) => f.startsWith('163_'));
+    assert.deepEqual(with163, [FILE_PRECISION]);
+    assert.match(sqlPrecision, /ff_search_derived_tags_v1/);
+    assert.match(sqlPrecision, /ff_search_token_in_haystack_v1/);
+    const code = sqlPrecision
       .split('\n')
       .filter((l) => !l.trim().startsWith('--'))
       .join('\n');

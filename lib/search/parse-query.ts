@@ -77,18 +77,17 @@ export function parseSearchQuery(
       inheritedPrefix = useful.slice(0, -1);
     }
     const expanded = useful.map((token) => expandExactTerm(token, dictionary));
+    clauses.push({ tokens: useful, expanded });
 
-    // Compound dictionary hits, e.g. "pasta de dientes"
+    // Frases del diccionario, p. ej. "pasta de dientes", sin perder el AND por palabras
+    // ("gel baño" debe encontrar "gel de baño").
     const compoundHits = dictionary.exact.get(part);
     if (compoundHits) {
       clauses.push({
         tokens: [part],
         expanded: [Array.from(compoundHits)],
       });
-      continue;
     }
-
-    clauses.push({ tokens: useful, expanded });
   }
 
   return { raw, normalized, clinical, codeQuery, clauses };
