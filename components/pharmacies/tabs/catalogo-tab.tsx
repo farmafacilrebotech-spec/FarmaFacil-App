@@ -5,6 +5,7 @@ import type { PharmacyCatalogMode } from '@/lib/pharmacies/catalog-mode';
 import { PharmacyCatalogView } from '@/components/pharmacy-catalog/pharmacy-catalog-view';
 import { PrepareOwnCatalogButton } from '@/components/pharmacies/prepare-own-catalog-button';
 import { SeedDemoCatalogButton } from '@/components/pharmacies/seed-demo-catalog-button';
+import { PharmacyMaestroEnrich } from '@/components/catalogo/master/pharmacy-maestro-enrich';
 
 /**
  * Pestaña Catálogo en ficha SuperAdmin.
@@ -55,6 +56,7 @@ export function CatalogoTab({
             pharmacyId={pharmacyId}
             deprecated={hasMasterProjection || catalogMode === 'generic'}
           />
+          <PharmacyMaestroEnrich pharmacyId={pharmacyId} />
         </div>
       }
     />

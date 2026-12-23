@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
 import { CatalogImportWizard, type ImportResume } from '@/components/catalogo/master/catalog-import-wizard';
+import { DocImportWizard } from '@/components/catalogo/master/doc-import-wizard';
 import { IntelligenceSection } from '@/components/catalogo/master/intelligence-panel';
 import { EnrichmentPanel } from '@/components/catalogo/master/enrichment-panel';
 import { HefameSimulationPanel } from '@/components/catalogo/master/hefame-simulation-panel';
@@ -966,6 +967,8 @@ async function SyncSection({
   const openRuns = asArray(status.openRuns);
   const catalogImports = await listRecentUniversalImports(profileId);
   const assistant = text(searchParams?.asistente) === 'importar';
+  const documentary = text(searchParams?.asistente) === 'importar-ia';
+  const documentaryId = text(searchParams?.importacionIa);
   const selectedImport = text(searchParams?.importacion);
   const registrar = text(searchParams?.registrar);
   if (selectedImport && (registrar === 'consulted' || registrar === 'continued')) {
@@ -1025,6 +1028,7 @@ async function SyncSection({
   return (
     <div className="space-y-4">
       <CatalogImportWizard key={resume?.id ?? 'nueva'} active={assistant} resume={resume} />
+      <DocImportWizard active={documentary || Boolean(documentaryId)} importId={documentaryId || undefined} />
       {!assistant && opened ? (
         <ImportResults
           profileId={profileId}
@@ -1047,9 +1051,14 @@ async function SyncSection({
           <div className="flex flex-wrap gap-2">
             <SyncButton disabled={openRuns.length > 0} />
             {assistant ? null : (
-              <Button asChild variant="outline">
-                <Link href="/catalogo?seccion=sincronizacion&asistente=importar">Importar catálogo</Link>
-              </Button>
+              <>
+                <Button asChild variant="outline">
+                  <Link href="/catalogo?seccion=sincronizacion&asistente=importar">Importar catálogo</Link>
+                </Button>
+                <Button asChild>
+                  <Link href="/catalogo?seccion=sincronizacion&asistente=importar-ia">Importar catálogo con IA</Link>
+                </Button>
+              </>
             )}
           </div>
         </div>
