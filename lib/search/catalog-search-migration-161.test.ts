@@ -4,15 +4,20 @@ import { describe, it } from 'node:test';
 
 const DIR = new URL('../../supabase/migrations/', import.meta.url);
 const FILE = '178_catalog_search_engine_v1.sql';
+const FILE_PRECISION = '179_catalog_search_precision_v1.sql';
 
 describe('migración 178 motor de búsqueda compartido en STAGING (estática)', () => {
   const sql = readFileSync(new URL(FILE, DIR), 'utf8');
+  const sqlPrecision = readFileSync(new URL(FILE_PRECISION, DIR), 'utf8');
 
-  it('número 178 sin colisión con el Maestro 162-176', () => {
+  it('conserva el motor 178 aunque exista otro archivo 178 de kiosko laboratorio', () => {
     assert.ok(existsSync(new URL(FILE, DIR)));
-    const with178 = readdirSync(DIR).filter((f) => f.startsWith('178_'));
-    assert.deepEqual(with178, [FILE]);
+    const with178 = readdirSync(DIR).filter((f) => f.startsWith('178_')).sort();
+    assert.ok(with178.includes(FILE));
+    assert.ok(with178.includes('178_kiosk_laboratory_assign_lock_v1.sql'));
     assert.ok(!readdirSync(DIR).includes('161_catalog_search_engine_v1.sql'));
+    assert.ok(readdirSync(DIR).includes('180_catalog_master_enrichment_v1.sql'));
+    assert.ok(readdirSync(DIR).includes('181_catalog_pharmacy_link_v1.sql'));
   });
 
   it('no borra productos ni toca stock comercial', () => {
@@ -34,5 +39,20 @@ describe('migración 178 motor de búsqueda compartido en STAGING (estática)', 
     assert.equal((sql.match(/v_plan := public\.ff_search_prepare_v1/g) || []).length, 3);
     assert.match(sql, /profilactico/);
     assert.match(sql, /preservativo/);
+  });
+
+  it('179 precisa el matcher 178 sin tocar Maestro ni productos', () => {
+    assert.ok(existsSync(new URL(FILE_PRECISION, DIR)));
+    const with179 = readdirSync(DIR).filter((f) => f.startsWith('179_'));
+    assert.deepEqual(with179, [FILE_PRECISION]);
+    assert.match(sqlPrecision, /ff_search_derived_tags_v1/);
+    assert.match(sqlPrecision, /ff_search_token_in_haystack_v1/);
+    assert.doesNotMatch(sqlPrecision, /ff_master_catalog_products/);
+    const code = sqlPrecision
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
+    assert.ok(!/\bTRUNCATE\b/i.test(code));
   });
 });

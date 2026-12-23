@@ -1,5 +1,6 @@
 import {
   canonicalToken,
+  haystackHasTerm,
   looksLikeProductCode,
   normalizeSearchText,
   tokenizeSearchText,
@@ -32,6 +33,44 @@ export type SearchHit<T extends SearchableProduct> = {
   score: number;
 };
 
+function derivedSearchTags(product: SearchableProduct): string[] {
+  const n = normalizeSearchText(
+    [product.name, product.category, product.subcategory, product.sourceFamily]
+      .filter(Boolean)
+      .join(' ')
+  );
+  const tags: string[] = [];
+  if (
+    /\b(lipstick|pintalabios|lip permanent|barra de labios|barra labial|lapiz de labios)\b/.test(
+      n
+    )
+  ) {
+    tags.push('pintalabios', 'maquillaje');
+  }
+  if (
+    tags.includes('maquillaje') ||
+    /\b(maquillaje|makeup|rimel|mascara de pestanas|mascara pestanas|eyeliner|delineador|colorete|blush|gloss|sombras?|perfilador|lapiz de cejas|lapiz cejas|lapiz correc cejas|crayon cejas|lapiz de ojos|pincel labios|peine pestanas|polvos compactos|polvos mosaico|mineralblend|maq)\b/.test(
+      n
+    )
+  ) {
+    tags.push('maquillaje');
+  }
+  if (/\bmascara pestanas\b/.test(n) || /\bmascara de pestanas\b/.test(n)) {
+    tags.push('rimel');
+  }
+  if (/\b(sol unica|solucion unica)\b/.test(n)) {
+    tags.push('liquido lentillas', 'solucion lentillas');
+  }
+  if (/\bcream\b/.test(n)) tags.push('crema');
+  if (/\bgel bano\b/.test(n) || /\bgel de bano\b/.test(n)) {
+    tags.push('gel de bano', 'gel bano');
+  }
+  if (/\besmalte\b/.test(n) && !/\bdental\b/.test(n) && !/\bquitaesmalte\b/.test(n)) {
+    tags.push('pintauñas', 'esmalte');
+  }
+  return tags;
+}
+
 function productHaystack(product: SearchableProduct): string {
   return normalizeSearchText(
     [
@@ -47,6 +86,7 @@ function productHaystack(product: SearchableProduct): string {
       product.sourceFamily,
       product.sourceSubfamily,
       ...(product.tags ?? []),
+      ...derivedSearchTags(product),
     ]
       .filter(Boolean)
       .join(' ')
@@ -61,20 +101,27 @@ function tokenMatchesProduct(
   variants: string[],
   haystack: string,
   tokens: string[],
-  codes: string[]
+  codes: string[],
+  dictionary: LoadedSearchDictionary
 ): boolean {
   for (const variant of variants) {
     const n = normalizeSearchText(variant);
     if (!n) continue;
-    if (haystack.includes(n)) return true;
+    if (haystackHasTerm(haystack, n)) return true;
     const compact = n.replace(/\s+/g, '');
     if (codes.some((code) => code.includes(compact) || compact.includes(code))) {
       return true;
     }
     const variantTokens = tokenizeSearchText(n);
+    const dictionaryTerm =
+      dictionary.exact.has(n) || dictionary.exact.has(n.replace(/\s+/g, ''));
     if (
       variantTokens.every((vt) =>
-        tokens.some((ft) => tokensCloseEnough(vt, ft))
+        tokens.some((ft) =>
+          dictionaryTerm
+            ? ft === vt || canonicalToken(ft) === canonicalToken(vt)
+            : tokensCloseEnough(vt, ft)
+        )
       )
     ) {
       return true;
@@ -87,17 +134,19 @@ function clauseMatches(
   clauseTokens: string[][],
   haystack: string,
   tokens: string[],
-  codes: string[]
+  codes: string[],
+  dictionary: LoadedSearchDictionary
 ): boolean {
   if (clauseTokens.length === 0) return false;
   return clauseTokens.every((variants) =>
-    tokenMatchesProduct(variants, haystack, tokens, codes)
+    tokenMatchesProduct(variants, haystack, tokens, codes, dictionary)
   );
 }
 
 export function scoreProductMatch(
   product: SearchableProduct,
-  parsed: ParsedSearchQuery
+  parsed: ParsedSearchQuery,
+  dictionary: LoadedSearchDictionary = DEFAULT_SEARCH_DICTIONARY
 ): number {
   if (!parsed.normalized) return 1;
   const haystack = productHaystack(product);
@@ -112,7 +161,7 @@ export function scoreProductMatch(
   }
 
   const matched = parsed.clauses.some((clause) =>
-    clauseMatches(clause.expanded, haystack, tokens, codes)
+    clauseMatches(clause.expanded, haystack, tokens, codes, dictionary)
   );
   if (!matched) return 0;
 
@@ -137,7 +186,7 @@ export function searchProducts<T extends SearchableProduct>(
     return products.map((item) => ({ item, score: 1 }));
   }
   return products
-    .map((item) => ({ item, score: scoreProductMatch(item, parsed) }))
+    .map((item) => ({ item, score: scoreProductMatch(item, parsed, dictionary) }))
     .filter((hit) => hit.score > 0)
     .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name, 'es'));
 }
@@ -175,7 +224,7 @@ export function productMatchesQuery(
   query: string,
   dictionary?: LoadedSearchDictionary
 ): boolean {
-  return scoreProductMatch(product, parseSearchQuery(query, dictionary)) > 0;
+  return scoreProductMatch(product, parseSearchQuery(query, dictionary), dictionary ?? DEFAULT_SEARCH_DICTIONARY) > 0;
 }
 
 export { looksLikeProductCode };
