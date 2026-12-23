@@ -44,6 +44,8 @@ export const EXTRACT_FIELDS = [
   'usageHint',
   'purposeHint',
   'recommendedPrice',
+  'ingredients',
+  'tags',
 ] as const;
 export type ExtractField = (typeof EXTRACT_FIELDS)[number];
 
@@ -79,6 +81,7 @@ export type ExtractedPhoto = {
   pageLabel?: string | null;
   cropConfidence?: number | null;
   role?: 'original' | 'crop';
+  skipCrop?: boolean;
 };
 
 export type KnownMasterRef = {

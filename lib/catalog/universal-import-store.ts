@@ -39,6 +39,7 @@ export type StoredImport = {
   actorName: string;
   createdAt: string;
   confirmedAt: string | null;
+  importKind?: string | null;
 };
 
 type Queryable = {
@@ -223,7 +224,7 @@ export async function listRecentUniversalImports(profileId: string): Promise<Sto
               reuse_rights as "reuseRights", restrictions,
               file_name as "fileName", sheet_name as "sheetName", summary, result,
               activity, actor_name as "actorName", created_at::text as "createdAt",
-              confirmed_at::text as "confirmedAt"
+              confirmed_at::text as "confirmedAt", import_kind as "importKind"
        from public.ff_catalog_universal_imports
        order by created_at desc
        limit 8`

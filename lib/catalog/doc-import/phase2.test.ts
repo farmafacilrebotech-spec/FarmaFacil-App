@@ -58,13 +58,14 @@ test('recorta productos individuales de una fotografía de grupo y conserva el o
 
 test('genera sinónimos de búsqueda sin inventar indicaciones', () => {
   const synonyms = generateSearchSynonyms({ name: 'Fotoprotector ISDIN Fusion Water 50 ml', brand: 'ISDIN', format: '50 ml' });
-  assert.equal(synonyms.some((item) => item.includes('fusion')), true);
+  assert.equal(synonyms.some((item) => /fotoprotector|protector solar|crema solar/i.test(item)), true);
   assert.equal(synonyms.some((item) => /cura|trata|indicad/i.test(item)), false);
+  assert.equal(synonyms.some((item) => item === 'fusion' || item === '50ml'), false);
 });
 
 test('clasifica solo con texto literal del nombre', () => {
   const classified = classifyFromLiteralText('Fotoprotector solar SPF 50');
-  assert.equal(classified.category, 'proteccion-solar');
+  assert.equal(classified.category, 'Protección solar');
   const unknown = classifyFromLiteralText('Referencia interna sin pistas');
   assert.equal(unknown.category, null);
 });

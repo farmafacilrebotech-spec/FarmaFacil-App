@@ -315,6 +315,57 @@ export function listSubcategoriesForCategory(
   ).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+export function listMasterAwareSubcategories(categoryNameOrSlug: string): Array<{ slug: string; name: string }> {
+  const resolved = resolveCategoryLabel(categoryNameOrSlug) ?? getCategoryBySlug(categoryNameOrSlug);
+  const slug = resolved?.slug ?? categoryNameOrSlug;
+  const seed = listSubcategoriesForCategory(slug).map((item) => ({ slug: item.slug, name: item.name }));
+  const extra = [
+    ['dermocosmetica', 'Cuidado cosmético específico'],
+    ['dermocosmetica', 'Hidratación facial'],
+    ['dermocosmetica', 'Limpieza facial'],
+    ['higiene_personal', 'Afeitado'],
+    ['higiene_personal', 'Baño y ducha'],
+    ['higiene_personal', 'Desodorantes'],
+    ['higiene_personal', 'Hidratación corporal'],
+    ['higiene_personal', 'Higiene complementaria'],
+    ['higiene_personal', 'Higiene íntima'],
+    ['higiene_personal', 'Manos y pies'],
+    ['cuidado_capilar', 'Accesorios'],
+    ['cuidado_capilar', 'Acondicionamiento'],
+    ['cuidado_capilar', 'Champús'],
+    ['proteccion_solar', 'Después del sol'],
+    ['proteccion_solar', 'Formatos específicos'],
+    ['proteccion_solar', 'Protección corporal'],
+    ['proteccion_solar', 'Protección facial'],
+    ['proteccion_solar', 'Protección infantil'],
+    ['bebe_infantil', 'Alimentación infantil'],
+    ['bebe_infantil', 'Cambio de pañal'],
+    ['bebe_infantil', 'Cuidado de la piel'],
+    ['bebe_infantil', 'Higiene infantil'],
+    ['bebe_infantil', 'Lactancia'],
+    ['bebe_infantil', 'Maternidad'],
+    ['salud_bucodental', 'Accesorios'],
+    ['salud_bucodental', 'Cepillos dentales'],
+    ['salud_bucodental', 'Limpieza interdental y complementaria'],
+    ['salud_bucodental', 'Ortodoncia'],
+    ['salud_bucodental', 'Pastas dentales'],
+    ['botiquin_primeros_auxilios', 'Antisépticos'],
+    ['botiquin_primeros_auxilios', 'Apósitos y curas'],
+    ['botiquin_primeros_auxilios', 'Medición y cuidado en casa'],
+    ['descanso_bienestar', 'Cuidado estacional'],
+    ['sexualidad_salud_intima', 'Higiene menstrual'],
+    ['sexualidad_salud_intima', 'Salud sexual'],
+  ] as const;
+  const names = new Set(seed.map((item) => item.name));
+  const merged = [...seed];
+  for (const [category, name] of extra) {
+    if (category !== slug || names.has(name)) continue;
+    names.add(name);
+    merged.push({ slug: name.toLowerCase().replace(/\s+/g, '_'), name });
+  }
+  return merged;
+}
+
 /** true si el texto de categoría es el estado interno no comercial. */
 export function isPendingClassificationCategory(
   categoryName: string | null | undefined

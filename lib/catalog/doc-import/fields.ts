@@ -3,21 +3,30 @@ import { gtinCheckDigitOk, neutralizeCell, normalizeCommercialName } from '../un
 import { keepIdentifierText, neutralizeDocumentText } from './untrusted.ts';
 import type { ExtractField, ExtractionMethod, FieldFact, OriginKind } from './types.ts';
 
-const IGNORED_COMMERCIAL_HEADERS = /^(precio|pvp|pvl|puc|descuento|dto|stock|existencias|iva|base imponible|tarifa|condiciones|precio compra|precio de compra|precio farmacia|pvp farmacia)$/i;
+const IGNORED_COMMERCIAL_HEADERS = /^(precio|pvp|pvl|puc|descuento|dto|stock|existencias|iva|base imponible|tarifa|condiciones|precio compra|precio de compra|precio farmacia|pvp farmacia|pvp propio|pv farmacia|pv farmacia sin iva ni re)$/i;
 const RECOMMENDED_PRICE_HEADERS = /^(pvpr|pvp recomendado|precio recomendado|pvp fabricante|precio recomendado fabricante|recommended price)$/i;
 
 export function normalizeHeader(header: string): string {
-  return header.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  return header
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/gi, ' ')
+    .trim()
+    .toLowerCase();
 }
 
 export function isRecommendedPriceHeader(header: string): boolean {
-  return RECOMMENDED_PRICE_HEADERS.test(normalizeHeader(header));
+  const normalized = normalizeHeader(header);
+  return RECOMMENDED_PRICE_HEADERS.test(normalized) || /^pvpr\b/.test(normalized);
 }
 
 export function isIgnoredCommercialHeader(header: string): boolean {
   const normalized = normalizeHeader(header);
   if (isRecommendedPriceHeader(normalized)) return false;
-  return IGNORED_COMMERCIAL_HEADERS.test(normalized);
+  if (IGNORED_COMMERCIAL_HEADERS.test(normalized)) return true;
+  return /\b(pvp propio|pv farmacia|precio de compra|precio compra|precio farmacia|sin iva)\b/.test(normalized)
+    || normalized === 'iva'
+    || normalized.startsWith('iva ');
 }
 
 export function parseRecommendedPrice(raw: string | null | undefined): string | null {
@@ -70,7 +79,10 @@ export function normalizedName(original: string, method: ExtractionMethod, locat
 }
 
 export function fieldValue(fields: FieldFact[], name: ExtractField): string | null {
-  return fields.find((item) => item.field === name)?.proposed ?? null;
+  for (let index = fields.length - 1; index >= 0; index -= 1) {
+    if (fields[index].field === name) return fields[index].proposed ?? null;
+  }
+  return null;
 }
 
 export function namesClose(a: string, b: string): boolean {

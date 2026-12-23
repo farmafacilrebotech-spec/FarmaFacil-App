@@ -27,7 +27,7 @@ export function auditCatalogAiActivation() {
     estimatedCosts: {
       textDermmia31Eur: textSample.eur,
       visionDermmia31Eur: visionSample.eur,
-      rates: 'gpt-6-luna: 0,10 USD / millón tokens de entrada y 0,50 USD / millón de salida, tarifa de referencia del 1/12/2026.',
+      rates: 'gpt-6-luna: 0,10 USD / millón tokens de entrada, 0,01 USD caché, 0,125 USD escritura de caché y 0,50 USD / millón de salida, tarifa oficial consultada el 23/12/2026.',
     },
   };
 }

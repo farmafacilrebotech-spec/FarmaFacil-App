@@ -18,6 +18,7 @@ import {
   listPharmacyOrders,
 } from '@/lib/orders/queries';
 import {
+  assignPharmacyOrder,
   claimPharmacyOrder,
   handoverPharmacyOrder,
   listPharmacyOrderAssignmentEvents,
@@ -183,6 +184,19 @@ export async function listPharmacyOrderQuoteEventsAction(input: {
   orderId: string;
 }) {
   return listPharmacyOrderQuoteEvents(input);
+}
+
+export async function assignPharmacyOrderAction(input: {
+  pharmacyId: string;
+  orderId: string;
+  toProfileId: string | null;
+  expectedAssignedTo: string | null;
+}) {
+  const result = await assignPharmacyOrder(input);
+  if (result.ok) {
+    revalidateOrders(input.pharmacyId);
+  }
+  return result;
 }
 
 export async function claimPharmacyOrderAction(input: {

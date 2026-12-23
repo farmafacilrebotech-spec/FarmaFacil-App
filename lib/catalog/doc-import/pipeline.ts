@@ -3,8 +3,10 @@ import { extractSpreadsheetCatalog } from './extract-spreadsheet.ts';
 import { extractZipPhotos } from './extract-zip.ts';
 import { fieldValue } from './fields.ts';
 import { indexMaster, matchPresentation, proposedFieldChanges } from './match.ts';
+import { enrichPresentation, type EnrichmentMode } from './enrich-fields.ts';
 import { assignPhotosToPresentations, preparePhotos } from './photos.ts';
 import { detectFormat, validateUpload } from './untrusted.ts';
+import type { SpreadsheetLayoutOverride } from './xlsx-layout.ts';
 import type { ExtractedPhoto, ExtractedPresentation, KnownMasterRef } from './types.ts';
 
 export type AnalyzedCatalog = {
@@ -24,6 +26,9 @@ export async function analyzeCatalogDocument(input: {
   bytes: Uint8Array;
   extraZip?: { name: string; bytes: Uint8Array } | null;
   known: KnownMasterRef[];
+  layout?: SpreadsheetLayoutOverride | null;
+  enrich?: boolean;
+  enrichMode?: EnrichmentMode;
 }): Promise<AnalyzedCatalog> {
   const valid = validateUpload({ name: input.name, bytes: input.bytes, role: 'catalog' });
   if (!valid.ok) throw new Error(valid.error);
@@ -34,7 +39,7 @@ export async function analyzeCatalogDocument(input: {
   let scanned = false;
 
   if (format === 'csv' || format === 'xlsx') {
-    const extracted = await extractSpreadsheetCatalog({ name: input.name, bytes: input.bytes });
+    const extracted = await extractSpreadsheetCatalog({ name: input.name, bytes: input.bytes, layout: input.layout });
     presentations = extracted.presentations;
     photos = extracted.photos;
     pages = extracted.units;
@@ -62,6 +67,9 @@ export async function analyzeCatalogDocument(input: {
 
   const prepared = preparePhotos(photos);
   assignPhotosToPresentations(presentations, prepared);
+  if (input.enrich !== false) {
+    presentations = presentations.map((presentation) => enrichPresentation(presentation, input.enrichMode ?? 'conventional'));
+  }
 
   const index = indexMaster(input.known);
   const seenCn = new Map<string, number>();

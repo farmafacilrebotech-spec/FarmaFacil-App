@@ -86,7 +86,7 @@ export function matchPresentation(
 
   if (!cn && !ean) {
     if (supplier) {
-      return decision('new', 'supplier', null, false, ['Referencia interna de proveedor sin CN. Alta pendiente de validación. No se publica.'], 0.72);
+      return decision('review', 'supplier', null, false, ['Referencia interna de proveedor sin CN. Permanece en revisión. No se publica.'], 0.72);
     }
     const nameHits = index.rows.filter((row) => namesClose(name, row.name) && (!brand || !row.brand || namesClose(brand, row.brand)));
     if (nameHits.length === 1) {

@@ -23,7 +23,7 @@ import {
   IMPORT_GROUPS,
   UNIVERSAL_COLUMN_HINTS,
   UNIVERSAL_PROVIDER_TYPES,
-  UNIVERSAL_REUSE_RIGHTS,
+  REUSE_RIGHTS_UI_OPTIONS,
   providerLabel,
   reuseLabel,
   sharedMasterAllowed,
@@ -362,7 +362,7 @@ export function CatalogImportWizard({
           <label className="space-y-1 text-sm md:col-span-2">
             <span>Derechos de reutilización</span>
             <select className="w-full rounded-md border border-input bg-background px-3 py-2" value={rights} onChange={(event) => setRights(event.target.value as UniversalReuseRights)}>
-              {UNIVERSAL_REUSE_RIGHTS.map((right) => <option key={right} value={right}>{reuseLabel(right)}</option>)}
+              {REUSE_RIGHTS_UI_OPTIONS.map((right) => <option key={right} value={right}>{reuseLabel(right)}</option>)}
             </select>
           </label>
           <p className="text-sm text-muted-foreground md:col-span-2">

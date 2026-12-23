@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 const PROD = 'gsnohwsvjxpjfcsstnfd';
 const STAGING = 'dazfdcjscnpfvhcyjddt';
 const FILES = [
-  '187_catalog_enrichment_phase2_v1.sql',
+  '191_catalog_ai_processing_authorization_v1.sql',
 ];
 
 function fail(msg) {

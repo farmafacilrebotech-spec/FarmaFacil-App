@@ -49,22 +49,71 @@ import {
   listCommercialCategories,
 } from '@/lib/catalog/taxonomy';
 
-const SECTIONS = [
-  ['referencias', 'Referencias comerciales'],
-  ['tipos', 'Tipos genéricos'],
-  ['taxonomia', 'Taxonomía'],
-  ['marcas', 'Marcas y laboratorios'],
-  ['fuentes', 'Fuentes de información'],
-  ['alertas', 'Alertas e incidencias'],
-  ['sincronizacion', 'Importaciones y sincronización'],
-  ['enriquecimiento', 'Enriquecimiento inteligente'],
-  ['gestion', 'Gestión del Maestro'],
-  ['hefame', 'Simulación Hefame'],
-  ['farmacias', 'Vincular a farmacias'],
-  ['cobertura', 'Seguimiento y cobertura'],
+const GROUPS = [
+  ['productos', 'Productos'],
+  ['importaciones', 'Importaciones'],
+  ['proveedores', 'Proveedores'],
+  ['enriquecimiento', 'Enriquecimiento'],
+  ['farmacias', 'Farmacias'],
 ] as const;
 
-type Section = (typeof SECTIONS)[number][0];
+const SECTION_ALIAS: Record<string, string> = {
+  productos: 'referencias',
+  referencias: 'referencias',
+  tipos: 'tipos',
+  taxonomia: 'taxonomia',
+  gestion: 'gestion',
+  importaciones: 'sincronizacion',
+  sincronizacion: 'sincronizacion',
+  proveedores: 'marcas',
+  marcas: 'marcas',
+  fuentes: 'fuentes',
+  enriquecimiento: 'enriquecimiento',
+  alertas: 'alertas',
+  farmacias: 'farmacias',
+  cobertura: 'cobertura',
+  avanzada: 'avanzada',
+  hefame: 'avanzada',
+};
+
+const GROUP_OF: Record<string, string> = {
+  referencias: 'productos',
+  tipos: 'productos',
+  taxonomia: 'productos',
+  gestion: 'productos',
+  sincronizacion: 'importaciones',
+  marcas: 'proveedores',
+  fuentes: 'proveedores',
+  enriquecimiento: 'enriquecimiento',
+  alertas: 'enriquecimiento',
+  farmacias: 'farmacias',
+  cobertura: 'farmacias',
+  avanzada: 'avanzada',
+};
+
+const SUBNAV: Record<string, Array<[string, string]>> = {
+  productos: [
+    ['referencias', 'Referencias comerciales'],
+    ['tipos', 'Tipos genéricos'],
+    ['taxonomia', 'Taxonomía'],
+    ['gestion', 'Gestión del Maestro'],
+  ],
+  importaciones: [['sincronizacion', 'Importaciones de catálogo']],
+  proveedores: [
+    ['marcas', 'Marcas y laboratorios'],
+    ['fuentes', 'Fuentes de información'],
+  ],
+  enriquecimiento: [
+    ['enriquecimiento', 'Enriquecimiento inteligente'],
+    ['alertas', 'Alertas e incidencias'],
+  ],
+  farmacias: [
+    ['farmacias', 'Vincular a farmacias'],
+    ['cobertura', 'Seguimiento y cobertura'],
+  ],
+};
+
+type Section = 'referencias' | 'tipos' | 'taxonomia' | 'marcas' | 'fuentes' | 'alertas' | 'sincronizacion' | 'enriquecimiento' | 'gestion' | 'farmacias' | 'cobertura' | 'avanzada';
 
 const PENDING_SOURCES = [
   'Open Beauty Facts',
@@ -174,20 +223,21 @@ export async function MasterScreen({
   const access = await requireIsolatedSuperAdmin();
   if (access.status !== 'authorized') return null;
   const profileId = access.staff.profile_id;
+  const documentaryId = text(searchParams?.importacionIa);
+  if (documentaryId) redirect(`/catalogo/revision/${documentaryId}`);
   const requested = text(searchParams?.seccion);
-  const section: Section = SECTIONS.some((item) => item[0] === requested)
-    ? (requested as Section)
-    : 'referencias';
+  const section = (SECTION_ALIAS[requested] ?? 'referencias') as Section;
+  const group = GROUP_OF[section] ?? 'productos';
 
   return (
     <div className="space-y-6">
       <nav className="flex flex-wrap gap-2" aria-label="Secciones del maestro">
-        {SECTIONS.map(([id, label]) => (
+        {GROUPS.map(([id, label]) => (
           <Link
             key={id}
             href={`/catalogo?seccion=${id}`}
             className={`rounded-full border px-3 py-1.5 text-sm ${
-              section === id
+              group === id
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border bg-card text-foreground'
             }`}
@@ -195,7 +245,30 @@ export async function MasterScreen({
             {label}
           </Link>
         ))}
+        <Link
+          href="/catalogo?seccion=avanzada"
+          className={`rounded-full border px-3 py-1.5 text-sm ${
+            group === 'avanzada'
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border bg-card text-foreground'
+          }`}
+        >
+          Configuración avanzada
+        </Link>
       </nav>
+      {SUBNAV[group] ? (
+        <nav className="flex flex-wrap gap-2" aria-label="Apartados">
+          {SUBNAV[group].map(([id, label]) => (
+            <Link
+              key={id}
+              href={`/catalogo?seccion=${id}`}
+              className={`rounded-md border px-2 py-1 text-sm ${section === id ? 'border-primary bg-primary/5' : ''}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
       {section === 'referencias' ? (
         <ReferencesSection profileId={profileId} searchParams={searchParams} />
       ) : null}
@@ -209,13 +282,18 @@ export async function MasterScreen({
       {section === 'fuentes' ? <SourcesSection profileId={profileId} /> : null}
       {section === 'alertas' ? <AlertsSection profileId={profileId} /> : null}
       {section === 'sincronizacion' ? (
-        <SyncSection profileId={profileId} actorName={access.staff.full_name} searchParams={searchParams} />
+        <SyncSection profileId={profileId} actorName={access.staff.full_name} searchParams={searchParams} mode="imports" />
+      ) : null}
+      {section === 'avanzada' ? (
+        <>
+          <SyncSection profileId={profileId} actorName={access.staff.full_name} searchParams={searchParams} mode="advanced" />
+          <HefameSimulationPanel profileId={profileId} />
+        </>
       ) : null}
       {section === 'enriquecimiento' ? (
         <IntelligenceSection profileId={profileId} searchParams={searchParams ?? {}} />
       ) : null}
       {section === 'gestion' ? <EnrichmentPanel profileId={profileId} /> : null}
-      {section === 'hefame' ? <HefameSimulationPanel profileId={profileId} /> : null}
       {section === 'farmacias' ? (
         <PharmacyLinkPanel profileId={profileId} searchParams={searchParams} />
       ) : null}
@@ -955,10 +1033,12 @@ async function SyncSection({
   profileId,
   actorName,
   searchParams,
+  mode,
 }: {
   profileId: string;
   actorName: string;
   searchParams?: Record<string, string | string[] | undefined>;
+  mode: 'imports' | 'advanced';
 }) {
   const [status, storage] = await Promise.all([
     loadSyncStatus(profileId),
@@ -974,7 +1054,7 @@ async function SyncSection({
   const runSort = sortChoice(text(searchParams?.orden), RUN_SORTS, 'inicio');
   const runDirection = sortSense(text(searchParams?.sentido), 'desc');
   const runParams = new URLSearchParams({
-    seccion: 'sincronizacion',
+    seccion: 'avanzada',
     orden: runSort,
     sentido: runDirection,
   });
@@ -1041,6 +1121,8 @@ async function SyncSection({
   const measurement = storageAddsOnce(measured);
   return (
     <div className="space-y-4">
+      {mode === 'imports' ? (
+        <>
       <CatalogImportWizard key={resume?.id ?? 'nueva'} active={assistant} resume={resume} />
       <DocImportWizard active={documentary || Boolean(documentaryId)} importId={documentaryId || undefined} />
       {!assistant && opened ? (
@@ -1054,6 +1136,73 @@ async function SyncSection({
           page={Math.max(1, Number(text(searchParams?.pagina)) || 1)}
         />
       ) : null}
+      <div className="flex flex-wrap gap-2">
+        {assistant ? null : (
+          <>
+            <Button asChild variant="outline">
+              <Link href="/catalogo?seccion=importaciones&asistente=importar">Importar catálogo</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/catalogo?seccion=importaciones&asistente=importar-ia">Importar catálogo de laboratorio</Link>
+            </Button>
+          </>
+        )}
+      </div>
+      <Card className="space-y-3 p-4">
+        <h2 className="font-medium">Importaciones de catálogo</h2>
+        {catalogImports.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Todavía no hay importaciones de catálogo en esta base.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Fuente</th>
+                  <th className="px-3 py-2 font-medium">Estado</th>
+                  <th className="px-3 py-2 font-medium">Archivo</th>
+                  <th className="px-3 py-2 font-medium">Catálogo</th>
+                  <th className="px-3 py-2 font-medium">Autor</th>
+                  <th className="px-3 py-2 font-medium">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalogImports.map((item) => {
+                  const recoverable = item.status === 'validated' || item.status === 'analyzed';
+                  return (
+                    <tr key={item.id} className="border-t border-border align-top">
+                      <td className="px-3 py-2">{item.sourceName}</td>
+                      <td className="px-3 py-2">{importStatusLabel(item.status, item.reuseRights)}</td>
+                      <td className="px-3 py-2">{item.fileName}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{formatCatalogDate(item.catalogOn, item.catalogPrecision)}</td>
+                      <td className="px-3 py-2">{item.actorName}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex min-w-44 flex-col gap-1">
+                          {item.importKind === 'documentary' ? (
+                            <Link className="underline" href={`/catalogo/revision/${item.id}`}>Revisar catálogo</Link>
+                          ) : (
+                            <>
+                              {recoverable ? <Link className="underline" href={`/catalogo?seccion=importaciones&asistente=importar&importacion=${item.id}&registrar=continued`}>Continuar sesión</Link> : null}
+                              <Link className="underline" href={`/catalogo?seccion=importaciones&importacion=${item.id}&registrar=consulted`}>Consultar resultados</Link>
+                              <a className="underline" href={`/catalogo/importaciones/${item.id}/informe?formato=csv`}>Descargar informe CSV</a>
+                              <a className="underline" href={`/catalogo/importaciones/${item.id}/informe?formato=xlsx`}>Descargar informe XLSX</a>
+                              <Link className="underline" href={`/catalogo?seccion=importaciones&importacion=${item.id}#actividad`}>Consultar historial de actividad</Link>
+                            </>
+                          )}
+                          {item.importKind === 'documentary' ? null : reviewPurgeAllowed(item) ? <span className="text-muted-foreground">La eliminación de la revisión está disponible al consultar los resultados.</span> : null}
+                          {item.importKind === 'documentary' ? null : !sharedMasterAllowed(item.reuseRights as UniversalReuseRights) && item.status === 'validated' ? <span className="text-muted-foreground">Se puede finalizar el análisis sin incorporar referencias.</span> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+        </>
+      ) : (
+        <>
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1062,19 +1211,7 @@ async function SyncSection({
               Las programaciones automáticas siguen desactivadas.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <SyncButton disabled={openRuns.length > 0} />
-            {assistant ? null : (
-              <>
-                <Button asChild variant="outline">
-                  <Link href="/catalogo?seccion=sincronizacion&asistente=importar">Importar catálogo</Link>
-                </Button>
-                <Button asChild>
-                  <Link href="/catalogo?seccion=sincronizacion&asistente=importar-ia">Importar catálogo con IA</Link>
-                </Button>
-              </>
-            )}
-          </div>
+          <SyncButton disabled={openRuns.length > 0} />
         </div>
         {openRuns.length > 0 ? (
           <p className="text-sm">Hay una sincronización en curso.</p>
@@ -1115,52 +1252,6 @@ async function SyncSection({
               guardadas y {numberText(Number(storage.duplicatePayloads))} duplicados.
             </p>
           </>
-        )}
-      </Card>
-      <Card className="space-y-3 p-4">
-        <h2 className="font-medium">Importaciones de catálogo</h2>
-        {catalogImports.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Todavía no hay importaciones de catálogo en esta base.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Fuente</th>
-                  <th className="px-3 py-2 font-medium">Estado</th>
-                  <th className="px-3 py-2 font-medium">Archivo</th>
-                  <th className="px-3 py-2 font-medium">Catálogo</th>
-                  <th className="px-3 py-2 font-medium">Autor</th>
-                  <th className="px-3 py-2 font-medium">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalogImports.map((item) => {
-                  const recoverable = item.status === 'validated' || item.status === 'analyzed';
-                  return (
-                    <tr key={item.id} className="border-t border-border align-top">
-                      <td className="px-3 py-2">{item.sourceName}</td>
-                      <td className="px-3 py-2">{importStatusLabel(item.status, item.reuseRights)}</td>
-                      <td className="px-3 py-2">{item.fileName}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{formatCatalogDate(item.catalogOn, item.catalogPrecision)}</td>
-                      <td className="px-3 py-2">{item.actorName}</td>
-                      <td className="px-3 py-2">
-                        <div className="flex min-w-44 flex-col gap-1">
-                          {recoverable ? <Link className="underline" href={`/catalogo?seccion=sincronizacion&asistente=importar&importacion=${item.id}&registrar=continued`}>Continuar sesión</Link> : null}
-                          <Link className="underline" href={`/catalogo?seccion=sincronizacion&importacion=${item.id}&registrar=consulted`}>Consultar resultados</Link>
-                          <a className="underline" href={`/catalogo/importaciones/${item.id}/informe?formato=csv`}>Descargar informe CSV</a>
-                          <a className="underline" href={`/catalogo/importaciones/${item.id}/informe?formato=xlsx`}>Descargar informe XLSX</a>
-                          <Link className="underline" href={`/catalogo?seccion=sincronizacion&importacion=${item.id}#actividad`}>Consultar historial de actividad</Link>
-                          {reviewPurgeAllowed(item) ? <span className="text-muted-foreground">La eliminación de la revisión está disponible al consultar los resultados.</span> : null}
-                          {!sharedMasterAllowed(item.reuseRights as UniversalReuseRights) && item.status === 'validated' ? <span className="text-muted-foreground">Se puede finalizar el análisis sin incorporar referencias.</span> : null}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
         )}
       </Card>
       <Card className="space-y-3 p-4">
@@ -1236,6 +1327,8 @@ async function SyncSection({
           </table>
         </div>
       </Card>
+        </>
+      )}
     </div>
   );
 }

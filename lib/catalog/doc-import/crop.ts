@@ -28,6 +28,7 @@ export function expandPhotosWithCrops(photos: ExtractedPhoto[]): ExtractedPhoto[
   const expanded: ExtractedPhoto[] = [];
   for (const photo of photos) {
     expanded.push({ ...photo, role: photo.role ?? 'original', originalFileName: photo.originalFileName ?? photo.fileName });
+    if (photo.skipCrop) continue;
     const crops = detectProductCrops(photo);
     crops.forEach((crop, index) => {
       expanded.push({

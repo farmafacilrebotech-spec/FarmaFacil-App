@@ -46,6 +46,13 @@ export function assignPhotosToPresentations(
 ): void {
   for (const photo of photos) {
     if (photo.kind === 'logo' || photo.kind === 'decorative') continue;
+    const locatorHits = presentations.filter((row) => row.locator === photo.locator);
+    if (locatorHits.length === 1) {
+      if (!locatorHits[0].photos.some((item) => item.fileName === photo.fileName)) {
+        locatorHits[0].photos.push(photo);
+      }
+      continue;
+    }
     if (photo.identifier) {
       const hits = presentations.filter((row) =>
         row.fields.some((field) => (field.field === 'cn' || field.field === 'ean') && field.proposed === photo.identifier)
@@ -55,8 +62,8 @@ export function assignPhotosToPresentations(
       }
       continue;
     }
-    const pageHits = presentations.filter((row) => photo.locator.startsWith(row.locator.split(' · ')[0] ?? ''));
-    if (pageHits.length === 1) {
+    const pageHits = presentations.filter((row) => photo.locator === row.locator || photo.locator.startsWith(`${row.locator} ·`));
+    if (pageHits.length === 1 && !pageHits[0].photos.some((item) => item.fileName === photo.fileName)) {
       pageHits[0].photos.push(photo);
       continue;
     }

@@ -1,7 +1,7 @@
 import readXlsxFile from 'read-excel-file/node';
 
 import { decodeCsvBuffer } from '../../import/csv-encoding.ts';
-import { autoMapColumnsPrecise, parseCsvText, workbookHasMacro, type ColumnMappingHint } from '../../import/spreadsheet.ts';
+import { parseCsvText, workbookHasMacro, type ColumnMapping } from '../../import/spreadsheet.ts';
 import { looksLikeNationalCode } from '../../pharmacies/product-import-validate.ts';
 import { gtinCheckDigitOk } from '../universal-import.ts';
 import {
@@ -14,83 +14,103 @@ import {
   parseRecommendedPrice,
 } from './fields.ts';
 import { keepIdentifierText } from './untrusted.ts';
-import { identifierFromFileName, readZipEntries } from './zip.ts';
-import { looksLikeImage, sha256Hex } from './untrusted.ts';
+import {
+  CATALOG_COLUMN_HINTS,
+  emptyMapping,
+  extractXlsxAnchoredImages,
+  inspectCatalogWorkbook,
+  type SpreadsheetLayoutOverride,
+} from './xlsx-layout.ts';
+import { splitPresentation } from './review-board.ts';
+import { sha256Hex } from './untrusted.ts';
 import type { ExtractedPhoto, ExtractedPresentation } from './types.ts';
 
-const HINTS: ColumnMappingHint[] = [
-  { field: 'cn', label: 'CN', match: 'exact', aliases: ['codigo nacional', 'cn', 'cod nacional'] },
-  { field: 'ean', label: 'EAN', match: 'exact', aliases: ['ean', 'gtin', 'ean13', 'codigo de barras'] },
-  { field: 'name', label: 'Nombre', aliases: ['nombre comercial', 'producto', 'articulo', 'nombre'] },
-  { field: 'laboratory', label: 'Laboratorio', aliases: ['laboratorio', 'laboratory'] },
-  { field: 'brand', label: 'Marca', aliases: ['marca', 'brand'] },
-  { field: 'range', label: 'Gama', aliases: ['gama', 'linea', 'range'] },
-  { field: 'category', label: 'Categoría', aliases: ['categoria', 'familia', 'family'] },
-  { field: 'subcategory', label: 'Subcategoría', aliases: ['subcategoria', 'subfamilia'] },
-  { field: 'descriptionShort', label: 'Descripción corta', aliases: ['descripcion corta', 'resumen'] },
-  { field: 'descriptionFull', label: 'Descripción', aliases: ['descripcion completa', 'descripcion larga', 'descripcion'] },
-  { field: 'format', label: 'Formato', aliases: ['formato', 'presentacion'] },
-  { field: 'capacity', label: 'Capacidad', aliases: ['capacidad', 'contenido'] },
-  { field: 'units', label: 'Unidades', aliases: ['unidades', 'uds'] },
-  { field: 'variant', label: 'Variante', aliases: ['variante'] },
-  { field: 'color', label: 'Color', aliases: ['color', 'tono'] },
-  { field: 'keywords', label: 'Palabras clave', aliases: ['palabras clave', 'keywords'] },
-  { field: 'synonyms', label: 'Sinónimos', aliases: ['sinonimos'] },
-  { field: 'supplierRef', label: 'Referencia', aliases: ['referencia proveedor', 'sku', 'referencia'] },
-  { field: 'purposeHint', label: 'Para qué sirve', aliases: ['para que sirve', 'indicacion comercial', 'uso previsto'] },
-  { field: 'usageHint', label: 'Cómo se utiliza', aliases: ['como se utiliza', 'modo de empleo', 'instrucciones'] },
-  { field: 'recommendedPrice', label: 'PVPR', aliases: ['pvpr', 'pvp recomendado', 'precio recomendado', 'pvp fabricante'] },
-];
+function splitFormatChannel(value: string) {
+  return splitPresentation(value);
+}
+
+export type SpreadsheetInspection = {
+  sheets: Array<{
+    name: string;
+    kind: string;
+    reason: string | null;
+    headerRow: number;
+    headers: string[];
+    mapping: ColumnMapping;
+    preview: string[][];
+    rowCount: number;
+  }>;
+};
+
+export async function inspectSpreadsheetCatalog(input: {
+  name: string;
+  bytes: Uint8Array;
+  layout?: SpreadsheetLayoutOverride | null;
+}): Promise<SpreadsheetInspection> {
+  const book = await readCatalogWorkbook(input);
+  if (!book.ok) return { sheets: [] };
+  return {
+    sheets: inspectCatalogWorkbook(book.sheets, input.layout).map((sheet) => ({
+      name: sheet.name,
+      kind: sheet.kind,
+      reason: sheet.reason,
+      headerRow: sheet.headerRow,
+      headers: sheet.headers,
+      mapping: sheet.mapping,
+      preview: sheet.matrix.slice(0, 8),
+      rowCount: sheet.matrix.length,
+    })),
+  };
+}
 
 export async function extractSpreadsheetCatalog(input: {
   name: string;
   bytes: Uint8Array;
+  layout?: SpreadsheetLayoutOverride | null;
 }): Promise<{ presentations: ExtractedPresentation[]; photos: ExtractedPhoto[]; units: number }> {
-  const inspected = await readCatalogSheets(input);
-  const photos = extractXlsxImages(input.name, input.bytes);
-  if (!inspected.ok) {
+  const book = await readCatalogWorkbook(input);
+  const photos = input.name.toLowerCase().endsWith('.xlsx') ? extractXlsxAnchoredImages(input.bytes) : [];
+  if (!book.ok) {
     return { presentations: [], photos, units: 1 };
   }
+  const inspected = inspectCatalogWorkbook(book.sheets, input.layout);
   const presentations: ExtractedPresentation[] = [];
   let rowIndex = 0;
-  for (const sheet of inspected.sheets) {
-    const mapping = autoMapColumnsPrecise(sheet.headers, HINTS);
-    const headerless = mapping.cn == null && mapping.ean == null && mapping.name == null;
-    const rows = headerless ? [sheet.headers, ...sheet.rows] : sheet.rows;
-    const effective = headerless ? inferHeaderlessMapping(rows) : mapping;
+  for (const sheet of inspected) {
+    if (sheet.kind === 'excluded') continue;
+    const headerless = sheet.kind === 'headerless' || sheet.headerRow <= 0;
+    const start = headerless ? 0 : sheet.headerRow;
+    const rows = sheet.matrix.slice(start);
+    const mapping = headerless ? inferHeaderlessMapping(rows) : sheet.mapping;
     for (let i = 0; i < rows.length; i += 1) {
-      const locator = `${sheet.name}!${headerless ? i + 1 : i + 2}`;
-      const presentation = rowToPresentation(rowIndex, locator, rows[i] ?? [], sheet.headers, effective, headerless);
+      const excelRow = start + i + 1;
+      const locator = `${sheet.name}!${excelRow}`;
+      const presentation = rowToPresentation(rowIndex, locator, rows[i] ?? [], sheet.headers, mapping, headerless);
       if (presentation) {
         presentations.push(presentation);
         rowIndex += 1;
       }
     }
   }
-  attachPhotosByIdentifier(presentations, photos);
-  return { presentations, photos, units: Math.max(1, inspected.sheets.length) };
+  return { presentations, photos, units: Math.max(1, inspected.filter((sheet) => sheet.kind !== 'excluded').length) };
 }
 
-async function readCatalogSheets(input: { name: string; bytes: Uint8Array }): Promise<
-  { ok: true; sheets: Array<{ name: string; headers: string[]; rows: string[][] }> } | { ok: false }
+async function readCatalogWorkbook(input: { name: string; bytes: Uint8Array }): Promise<
+  { ok: true; sheets: Array<{ name: string; matrix: string[][] }> } | { ok: false }
 > {
   const lower = input.name.toLowerCase();
   if (lower.endsWith('.csv')) {
     const { text } = decodeCsvBuffer(input.bytes.buffer.slice(input.bytes.byteOffset, input.bytes.byteOffset + input.bytes.byteLength));
     const data = parseCsvText(text);
-    return { ok: true, sheets: [{ name: 'CSV', headers: data.headers, rows: data.rows }] };
+    return { ok: true, sheets: [{ name: 'CSV', matrix: [data.headers, ...data.rows] }] };
   }
   if (workbookHasMacro(input.bytes, input.name)) return { ok: false };
   try {
     const book = await readXlsxFile(Buffer.from(input.bytes));
-    const sheets = book.map((sheet) => {
-      const matrix = (sheet.data as unknown[][]).map((row) => row.map((cell) => (cell == null ? '' : String(cell).trim())));
-      return {
-        name: sheet.sheet || 'Hoja',
-        headers: matrix[0] ?? [],
-        rows: matrix.slice(1),
-      };
-    });
+    const sheets = book.map((sheet) => ({
+      name: sheet.sheet || 'Hoja',
+      matrix: (sheet.data as unknown[][]).map((row) => row.map((cell) => (cell == null ? '' : String(cell).trim()))),
+    }));
     return { ok: true, sheets };
   } catch {
     return { ok: false };
@@ -98,8 +118,7 @@ async function readCatalogSheets(input: { name: string; bytes: Uint8Array }): Pr
 }
 
 function inferHeaderlessMapping(rows: string[][]): Record<string, number | null> {
-  const mapping: Record<string, number | null> = {};
-  for (const hint of HINTS) mapping[hint.field] = null;
+  const mapping = emptyMapping();
   const width = Math.max(0, ...rows.map((row) => row.length));
   for (let col = 0; col < width; col += 1) {
     const values = rows.map((row) => keepIdentifierText(row[col] ?? '') ?? '').filter(Boolean);
@@ -127,14 +146,15 @@ function rowToPresentation(
   mapping: Record<string, number | null>,
   headerless: boolean
 ): ExtractedPresentation | null {
+  const working = [...row];
   const cell = (field: string) => {
     const index = mapping[field];
     if (index == null) return '';
-    return row[index] ?? '';
+    return working[index] ?? '';
   };
   if (!headerless) {
     headers.forEach((header, index) => {
-      if (isIgnoredCommercialHeader(header) && !isRecommendedPriceHeader(header)) row[index] = '';
+      if (isIgnoredCommercialHeader(header) && !isRecommendedPriceHeader(header)) working[index] = '';
     });
   }
   const fields = [
@@ -148,7 +168,7 @@ function rowToPresentation(
     literalText('subcategory', cell('subcategory'), 'spreadsheet', locator),
     literalText('descriptionShort', cell('descriptionShort'), 'spreadsheet', locator, 0.8),
     literalText('descriptionFull', cell('descriptionFull'), 'spreadsheet', locator, 0.8),
-    literalText('format', cell('format'), 'spreadsheet', locator),
+    literalText('format', splitFormatChannel(cell('format')).presentation, 'spreadsheet', locator),
     literalText('capacity', cell('capacity'), 'spreadsheet', locator),
     literalText('units', cell('units'), 'spreadsheet', locator),
     literalText('variant', cell('variant'), 'spreadsheet', locator),
@@ -174,30 +194,17 @@ function rowToPresentation(
   if (name) fields.push(normalizedName(name, 'spreadsheet', locator));
   const supplier = literalText('supplierRef', cell('supplierRef'), 'spreadsheet', locator, 0.8);
   if (supplier) fields.push(supplier);
-  if (!fields.length) return null;
+  if (!isProductRow(fields, headerless)) return null;
   return { rowIndex, locator, fields, photos: [] };
 }
 
-function extractXlsxImages(name: string, bytes: Uint8Array): ExtractedPhoto[] {
-  if (!name.toLowerCase().endsWith('.xlsx')) return [];
-  try {
-    return readZipEntries(bytes)
-      .filter((entry) => entry.name.startsWith('xl/media/'))
-      .flatMap((entry) => {
-        const mime = looksLikeImage(entry.data);
-        if (!mime) return [];
-        return [{
-          fileName: entry.name.split('/').pop() ?? entry.name,
-          mimeType: mime,
-          bytes: entry.data,
-          kind: 'product' as const,
-          locator: entry.name,
-          identifier: identifierFromFileName(entry.name),
-        }];
-      });
-  } catch {
-    return [];
-  }
+function isProductRow(fields: ExtractedPresentation['fields'], headerless: boolean): boolean {
+  const cn = fieldValue(fields, 'cn');
+  const ean = fieldValue(fields, 'ean');
+  const name = fieldValue(fields, 'nameOriginal');
+  const supplier = fieldValue(fields, 'supplierRef');
+  if (cn || ean || supplier) return true;
+  return Boolean(name);
 }
 
 export function attachPhotosByIdentifier(presentations: ExtractedPresentation[], photos: ExtractedPhoto[]) {
@@ -208,10 +215,21 @@ export function attachPhotosByIdentifier(presentations: ExtractedPresentation[],
       const ean = fieldValue(row.fields, 'ean');
       return cn === photo.identifier || ean === photo.identifier;
     });
-    if (hits.length === 1) hits[0].photos.push(photo);
+    if (hits.length === 1 && !hits[0].photos.some((item) => item.fileName === photo.fileName)) hits[0].photos.push(photo);
+  }
+}
+
+export function attachPhotosByLocator(presentations: ExtractedPresentation[], photos: ExtractedPhoto[]) {
+  for (const photo of photos) {
+    const hits = presentations.filter((row) => row.locator === photo.locator);
+    if (hits.length === 1 && !hits[0].photos.some((item) => item.fileName === photo.fileName)) {
+      hits[0].photos.push(photo);
+    }
   }
 }
 
 export function spreadsheetPhotoHash(photo: ExtractedPhoto): string {
   return sha256Hex(photo.bytes);
 }
+
+export { CATALOG_COLUMN_HINTS };

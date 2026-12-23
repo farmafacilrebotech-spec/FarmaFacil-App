@@ -7,7 +7,7 @@ import { COMMERCIAL_FAMILIES, COMMERCIAL_SUBFAMILIES, familyAllowed, structurall
 /** Sustituto publicado para gpt-5-nano, que se retira el 11/12/2026. */
 export const PROPOSED_CATALOG_MODEL = 'gpt-6-luna';
 
-/** Dólares por millón de tokens, tarifa estándar de gpt-6-luna consultada el 1/12/2026. */
+/** Dólares por millón de tokens, tarifa estándar de gpt-6-luna consultada el 23/12/2026. */
 export const PROPOSED_MODEL_RATES = { inputUsdPerMillion: 0.1, cachedInputUsdPerMillion: 0.01, outputUsdPerMillion: 0.5 };
 
 export const PROPOSED_BUDGET_EUR = 2;
@@ -79,6 +79,10 @@ function budgetOf(raw: string): number | null {
  * Lee solo las variables OPENAI_CATALOG_*. No consulta la clave del asistente
  * de farmacia y no devuelve el valor de la clave.
  */
+export function readCatalogApiKey(env?: NodeJS.ProcessEnv): string {
+  return setting(catalogSource(env), 'OPENAI_CATALOG_API_KEY');
+}
+
 export function readCatalogAdapterConfig(env?: NodeJS.ProcessEnv): CatalogAdapterConfig {
   const source = catalogSource(env);
   const timeoutRaw = Number(source.OPENAI_CATALOG_TIMEOUT_MS ?? 25_000);
@@ -275,9 +279,9 @@ export async function dispatchCatalogModel(input: {
   const decision = catalogCallAllowed(input);
   if (!decision.allowed) return { called: false, reason: decision.reason };
   const config = readCatalogAdapterConfig(input.env);
-  if (!input.fetchImpl) return { called: false, reason: 'La llamada externa no está autorizada en esta fase.' };
   const key = setting(catalogSource(input.env), 'OPENAI_CATALOG_API_KEY');
-  await input.fetchImpl(`${config.baseUrl}/responses`, {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  await fetchImpl(`${config.baseUrl}/responses`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(catalogResponsesBody(input.productText, config.model)),

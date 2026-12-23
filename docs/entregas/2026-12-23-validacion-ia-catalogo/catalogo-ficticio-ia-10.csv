@@ -1,0 +1,11 @@
+CN,EAN,Referencia,Nombre,Marca,Laboratorio,Presentacion,Descripcion,PVPR,Categoria
+990001,,FF-IA-01,Crema hidratante ficticia,MarcaFicticia,Lab Ficticio,50 ml,"Crema para el cuidado diario de la piel. Aplicar una capa fina sobre la piel limpia.",8.50,
+990002,,FF-IA-02,Crema hidratante ficticia,MarcaFicticia,Lab Ficticio,100 ml,"Crema para el cuidado diario de la piel. Aplicar una capa fina sobre la piel limpia.",12.90,
+, ,FF-IA-03,Gel de ducha ficticio,MarcaFicticia,Lab Ficticio,250 ml,"Gel de higiene corporal. Usar una pequena cantidad y aclarar con agua.",4.20,
+990004,840000000004,FF-IA-04,Champu suave ficticio,MarcaFicticia,Lab Ficticio,200 ml,"Champu de uso frecuente. Contiene avena ficticia y glicerina. Aplicar sobre el cabello mojado y aclarar.",6.10,
+, ,FF-IA-05,Producto ficticio sin ficha,,,,,
+990006,,FF-IA-06,Spray solar ficticio,MarcaFicticia,Lab Ficticio,150 ml,"Spray para proteccion solar. Aplicar abundantemente 30 minutos antes de la exposicion.",14.50,
+990007,,FF-IA-07,Aftersun ficticio,MarcaFicticia,Lab Ficticio,200 ml,"Aftersun para despues del sol. Aplicar sobre la piel y masajear.",9.80,
+990008,,FF-IA-08,Pasta dentifrica ficticia,MarcaFicticia,Lab Ficticio,75 ml,"Pasta para higiene bucal. Cepillar dos veces al dia.",2.40,
+, ,FF-IA-09,Colonia ficticia,MarcaFicticia,,50 ml,,11.00,
+990010,,FF-IA-10,Serum facial ficticio,MarcaFicticia,Lab Ficticio,30 ml,"Serum facial. Aplicar 2 o 3 gotas sobre el rostro limpio. Contiene acido hialuronico ficticio.",16.00,

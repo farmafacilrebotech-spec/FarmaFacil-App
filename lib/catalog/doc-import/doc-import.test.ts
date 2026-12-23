@@ -205,10 +205,10 @@ test('producto sin CN permanece en revisión', async () => {
   assert.equal(analyzed.presentations[0].match.status, 'review');
 });
 
-test('referencia interna de proveedor sin CN puede darse de alta pendiente', async () => {
+test('referencia interna de proveedor sin CN permanece en revisión', async () => {
   const file = csv(['Referencia,Nombre,Marca', 'PROV-17,Crema interna ficticia,MarcaFicticia'].join('\n'));
   const analyzed = await analyzeCatalogDocument({ ...file, known });
-  assert.equal(analyzed.presentations[0].match.status, 'new');
+  assert.equal(analyzed.presentations[0].match.status, 'review');
   assert.equal(analyzed.presentations[0].match.matchKind, 'supplier');
 });
 
@@ -217,6 +217,38 @@ test('PVPR del fabricante se extrae y el PVP de farmacia se ignora', async () =>
   const analyzed = await analyzeCatalogDocument({ ...file, known });
   assert.equal(analyzed.presentations[0].fields.some((field) => field.field === 'recommendedPrice' && field.proposed === '11.50'), true);
   assert.equal(analyzed.presentations[0].fields.some((field) => /^(pvp|precio|stock)$/i.test(field.field)), false);
+});
+
+test('detecta cabeceras bajo títulos, excluye condiciones y asocia imagen a la fila', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const xlsx = buildCatalogWorkbook();
+  const withPhoto = appendZipEntry(
+    appendZipEntry(
+      appendZipEntry(
+        appendZipEntry(xlsx, 'xl/media/image1.png', png),
+        'xl/drawings/drawing1.xml',
+        Buffer.from(`<?xml version="1.0"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:row>4</xdr:row></xdr:from><xdr:pic><xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic></xdr:twoCellAnchor></xdr:wsDr>`)
+      ),
+      'xl/drawings/_rels/drawing1.xml.rels',
+      Buffer.from(`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="/xl/media/image1.png"/></Relationships>`)
+    ),
+    'xl/worksheets/_rels/sheet1.xml.rels',
+    Buffer.from(`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdDraw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="/xl/drawings/drawing1.xml"/></Relationships>`)
+  );
+  const analyzed = await analyzeCatalogDocument({ name: 'sweet-olyvia-ficticio.xlsx', bytes: withPhoto, known: [] });
+  assert.equal(analyzed.presentations.length, 2);
+  assert.equal(analyzed.presentations.every((row) => !row.fields.some((field) => field.field === 'cn' && field.proposed)), true);
+  assert.equal(analyzed.presentations[0].fields.find((field) => field.field === 'supplierRef')?.proposed, 'SW0003');
+  assert.equal(analyzed.presentations[1].fields.find((field) => field.field === 'supplierRef')?.proposed, 'SW0033');
+  assert.equal(analyzed.presentations[0].fields.find((field) => field.field === 'format')?.proposed, '60 cápsulas');
+  assert.equal(analyzed.presentations[1].fields.find((field) => field.field === 'format')?.proposed, '30 cápsulas');
+  assert.equal(analyzed.summary.descriptions, 2);
+  assert.equal(analyzed.presentations[0].fields.find((field) => field.field === 'recommendedPrice')?.proposed, '19.90');
+  assert.equal(analyzed.presentations[0].photos.some((photo) => photo.fileName === 'image1.png'), true);
+  assert.equal(analyzed.presentations.some((row) => /condiciones/i.test(row.locator)), false);
 });
 
 test('derechos pendientes bloquean el envío externo y no autorizan IA', () => {
@@ -241,6 +273,59 @@ test('el nombre solo propone revisión y no crea alta', () => {
   assert.equal(decision.status, 'review');
   assert.equal(decision.matchKind, 'name');
 });
+
+function buildCatalogWorkbook(): Buffer {
+  const sheet1 = [
+    ['Catálogo Sweet y Olyvia 2027'],
+    ['Uso interno'],
+    ['Nota comercial'],
+    ['Imagen', 'Código proveedor', 'Producto según tarifa', 'Presentación', 'PVPR (€)', 'PVP propio (€)', 'Descripción y uso orientativo', 'Marca', 'PV farmacia sin IVA ni RE (€)', 'IVA', 'CN'],
+    ['', 'SW0003', 'Sweet ficticio', '60 cápsulas', '19,90', '15,00', 'Descripción del envase grande', 'Sweet', '9,50', '21', ''],
+    ['', 'SW0033', 'Sweet ficticio', '30 cápsulas', '12,50', '9,00', 'Descripción del envase pequeño', 'Sweet', '6,10', '21', ''],
+  ];
+  const sheet2 = [
+    ['Condiciones comerciales 2027'],
+    ['Pedido mínimo 150 euros'],
+    ['Descuento 10 por ciento'],
+  ];
+  const files: Record<string, string> = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="Sweet y Olyvia" sheetId="1" r:id="rId1"/><sheet name="Condiciones 2027" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+</Relationships>`,
+    'xl/worksheets/sheet1.xml': worksheetXml(sheet1),
+    'xl/worksheets/sheet2.xml': worksheetXml(sheet2),
+  };
+  return buildStoredZip(Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data) })));
+}
+
+function worksheetXml(rows: string[][]): string {
+  const body = rows.map((row, rowIndex) => {
+    const cells = row.map((value, colIndex) => {
+      const col = String.fromCharCode(65 + colIndex);
+      return `<c r="${col}${rowIndex + 1}" t="inlineStr"><is><t>${value}</t></is></c>`;
+    }).join('');
+    return `<row r="${rowIndex + 1}">${cells}</row>`;
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+}
 
 function appendZipEntry(xlsx: Buffer, name: string, data: Buffer): Buffer {
   const entries = readZipEntries(xlsx).map((entry) => ({ name: entry.name, data: entry.data }));

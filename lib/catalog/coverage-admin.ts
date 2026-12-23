@@ -1,4 +1,5 @@
 import { withSuperAdmin } from './isolated-db.ts';
+import { generateSearchTerms } from './search-lexicon.ts';
 import { classifyFromLiteralText, generateSearchSynonyms } from './synonyms.ts';
 import { enrichReferenceFromSources } from './web-enrich.ts';
 
@@ -56,9 +57,10 @@ export async function runCoverageAction(
       const row = current.rows[0];
       if (!row) return;
       if (action === 'synonyms' || action === 'complete') {
-        const generated = generateSearchSynonyms({ name: row.display_name, brand: row.brand, format: row.format_label });
+        const generated = generateSearchSynonyms({ name: row.display_name, brand: row.brand, format: row.format_label, description: row.description });
+        const generatedTerms = generateSearchTerms({ name: row.display_name, brand: row.brand, format: row.format_label, description: row.description });
         const synonyms = unique([...(row.synonyms ?? []), ...generated]);
-        const tags = unique([...(row.search_tags ?? []), ...generated]);
+        const tags = unique([...(row.search_tags ?? []), ...generatedTerms]);
         await client.query(
           `update public.ff_catalog_commercial_refs
               set synonyms = $2::text[], search_tags = $3::text[], updated_at = now()

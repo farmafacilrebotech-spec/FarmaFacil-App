@@ -40,6 +40,16 @@ export const UNIVERSAL_REUSE_RIGHTS = [
   'tenant_supplied',
   'internal_only_attribution_required',
   'commercial_cleared',
+  'denied',
+] as const;
+
+/** Opciones visibles. Conservan los estados internos y sus restricciones. */
+export const REUSE_RIGHTS_UI_OPTIONS = [
+  'unreviewed',
+  'internal_only_attribution_required',
+  'tenant_supplied',
+  'commercial_cleared',
+  'denied',
 ] as const;
 
 export type UniversalReuseRights = (typeof UNIVERSAL_REUSE_RIGHTS)[number];
@@ -516,13 +526,18 @@ export function providerLabel(type: UniversalProviderType): string {
   return labels[type];
 }
 
-export function reuseLabel(rights: UniversalReuseRights): string {
+export function reuseLabel(rights: UniversalReuseRights | string): string {
   const labels: Record<UniversalReuseRights, string> = {
     unreviewed: 'Sin revisar',
-    tenant_owned: 'Titular que autoriza el maestro interno',
-    tenant_supplied: 'Aportado por un tercero, sin cesión al maestro común',
-    internal_only_attribution_required: 'Uso interno con atribución, pendiente de dictamen',
-    commercial_cleared: 'Cesión comercial acreditada',
+    tenant_owned: 'Autorizado para uso interno',
+    tenant_supplied: 'Autorizado para una farmacia concreta',
+    internal_only_attribution_required: 'Autorizado para uso interno',
+    commercial_cleared: 'Autorizado para todas las farmacias de FarmaFácil',
+    denied: 'Uso denegado',
   };
-  return labels[rights];
+  return labels[rights as UniversalReuseRights] ?? (rights || 'Sin revisar');
+}
+
+export function catalogTreatmentAllowed(rights: string | null | undefined): boolean {
+  return rights !== 'denied';
 }

@@ -25,8 +25,11 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
     if (current.source_name.toLowerCase().includes('hefame')) {
       throw new Error('La importación histórica de Hefame no se confirma.');
     }
-    if (current.reuse_rights !== 'commercial_cleared' && current.reuse_rights !== 'tenant_owned') {
-      throw new Error('No se confirma una importación con derechos de texto pendientes.');
+    const textAllowed = current.reuse_rights === 'commercial_cleared'
+      || current.reuse_rights === 'tenant_owned'
+      || current.reuse_rights === 'internal_only_attribution_required';
+    if (!textAllowed) {
+      throw new Error('No se incorpora contenido de texto sin autorización de uso interno.');
     }
 
     const rows = await client.query<{
@@ -46,6 +49,11 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
         category?: string;
         purposeHint?: string;
         usageHint?: string;
+        synonyms?: string;
+        keywords?: string;
+        subcategory?: string;
+        family?: string;
+        format?: string;
       };
       review_action: string | null;
     }>(
@@ -110,6 +118,7 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
           );
         }
         await storeRecommendedPrice(client, refId, row.payload.recommendedPrice, current.source_name);
+        await storeSearchLexicon(client, refId, row.payload);
         await snapshot(client, importId, refId, true, {}, { display_name: row.payload.name });
         await attachPhotos(client, importId, row.id, refId, current);
         created += 1;
@@ -140,7 +149,7 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
       if (mode !== 'photos') {
         await client.query(
           `update public.ff_catalog_commercial_refs set
-             display_name = case when $2 in ('all') and coalesce($3, '') <> '' then $3 else display_name end,
+             display_name = case when $2 in ('all', 'empty') and coalesce(display_name, '') = '' then coalesce($3, display_name) else display_name end,
              brand = case when $2 in ('all', 'empty') and coalesce(brand, '') = '' then coalesce($4, brand) else brand end,
              laboratory_name = case when $2 in ('all', 'empty') and coalesce(laboratory_name, '') = '' then coalesce($5, laboratory_name) else laboratory_name end,
              description = case when $2 in ('all', 'empty', 'descriptions') and coalesce(description, '') = '' then coalesce($6, description) else description end,
@@ -154,6 +163,7 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
         await attachPhotos(client, importId, row.id, row.match_ref_id, current);
       }
       await storeRecommendedPrice(client, row.match_ref_id, row.payload.recommendedPrice, current.source_name);
+      await storeSearchLexicon(client, row.match_ref_id, row.payload);
       const after = await client.query<Record<string, unknown>>(
         `select display_name, brand, laboratory_name, description, format_label, family_label
          from public.ff_catalog_commercial_refs where id = $1::uuid`,
@@ -249,6 +259,32 @@ export async function revertDocumentaryImport(profileId: string, importId: strin
   });
 }
 
+function splitStoredTags(value: string | undefined): string[] {
+  return [...new Set(String(value ?? '').split(/[,;|]/).map((item) => item.trim()).filter(Boolean))];
+}
+
+async function storeSearchLexicon(
+  client: Queryable,
+  refId: string,
+  payload: { synonyms?: string; keywords?: string; category?: string; subcategory?: string; family?: string; format?: string }
+) {
+  const synonyms = splitStoredTags(payload.synonyms);
+  const tags = splitStoredTags(payload.keywords);
+  if (!synonyms.length && !tags.length && !payload.category && !payload.family) return;
+  await client.query(
+    `update public.ff_catalog_commercial_refs set
+       synonyms = case when coalesce(array_length(synonyms, 1), 0) = 0 then $2::text[] else synonyms end,
+       search_tags = case when coalesce(array_length(search_tags, 1), 0) = 0 then $3::text[] else search_tags end,
+       family_label = coalesce(nullif(family_label, ''), $4),
+       subfamily_label = coalesce(nullif(subfamily_label, ''), $5),
+       format_label = coalesce(nullif(format_label, ''), $6),
+       updated_at = now()
+     where id = $1::uuid
+       and publication_status <> 'published'`,
+    [refId, synonyms, tags, payload.category ?? payload.family ?? null, payload.subcategory ?? null, payload.format ?? null]
+  );
+}
+
 async function storeRecommendedPrice(
   client: Queryable,
   refId: string,
@@ -287,7 +323,9 @@ async function attachPhotos(
   refId: string,
   rights: { image_reuse_rights: string | null; authorization_expires_on: string | null }
 ) {
-  const allowed = rights.image_reuse_rights === 'commercial_cleared' || rights.image_reuse_rights === 'tenant_owned';
+  const allowed = rights.image_reuse_rights === 'commercial_cleared'
+    || rights.image_reuse_rights === 'tenant_owned'
+    || rights.image_reuse_rights === 'internal_only_attribution_required';
   if (!allowed) return;
   if (rights.authorization_expires_on && rights.authorization_expires_on < new Date().toISOString().slice(0, 10)) return;
   const images = await client.query<{ id: string; mime_type: string }>(

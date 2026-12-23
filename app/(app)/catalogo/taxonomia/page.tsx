@@ -10,6 +10,7 @@ import {
   listCommercialCategories,
 } from '@/lib/catalog/taxonomy';
 import { resolvePlatformAccess } from '@/lib/auth/platform';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 export default async function CatalogoTaxonomiaPage() {
@@ -32,6 +33,7 @@ export default async function CatalogoTaxonomiaPage() {
           </Badge>
         }
       />
+      <p className="text-sm"><Link href="/catalogo?seccion=taxonomia">Volver al Maestro</Link></p>
       <TaxonomyAdminPanel
         commercial={commercial}
         internal={internal}
