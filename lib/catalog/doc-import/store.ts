@@ -221,6 +221,9 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
             category: fieldValue(row.fields, 'category'),
             description: fieldValue(row.fields, 'descriptionFull') ?? fieldValue(row.fields, 'descriptionShort'),
             supplierRef: fieldValue(row.fields, 'supplierRef'),
+            recommendedPrice: fieldValue(row.fields, 'recommendedPrice'),
+            purposeHint: fieldValue(row.fields, 'purposeHint'),
+            usageHint: fieldValue(row.fields, 'usageHint'),
             changes: row.changes,
           }),
           JSON.stringify(row.match.issues),
@@ -253,8 +256,8 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
       await client.query(
         `insert into public.ff_catalog_doc_images (
            import_id, row_id, file_name, mime_type, sha256, width, height, byte_size, image_kind, quality,
-           correspondence, selected, content, thumb, mobile, kiosk, sheet
-         ) values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+           correspondence, selected, content, thumb, mobile, kiosk, sheet, image_role, page_label, crop_confidence, crop_box
+         ) values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::jsonb)`,
         [
           importId,
           row.rows[0]?.id ?? null,
@@ -266,13 +269,17 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
           photo.bytes.byteLength,
           photo.kind,
           photo.quality,
-          owner ? 'matched' : 'unassigned',
-          Boolean(owner) && photo.quality !== 'low' && !photo.duplicateOf,
+          owner ? 'matched' : (photo.cropConfidence != null && photo.cropConfidence < 0.7 ? 'review' : 'unassigned'),
+          Boolean(owner) && photo.quality !== 'low' && !photo.duplicateOf && photo.role !== 'original',
           Buffer.from(photo.bytes),
           Buffer.from(photo.thumb),
           Buffer.from(photo.mobile),
           Buffer.from(photo.kiosk),
           Buffer.from(photo.sheet),
+          photo.role ?? 'original',
+          photo.pageLabel ?? photo.locator,
+          photo.cropConfidence ?? null,
+          photo.cropBox ? JSON.stringify(photo.cropBox) : null,
         ]
       );
     }

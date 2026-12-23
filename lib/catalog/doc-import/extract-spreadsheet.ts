@@ -7,9 +7,11 @@ import { gtinCheckDigitOk } from '../universal-import.ts';
 import {
   fieldValue,
   isIgnoredCommercialHeader,
+  isRecommendedPriceHeader,
   literalIdentifier,
   literalText,
   normalizedName,
+  parseRecommendedPrice,
 } from './fields.ts';
 import { keepIdentifierText } from './untrusted.ts';
 import { identifierFromFileName, readZipEntries } from './zip.ts';
@@ -35,6 +37,9 @@ const HINTS: ColumnMappingHint[] = [
   { field: 'keywords', label: 'Palabras clave', aliases: ['palabras clave', 'keywords'] },
   { field: 'synonyms', label: 'Sinónimos', aliases: ['sinonimos'] },
   { field: 'supplierRef', label: 'Referencia', aliases: ['referencia proveedor', 'sku', 'referencia'] },
+  { field: 'purposeHint', label: 'Para qué sirve', aliases: ['para que sirve', 'indicacion comercial', 'uso previsto'] },
+  { field: 'usageHint', label: 'Cómo se utiliza', aliases: ['como se utiliza', 'modo de empleo', 'instrucciones'] },
+  { field: 'recommendedPrice', label: 'PVPR', aliases: ['pvpr', 'pvp recomendado', 'precio recomendado', 'pvp fabricante'] },
 ];
 
 export async function extractSpreadsheetCatalog(input: {
@@ -129,7 +134,7 @@ function rowToPresentation(
   };
   if (!headerless) {
     headers.forEach((header, index) => {
-      if (isIgnoredCommercialHeader(header)) row[index] = '';
+      if (isIgnoredCommercialHeader(header) && !isRecommendedPriceHeader(header)) row[index] = '';
     });
   }
   const fields = [
@@ -150,7 +155,21 @@ function rowToPresentation(
     literalText('color', cell('color'), 'spreadsheet', locator),
     literalText('keywords', cell('keywords'), 'spreadsheet', locator, 0.7),
     literalText('synonyms', cell('synonyms'), 'spreadsheet', locator, 0.7),
+    literalText('purposeHint', cell('purposeHint'), 'spreadsheet', locator, 0.7),
+    literalText('usageHint', cell('usageHint'), 'spreadsheet', locator, 0.7),
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const recommended = parseRecommendedPrice(cell('recommendedPrice'));
+  if (recommended) {
+    fields.push({
+      field: 'recommendedPrice',
+      original: cell('recommendedPrice'),
+      proposed: recommended,
+      method: 'spreadsheet',
+      origin: 'literal',
+      confidence: 0.9,
+      locator,
+    });
+  }
   const name = fieldValue(fields, 'nameOriginal');
   if (name) fields.push(normalizedName(name, 'spreadsheet', locator));
   const supplier = literalText('supplierRef', cell('supplierRef'), 'spreadsheet', locator, 0.8);

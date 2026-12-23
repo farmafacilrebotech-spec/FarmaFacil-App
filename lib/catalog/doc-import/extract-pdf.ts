@@ -1,4 +1,4 @@
-import { findIdentifiersInText, isMedicineHint, literalIdentifier, literalText, normalizedName } from './fields.ts';
+import { findIdentifiersInText, isMedicineHint, literalIdentifier, literalText, normalizedName, parseRecommendedPrice } from './fields.ts';
 import { looksLikeImage } from './untrusted.ts';
 import type { ExtractedPhoto, ExtractedPresentation } from './types.ts';
 import { DOC_MAX_PDF_PAGES } from './types.ts';
@@ -51,6 +51,7 @@ export function extractPdfPresentations(pages: string[], method: 'pdf_text' | 'o
         literalIdentifier('ean', ean, method, locator),
         literalText('nameOriginal', name, method, locator, 0.75),
         literalText('descriptionFull', clipDescription(block, name), method, locator, 0.55),
+        recommendedPriceFromText(block, locator, method),
       ].filter((item): item is NonNullable<typeof item> => Boolean(item));
       if (name) fields.push(normalizedName(name, method, locator));
       if (isMedicineHint(block)) {
@@ -172,6 +173,21 @@ function guessName(block: string, cn: string | null, ean: string | null): string
     }
   }
   return null;
+}
+
+function recommendedPriceFromText(block: string, locator: string, method: 'pdf_text' | 'ocr') {
+  const match = block.match(/\b(?:pvpr|pvp recomendado|precio recomendado(?: fabricante)?)\b[:\s]*([0-9]+(?:[.,][0-9]{1,2})?)/i);
+  const parsed = parseRecommendedPrice(match?.[1] ?? null);
+  if (!parsed) return null;
+  return {
+    field: 'recommendedPrice' as const,
+    original: match?.[0] ?? parsed,
+    proposed: parsed,
+    method,
+    origin: 'literal' as const,
+    confidence: 0.8,
+    locator,
+  };
 }
 
 function clipDescription(block: string, name: string | null): string | null {

@@ -2,9 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Check, Package, Search, ShoppingCart } from 'lucide-react';
+import { Check, Search, ShoppingCart } from 'lucide-react';
 
 import { useKioskCart } from '@/components/kiosk/kiosk-cart-provider';
+import { ProductVisual } from '@/components/catalogo/product-visual';
 import type { AssistantProductCard } from '@/lib/kiosk/assistant/types';
 import {
   canAddKioskProductToCart,
@@ -80,16 +81,11 @@ export function KioskAssistantProductCards({
                 )}
               >
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
-                  {product.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={product.imageUrl}
-                      alt=""
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    <Package className="h-8 w-8" aria-hidden />
-                  )}
+                  <ProductVisual
+                    name={product.name}
+                    imageUrl={product.imageUrl}
+                    authorizedPhoto={Boolean(product.imageUrl)}
+                  />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="line-clamp-2 text-sm font-semibold text-slate-900 sm:text-base">

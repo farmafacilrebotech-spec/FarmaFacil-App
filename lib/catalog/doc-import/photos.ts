@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { expandPhotosWithCrops } from './crop.ts';
 import type { ExtractedPhoto, ImageKind } from './types.ts';
 import { sha256Hex } from './untrusted.ts';
 
@@ -17,7 +18,7 @@ export type PreparedPhoto = ExtractedPhoto & {
 
 export function preparePhotos(photos: ExtractedPhoto[]): PreparedPhoto[] {
   const seen = new Map<string, string>();
-  return photos.map((photo) => {
+  return expandPhotosWithCrops(photos).map((photo) => {
     const sha256 = sha256Hex(photo.bytes);
     const size = readImageSize(photo.bytes, photo.mimeType);
     const quality = qualityOf(photo.bytes.byteLength, size.width, size.height);
@@ -55,8 +56,12 @@ export function assignPhotosToPresentations(
       continue;
     }
     const pageHits = presentations.filter((row) => photo.locator.startsWith(row.locator.split(' · ')[0] ?? ''));
-    if (pageHits.length === 1 && presentations.length === 1) {
+    if (pageHits.length === 1) {
       pageHits[0].photos.push(photo);
+      continue;
+    }
+    if (photo.role === 'crop' && photo.cropConfidence != null && photo.cropConfidence < 0.7) {
+      continue;
     }
   }
 }

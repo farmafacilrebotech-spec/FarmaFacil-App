@@ -19,6 +19,7 @@ import {
 } from '@/app/e/[publicId]/asistente/actions';
 import { createCustomerPharmacistConsultAction } from '@/app/e/[publicId]/asistente/consult-actions';
 import { SuggestedPromptsGrid } from '@/components/assistant/suggested-prompts-grid';
+import { ProductVisual } from '@/components/catalogo/product-visual';
 import { VoiceDictationControl } from '@/components/assistant/voice-dictation-control';
 import { ScannableQr } from '@/components/kiosk/scannable-qr';
 import {
@@ -64,16 +65,11 @@ function CustomerAssistantProductList({
           <li key={p.id}>
             <article className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-2.5">
               <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
-                {p.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={p.imageUrl}
-                    alt=""
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <Package className="h-7 w-7" aria-hidden />
-                )}
+                <ProductVisual
+                  name={p.name}
+                  imageUrl={p.imageUrl}
+                  authorizedPhoto={Boolean(p.imageUrl)}
+                />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-2 text-sm font-semibold text-slate-900">

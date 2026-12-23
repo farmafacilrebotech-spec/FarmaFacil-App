@@ -34,7 +34,19 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
       status: string;
       match_ref_id: string | null;
       medicine_excluded: boolean;
-      payload: { cn?: string; ean?: string; name?: string; brand?: string; laboratory?: string; description?: string };
+      payload: {
+        cn?: string;
+        ean?: string;
+        name?: string;
+        brand?: string;
+        laboratory?: string;
+        description?: string;
+        supplierRef?: string;
+        recommendedPrice?: string;
+        category?: string;
+        purposeHint?: string;
+        usageHint?: string;
+      };
       review_action: string | null;
     }>(
       `select id::text, status, match_ref_id::text, medicine_excluded, payload, review_action
@@ -52,8 +64,9 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
       const approved = row.review_action === 'approved' || row.status === 'approved';
       if (!approved) continue;
 
-      if (row.status === 'new' || (!row.match_ref_id && row.payload.cn)) {
-        if (!row.payload.cn || !row.payload.name) continue;
+      if (row.status === 'new' || (!row.match_ref_id && (row.payload.cn || row.payload.supplierRef))) {
+        if (!row.payload.name) continue;
+        if (!row.payload.cn && !row.payload.supplierRef) continue;
         const inserted = await client.query<{ id: string }>(
           `insert into public.ff_catalog_commercial_refs (
              display_name, brand, laboratory_name, description, regulatory_class,
@@ -76,11 +89,19 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
         );
         const sourceId = source.rows[0]?.id;
         if (!sourceId) throw new Error('No hay fuente de catálogo para registrar identificadores.');
-        await client.query(
-          `insert into public.ff_catalog_identifiers (commercial_ref_id, scheme, value, source_id)
-           values ($1::uuid, 'cn', $2, $3::uuid)`,
-          [refId, row.payload.cn, sourceId]
-        );
+        if (row.payload.cn) {
+          await client.query(
+            `insert into public.ff_catalog_identifiers (commercial_ref_id, scheme, value, source_id)
+             values ($1::uuid, 'cn', $2, $3::uuid)`,
+            [refId, row.payload.cn, sourceId]
+          );
+        } else if (row.payload.supplierRef) {
+          await client.query(
+            `insert into public.ff_catalog_identifiers (commercial_ref_id, scheme, value, issuer, source_id)
+             values ($1::uuid, 'distributor_ref', $2, $3, $4::uuid)`,
+            [refId, row.payload.supplierRef, current.source_name, sourceId]
+          );
+        }
         if (row.payload.ean) {
           await client.query(
             `insert into public.ff_catalog_identifiers (commercial_ref_id, scheme, value, source_id)
@@ -88,10 +109,25 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
             [refId, row.payload.ean, sourceId]
           );
         }
+        await storeRecommendedPrice(client, refId, row.payload.recommendedPrice, current.source_name);
         await snapshot(client, importId, refId, true, {}, { display_name: row.payload.name });
         await attachPhotos(client, importId, row.id, refId, current);
         created += 1;
         continue;
+      }
+
+      if (row.match_ref_id && row.payload.cn) {
+        const existingCn = await client.query<{ value: string }>(
+          `select value from public.ff_catalog_identifiers where commercial_ref_id = $1::uuid and scheme = 'cn'`,
+          [row.match_ref_id]
+        );
+        if (!existingCn.rows[0]) {
+          await client.query(`select public.ff_catalog_merge_cn_into_supplier_ref($1::uuid, $2, $3)`, [
+            row.match_ref_id,
+            row.payload.cn,
+            row.payload.ean ?? null,
+          ]);
+        }
       }
 
       if (!row.match_ref_id) continue;
@@ -117,6 +153,7 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
       if (mode !== 'descriptions') {
         await attachPhotos(client, importId, row.id, row.match_ref_id, current);
       }
+      await storeRecommendedPrice(client, row.match_ref_id, row.payload.recommendedPrice, current.source_name);
       const after = await client.query<Record<string, unknown>>(
         `select display_name, brand, laboratory_name, description, format_label, family_label
          from public.ff_catalog_commercial_refs where id = $1::uuid`,
@@ -210,6 +247,22 @@ export async function revertDocumentaryImport(profileId: string, importId: strin
     );
     return { restored };
   });
+}
+
+async function storeRecommendedPrice(
+  client: Queryable,
+  refId: string,
+  amount: string | undefined,
+  sourceName: string
+) {
+  if (!amount) return;
+  await client.query(
+    `insert into public.ff_catalog_recommended_prices (
+       commercial_ref_id, amount, currency, price_kind, source_code, provenance
+     ) values ($1::uuid, $2::numeric, 'EUR', 'manufacturer_pvpr', 'documentary', $3)
+     on conflict (commercial_ref_id, observed_on, source_code) do nothing`,
+    [refId, amount, sourceName]
+  );
 }
 
 async function snapshot(

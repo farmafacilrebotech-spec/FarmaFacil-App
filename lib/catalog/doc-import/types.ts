@@ -41,6 +41,9 @@ export const EXTRACT_FIELDS = [
   'keywords',
   'synonyms',
   'supplierRef',
+  'usageHint',
+  'purposeHint',
+  'recommendedPrice',
 ] as const;
 export type ExtractField = (typeof EXTRACT_FIELDS)[number];
 
@@ -71,6 +74,11 @@ export type ExtractedPhoto = {
   kind: ImageKind;
   locator: string;
   identifier: string | null;
+  originalFileName?: string | null;
+  cropBox?: { x: number; y: number; width: number; height: number } | null;
+  pageLabel?: string | null;
+  cropConfidence?: number | null;
+  role?: 'original' | 'crop';
 };
 
 export type KnownMasterRef = {

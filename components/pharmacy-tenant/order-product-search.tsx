@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Search } from 'lucide-react';
 
 import { searchPharmacyProductsForOrderAction } from '@/app/f/[pharmacyId]/pedidos/actions';
+import { ProductVisual } from '@/components/catalogo/product-visual';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -157,16 +158,11 @@ export function OrderProductSearch({
                 onClick={() => setSelected(hit)}
               >
                 <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted/40 text-[10px] text-muted-foreground">
-                  {hit.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={hit.imageUrl}
-                      alt=""
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    'Sin img'
-                  )}
+                  <ProductVisual
+                    name={hit.name}
+                    imageUrl={hit.imageUrl}
+                    authorizedPhoto={Boolean(hit.imageUrl)}
+                  />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-foreground">

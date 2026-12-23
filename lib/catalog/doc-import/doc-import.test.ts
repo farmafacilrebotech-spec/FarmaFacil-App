@@ -205,6 +205,20 @@ test('producto sin CN permanece en revisión', async () => {
   assert.equal(analyzed.presentations[0].match.status, 'review');
 });
 
+test('referencia interna de proveedor sin CN puede darse de alta pendiente', async () => {
+  const file = csv(['Referencia,Nombre,Marca', 'PROV-17,Crema interna ficticia,MarcaFicticia'].join('\n'));
+  const analyzed = await analyzeCatalogDocument({ ...file, known });
+  assert.equal(analyzed.presentations[0].match.status, 'new');
+  assert.equal(analyzed.presentations[0].match.matchKind, 'supplier');
+});
+
+test('PVPR del fabricante se extrae y el PVP de farmacia se ignora', async () => {
+  const file = csv(['CN,Nombre,PVP,PVPR,Stock', '400099,Gel pediatrico ficticio,9.90,11.50,3'].join('\n'));
+  const analyzed = await analyzeCatalogDocument({ ...file, known });
+  assert.equal(analyzed.presentations[0].fields.some((field) => field.field === 'recommendedPrice' && field.proposed === '11.50'), true);
+  assert.equal(analyzed.presentations[0].fields.some((field) => /^(pvp|precio|stock)$/i.test(field.field)), false);
+});
+
 test('derechos pendientes bloquean el envío externo y no autorizan IA', () => {
   const blocked = catalogAiGate({
     fictitious: false,

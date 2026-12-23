@@ -9,6 +9,8 @@ import { IntelligenceSection } from '@/components/catalogo/master/intelligence-p
 import { EnrichmentPanel } from '@/components/catalogo/master/enrichment-panel';
 import { HefameSimulationPanel } from '@/components/catalogo/master/hefame-simulation-panel';
 import { PharmacyLinkPanel } from '@/components/catalogo/master/pharmacy-link-panel';
+import { CoveragePanel } from '@/components/catalogo/master/coverage-panel';
+import { ProductVisual } from '@/components/catalogo/product-visual';
 import { ImportResults } from '@/components/catalogo/master/import-results';
 import { SyncButton } from '@/components/catalogo/master/sync-button';
 import { SortableHeader, type SortDirection } from '@/components/shared/sortable-header';
@@ -59,6 +61,7 @@ const SECTIONS = [
   ['gestion', 'Gestión del Maestro'],
   ['hefame', 'Simulación Hefame'],
   ['farmacias', 'Vincular a farmacias'],
+  ['cobertura', 'Seguimiento y cobertura'],
 ] as const;
 
 type Section = (typeof SECTIONS)[number][0];
@@ -216,6 +219,7 @@ export async function MasterScreen({
       {section === 'farmacias' ? (
         <PharmacyLinkPanel profileId={profileId} searchParams={searchParams} />
       ) : null}
+      {section === 'cobertura' ? <CoveragePanel profileId={profileId} /> : null}
     </div>
   );
 }
@@ -506,7 +510,17 @@ async function ReferencesSection({
               page.rows.map((row) => (
                 <tr key={row.id} className="border-t border-border align-top">
                   <td className="px-3 py-2">
-                    <ImageStatus hasPhoto={row.hasPhoto} photoAuthorized={row.photoAuthorized} />
+                    <div className="flex items-start gap-2">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#F2F7F7]">
+                        <ProductVisual
+                          name={row.name}
+                          category={row.family}
+                          subcategory={row.subfamily}
+                          authorizedPhoto={row.photoAuthorized}
+                        />
+                      </div>
+                      <ImageStatus hasPhoto={row.hasPhoto} photoAuthorized={row.photoAuthorized} />
+                    </div>
                   </td>
                   <td className="px-3 py-2 tabular-nums">{shown(row.cn)}</td>
                   <td className="px-3 py-2 tabular-nums">{shown(row.barcode)}</td>

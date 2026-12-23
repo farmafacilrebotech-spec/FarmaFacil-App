@@ -3,10 +3,29 @@ import { gtinCheckDigitOk, neutralizeCell, normalizeCommercialName } from '../un
 import { keepIdentifierText, neutralizeDocumentText } from './untrusted.ts';
 import type { ExtractField, ExtractionMethod, FieldFact, OriginKind } from './types.ts';
 
-const PRICE_HEADERS = /^(precio|pvp|pvl|descuento|dto|stock|existencias|iva|tarifa|condiciones)$/i;
+const IGNORED_COMMERCIAL_HEADERS = /^(precio|pvp|pvl|puc|descuento|dto|stock|existencias|iva|base imponible|tarifa|condiciones|precio compra|precio de compra|precio farmacia|pvp farmacia)$/i;
+const RECOMMENDED_PRICE_HEADERS = /^(pvpr|pvp recomendado|precio recomendado|pvp fabricante|precio recomendado fabricante|recommended price)$/i;
+
+export function normalizeHeader(header: string): string {
+  return header.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+export function isRecommendedPriceHeader(header: string): boolean {
+  return RECOMMENDED_PRICE_HEADERS.test(normalizeHeader(header));
+}
 
 export function isIgnoredCommercialHeader(header: string): boolean {
-  return PRICE_HEADERS.test(header.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim());
+  const normalized = normalizeHeader(header);
+  if (isRecommendedPriceHeader(normalized)) return false;
+  return IGNORED_COMMERCIAL_HEADERS.test(normalized);
+}
+
+export function parseRecommendedPrice(raw: string | null | undefined): string | null {
+  const text = String(raw ?? '').replace(/\s/g, '').replace('€', '').replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value <= 0 || value > 100000) return null;
+  return value.toFixed(2);
 }
 
 export function fact(

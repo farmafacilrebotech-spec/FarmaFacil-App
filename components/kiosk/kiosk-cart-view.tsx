@@ -18,6 +18,7 @@ import {
   type KioskTicketData,
 } from '@/components/kiosk/kiosk-order-ticket';
 import { displayKioskBrand } from '@/lib/kiosk/catalog-display';
+import { ProductVisual } from '@/components/catalogo/product-visual';
 import { cartLineSubtotal } from '@/lib/kiosk/cart-state';
 import { endKioskClientPurchaseSession } from '@/lib/kiosk/end-client-purchase-session';
 import {
@@ -360,6 +361,10 @@ export function KioskCartView({ pharmacyName }: { pharmacyName: string }) {
                   className="rounded-3xl bg-white p-4 shadow-sm sm:p-5 lg:p-6"
                 >
                   <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F2F7F7]">
+                        <ProductVisual name={line.name} />
+                      </div>
                     <div className="min-w-0">
                       <p className="text-lg font-semibold text-slate-900 lg:text-xl">
                         {line.name}
@@ -374,6 +379,7 @@ export function KioskCartView({ pharmacyName }: { pharmacyName: string }) {
                           ? PRICE_COPY.pendingValuation
                           : `${formatEuro(line.unitPrice)} / ud.`}
                       </p>
+                    </div>
                     </div>
                     <button
                       type="button"
