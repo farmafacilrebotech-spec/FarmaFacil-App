@@ -10,6 +10,7 @@ import {
   listDocumentaryImports,
   loadDocumentaryBoard,
   processDocumentaryChunk,
+  reviewDocumentaryImage,
   reviewDocumentaryRows,
   setDocumentaryJobStatus,
 } from '@/lib/catalog/doc-import/store';
@@ -157,6 +158,14 @@ export async function reviewDocumentaryImportAction(importId: string, action: st
   const auth = await actor();
   if (!auth.ok) return auth;
   await reviewDocumentaryRows(auth.profileId, importId, action, rowIds);
+  revalidatePath('/catalogo');
+  return { ok: true as const };
+}
+
+export async function reviewDocumentaryImageAction(importId: string, imageId: string, action: 'select' | 'withdraw') {
+  const auth = await actor();
+  if (!auth.ok) return auth;
+  await reviewDocumentaryImage(auth.profileId, importId, imageId, action);
   revalidatePath('/catalogo');
   return { ok: true as const };
 }

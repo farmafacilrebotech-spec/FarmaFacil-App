@@ -11,6 +11,7 @@ import {
   loadDocumentaryImportAction,
   processDocumentaryImportAction,
   revertDocumentaryImportAction,
+  reviewDocumentaryImageAction,
   reviewDocumentaryImportAction,
   startDocumentaryImportAction,
 } from '@/app/(app)/catalogo/importar-ia-acciones';
@@ -32,7 +33,16 @@ export function DocImportWizard({ active, importId }: { active: boolean; importI
   const [estimate, setEstimate] = React.useState<string | null>(null);
   const [currentId, setCurrentId] = React.useState(importId ?? '');
   const [board, setBoard] = React.useState<Board | null>(null);
-  const [filter, setFilter] = React.useState({ brand: '', status: '', image: '', description: '', confidence: '' });
+  const [filter, setFilter] = React.useState({
+    brand: '',
+    laboratory: '',
+    category: '',
+    status: '',
+    image: '',
+    description: '',
+    confidence: '',
+    change: '',
+  });
   const formRef = React.useRef<HTMLFormElement>(null);
 
   React.useEffect(() => {
@@ -52,7 +62,10 @@ export function DocImportWizard({ active, importId }: { active: boolean; importI
     const payload = (row.payload ?? {}) as Record<string, unknown>;
     if (filter.status && row.status !== filter.status) return false;
     if (filter.brand && !String(payload.brand ?? '').toLowerCase().includes(filter.brand.toLowerCase())) return false;
+    if (filter.laboratory && !String(payload.laboratory ?? '').toLowerCase().includes(filter.laboratory.toLowerCase())) return false;
+    if (filter.category && !String(payload.category ?? '').toLowerCase().includes(filter.category.toLowerCase())) return false;
     if (filter.confidence && Number(row.confidence ?? 0) < Number(filter.confidence)) return false;
+    if (filter.change && String(row.status) !== filter.change && String(row.match_kind ?? '') !== filter.change) return false;
     if (filter.description === 'con' && !payload.description) return false;
     if (filter.description === 'sin' && payload.description) return false;
     const hasImage = (board?.images ?? []).some((image) => image.row_id === row.id);
@@ -188,6 +201,17 @@ export function DocImportWizard({ active, importId }: { active: boolean; importI
           </p>
           <div className="flex flex-wrap gap-2">
             <Input placeholder="Marca" value={filter.brand} onChange={(event) => setFilter({ ...filter, brand: event.target.value })} />
+            <Input placeholder="Laboratorio" value={filter.laboratory} onChange={(event) => setFilter({ ...filter, laboratory: event.target.value })} />
+            <Input placeholder="Categoría" value={filter.category} onChange={(event) => setFilter({ ...filter, category: event.target.value })} />
+            <Input placeholder="Confianza mínima" value={filter.confidence} onChange={(event) => setFilter({ ...filter, confidence: event.target.value })} />
+            <select className="rounded-md border px-2 py-2 text-sm" value={filter.change} onChange={(event) => setFilter({ ...filter, change: event.target.value })}>
+              <option value="">Tipo de modificación</option>
+              <option value="enriched">Enriquecimiento</option>
+              <option value="new">Alta</option>
+              <option value="existing">Sin cambios</option>
+              <option value="cn">Coincidencia por CN</option>
+              <option value="ean">Coincidencia por EAN</option>
+            </select>
             <select className="rounded-md border px-2 py-2 text-sm" value={filter.status} onChange={(event) => setFilter({ ...filter, status: event.target.value })}>
               <option value="">Estado</option>
               <option value="existing">Existente</option>
@@ -218,6 +242,7 @@ export function DocImportWizard({ active, importId }: { active: boolean; importI
                   <th className="p-2">Nombre</th>
                   <th className="p-2">Antes / después</th>
                   <th className="p-2">Confianza</th>
+                  <th className="p-2">Revisión</th>
                 </tr>
               </thead>
               <tbody>
@@ -236,12 +261,33 @@ export function DocImportWizard({ active, importId }: { active: boolean; importI
                         ))}
                       </td>
                       <td className="p-2">{Number(row.confidence ?? 0).toFixed(2)}</td>
+                      <td className="p-2">
+                        <div className="flex flex-wrap gap-1">
+                          <Button variant="outline" onClick={() => reviewDocumentaryImportAction(currentId, 'approve', [String(row.id)]).then(() => refresh(currentId))}>Aprobar</Button>
+                          <Button variant="outline" onClick={() => reviewDocumentaryImportAction(currentId, 'reject', [String(row.id)]).then(() => refresh(currentId))}>Rechazar</Button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          {(board.images ?? []).length ? (
+            <div className="space-y-2 text-sm">
+              <p className="font-medium">Fotografías recuperadas</p>
+              {(board.images ?? []).map((image) => (
+                <div key={String(image.id)} className="flex flex-wrap items-center gap-2 border-b py-1">
+                  <span>{String(image.file_name)} · {String(image.image_kind)} · {String(image.quality)} · {String(image.correspondence)}</span>
+                  <Button variant="outline" onClick={() => reviewDocumentaryImageAction(currentId, String(image.id), 'select').then(() => refresh(currentId))}>Seleccionar</Button>
+                  <Button variant="outline" onClick={() => reviewDocumentaryImageAction(currentId, String(image.id), 'withdraw').then(() => refresh(currentId))}>Retirar</Button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <p className="text-sm text-muted-foreground">
+            La confirmación solo aplica filas aprobadas. Una confianza alta de IA no equivale a verificación. Los derechos pendientes bloquean la confirmación.
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => reviewDocumentaryImportAction(currentId, 'approve_verified', []).then(() => refresh(currentId))}>Aprobar coincidencias verificadas</Button>
             <Button variant="outline" onClick={() => confirmDocumentaryImportAction(currentId, 'empty').then((result) => { if (!result.ok) setError(result.error); else refresh(currentId); })}>Aceptar solo campos vacíos</Button>

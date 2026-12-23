@@ -7,7 +7,7 @@ import { analyzeCatalogDocument } from './pipeline.ts';
 import { matchPresentation, indexMaster } from './match.ts';
 import { keepIdentifierText, validateUpload } from './untrusted.ts';
 import { extractZipPhotos } from './extract-zip.ts';
-import { identifierFromFileName } from './zip.ts';
+import { identifierFromFileName, readZipEntries } from './zip.ts';
 import type { ExtractedPresentation, KnownMasterRef } from './types.ts';
 import { buildXlsx } from '../../import/xlsx-sheet.ts';
 
@@ -147,6 +147,75 @@ test('la IA no se autoriza solo por confianza y no usa créditos ajenos', () => 
   assert.equal(blocked.allowed, false);
 });
 
+test('la columna Descripción no se toma como nombre comercial', async () => {
+  const file = csv([
+    'CN,EAN,Nombre,Marca,Laboratorio,Descripcion,PVP,Stock',
+    '400011,8410000000016,MODERMA FLEX ABIERTA PLANA MINI OPACA 15-55MM 30U,MarcaFicticia,Lab Ficticio,Descripcion oficial de prueba para accesorio existente,12.50,8',
+  ].join('\n'));
+  const analyzed = await analyzeCatalogDocument({ ...file, known });
+  const row = analyzed.presentations[0];
+  assert.equal(row.fields.find((field) => field.field === 'nameOriginal')?.proposed, 'MODERMA FLEX ABIERTA PLANA MINI OPACA 15-55MM 30U');
+  assert.equal(row.fields.find((field) => field.field === 'descriptionFull')?.proposed, 'Descripcion oficial de prueba para accesorio existente');
+  assert.equal(analyzed.summary.descriptions, 1);
+});
+
+test('PDF escaneado no inventa identificadores si no hay texto útil', async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([200, 200]);
+  const png = await pdf.embedPng(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  ));
+  page.drawImage(png, { x: 20, y: 20, width: 160, height: 160 });
+  const analyzed = await analyzeCatalogDocument({ name: 'escaneado.pdf', bytes: await pdf.save(), known });
+  assert.equal(analyzed.scanned, true);
+  assert.equal(analyzed.presentations.every((row) => !row.fields.some((field) => field.field === 'cn' && field.proposed === '400011')), true);
+});
+
+test('Excel con fotografía incrustada recupera la imagen por CN', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const xlsx = buildXlsx([
+    ['CN', 'Nombre'],
+    ['400011', 'Crema solar ficticia SPF50'],
+  ]);
+  const withPhoto = appendZipEntry(xlsx, 'xl/media/400011.png', png);
+  const analyzed = await analyzeCatalogDocument({ name: 'con-fotos.xlsx', bytes: withPhoto, known });
+  assert.equal(analyzed.photos.length >= 1, true);
+  assert.equal(analyzed.presentations[0]?.photos.length >= 1, true);
+});
+
+test('variantes de color y tamaño permanecen separadas', async () => {
+  const file = csv([
+    'CN,Nombre,Formato,Color',
+    '400201,Crema solar ficticia,50 ml,beige',
+    '400202,Crema solar ficticia,100 ml,arena',
+  ].join('\n'));
+  const analyzed = await analyzeCatalogDocument({ ...file, known });
+  assert.equal(analyzed.presentations.length, 2);
+  assert.equal(analyzed.presentations[0].match.status, 'new');
+  assert.equal(analyzed.presentations[1].match.status, 'new');
+});
+
+test('producto sin CN permanece en revisión', async () => {
+  const file = csv(['CN,EAN,Nombre', ',,Producto sin codigo'].join('\n'));
+  const analyzed = await analyzeCatalogDocument({ ...file, known });
+  assert.equal(analyzed.presentations[0].match.status, 'review');
+});
+
+test('derechos pendientes bloquean el envío externo y no autorizan IA', () => {
+  const blocked = catalogAiGate({
+    fictitious: false,
+    rightsReviewed: false,
+    estimateAccepted: true,
+    maxEur: 1,
+    estimatedEur: 0.1,
+  });
+  assert.equal(blocked.allowed, false);
+});
+
 test('el nombre solo propone revisión y no crea alta', () => {
   const presentation: ExtractedPresentation = {
     rowIndex: 0,
@@ -158,6 +227,12 @@ test('el nombre solo propone revisión y no crea alta', () => {
   assert.equal(decision.status, 'review');
   assert.equal(decision.matchKind, 'name');
 });
+
+function appendZipEntry(xlsx: Buffer, name: string, data: Buffer): Buffer {
+  const entries = readZipEntries(xlsx).map((entry) => ({ name: entry.name, data: entry.data }));
+  entries.push({ name, data });
+  return buildStoredZip(entries);
+}
 
 function buildStoredZip(entries: Array<{ name: string; data: Buffer }>): Buffer {
   const locals: Buffer[] = [];

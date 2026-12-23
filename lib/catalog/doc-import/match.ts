@@ -29,7 +29,7 @@ export function matchPresentation(
   const name = fieldValue(presentation.fields, 'nameOriginal') ?? '';
   const brand = fieldValue(presentation.fields, 'brand');
   const format = fieldValue(presentation.fields, 'format');
-  const supplier = presentation.fields.find((field) => field.original && field.field === 'keywords' && field.confidence === 0.6)?.proposed ?? null;
+  const supplier = fieldValue(presentation.fields, 'supplierRef');
   const issues: string[] = [];
 
   if (cn && seenCn.has(cn)) {

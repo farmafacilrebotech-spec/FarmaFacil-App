@@ -1,4 +1,5 @@
 import { withSuperAdmin } from '../isolated-db.ts';
+import { estimateDocumentaryCost } from './cost.ts';
 import { fieldValue } from './fields.ts';
 import { analyzeCatalogDocument } from './pipeline.ts';
 import type { KnownMasterRef } from './types.ts';
@@ -8,7 +9,12 @@ type Queryable = {
   query: <T>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>;
 };
 
-export async function loadKnownMaster(client: Queryable): Promise<KnownMasterRef[]> {
+export async function loadKnownMaster(
+  client: Queryable,
+  cns: string[] = [],
+  eans: string[] = [],
+  names: string[] = []
+): Promise<KnownMasterRef[]> {
   const result = await client.query<KnownMasterRef>(
     `select r.id::text as id,
             r.display_name as name,
@@ -22,7 +28,7 @@ export async function loadKnownMaster(client: Queryable): Promise<KnownMasterRef
             r.validation_status as "validationStatus",
             cn.value as cn,
             ean.value as ean,
-            null::text as "supplierRef",
+            supplier.value as "supplierRef",
             coalesce((
               select array_agg(distinct p.field_name)
               from public.ff_catalog_field_provenance p
@@ -31,7 +37,12 @@ export async function loadKnownMaster(client: Queryable): Promise<KnownMasterRef
             ), '{}') as "validatedFields"
      from public.ff_catalog_commercial_refs r
      left join public.ff_catalog_identifiers cn on cn.commercial_ref_id = r.id and cn.scheme = 'cn'
-     left join public.ff_catalog_identifiers ean on ean.commercial_ref_id = r.id and ean.scheme = any (array['ean','gtin'])`
+     left join public.ff_catalog_identifiers ean on ean.commercial_ref_id = r.id and ean.scheme = any (array['ean','gtin'])
+     left join public.ff_catalog_identifiers supplier on supplier.commercial_ref_id = r.id and supplier.scheme = any (array['manufacturer_ref','distributor_ref','pms_ref'])
+     where cn.value = any($1::text[])
+        or ean.value = any($2::text[])
+        or lower(r.display_name) = any($3::text[])`,
+    [cns, eans, names.map((name) => name.toLowerCase())]
   );
   return result.rows;
 }
@@ -75,8 +86,8 @@ export async function createDocumentaryImport(profileId: string, input: {
        where import_kind = 'documentary'
          and laboratory_name is not distinct from $1
          and document_type is not distinct from $2
-         and status = 'confirmed'
-       order by confirmed_at desc nulls last limit 1`,
+         and status in ('analyzed', 'review', 'confirmed', 'reverted')
+       order by created_at desc limit 1`,
       [input.laboratory || null, input.documentType || null]
     );
     const inserted = await client.query<{ id: string }>(
@@ -162,7 +173,18 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
     const catalog = files.rows.find((file) => file.role === 'catalog');
     const zip = files.rows.find((file) => file.role === 'photo_zip');
     if (!catalog) throw new Error('Falta el documento original.');
-    const known = await loadKnownMaster(client);
+    const preview = await analyzeCatalogDocument({
+      name: catalog.file_name,
+      bytes: catalog.content,
+      extraZip: zip ? { name: zip.file_name, bytes: zip.content } : null,
+      known: [],
+    });
+    const known = await loadKnownMaster(
+      client,
+      preview.presentations.map((row) => fieldValue(row.fields, 'cn')).filter((value): value is string => Boolean(value)),
+      preview.presentations.map((row) => fieldValue(row.fields, 'ean')).filter((value): value is string => Boolean(value)),
+      preview.presentations.map((row) => fieldValue(row.fields, 'nameOriginal')).filter((value): value is string => Boolean(value))
+    );
     const analyzed = await analyzeCatalogDocument({
       name: catalog.file_name,
       bytes: catalog.content,
@@ -196,7 +218,9 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
             name: fieldValue(row.fields, 'nameOriginal'),
             brand: fieldValue(row.fields, 'brand'),
             laboratory: fieldValue(row.fields, 'laboratory'),
-            description: fieldValue(row.fields, 'descriptionFull'),
+            category: fieldValue(row.fields, 'category'),
+            description: fieldValue(row.fields, 'descriptionFull') ?? fieldValue(row.fields, 'descriptionShort'),
+            supplierRef: fieldValue(row.fields, 'supplierRef'),
             changes: row.changes,
           }),
           JSON.stringify(row.match.issues),
@@ -253,6 +277,12 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
       );
     }
 
+    const estimate = estimateDocumentaryCost({
+      pages: analyzed.pages,
+      presentations: analyzed.presentations.length,
+      scanned: analyzed.scanned,
+      allowAi: false,
+    });
     await client.query(
       `update public.ff_catalog_universal_imports
           set status = 'analyzed', summary = $2::jsonb
@@ -261,9 +291,10 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
     );
     await client.query(
       `update public.ff_catalog_doc_jobs
-          set status = 'completed', phase = 'review', total_units = $2, processed_units = $2, updated_at = now()
+          set status = 'completed', phase = 'review', total_units = $2, processed_units = $2,
+              estimated_eur = $3, spent_eur = 0, updated_at = now()
         where import_id = $1::uuid`,
-      [importId, analyzed.pages]
+      [importId, analyzed.pages, estimate.estimatedEur]
     );
     return { status: 'analyzed', summary: analyzed.summary };
   });
@@ -326,7 +357,7 @@ export async function reviewDocumentaryRows(profileId: string, importId: string,
     if (action === 'approve_verified') {
       await client.query(
         `update public.ff_catalog_doc_rows
-            set review_action = 'approved', status = 'approved'
+            set review_action = 'approved'
           where import_id = $1::uuid
             and status in ('existing', 'enriched')
             and match_kind in ('cn', 'ean')
@@ -339,9 +370,37 @@ export async function reviewDocumentaryRows(profileId: string, importId: string,
     const next = action === 'reject' ? 'rejected' : 'approved';
     await client.query(
       `update public.ff_catalog_doc_rows
-          set review_action = $3, status = $4
-        where import_id = $1::uuid and id = any ($2::uuid[])`,
-      [importId, rowIds, action, next]
+          set review_action = $3
+        where import_id = $1::uuid
+          and id = any ($2::uuid[])
+          and medicine_excluded = false
+          and ($3 <> 'approved' or status not in ('conflict', 'duplicate', 'medicine'))`,
+      [importId, rowIds, next]
+    );
+  });
+}
+
+export async function reviewDocumentaryImage(
+  profileId: string,
+  importId: string,
+  imageId: string,
+  action: 'select' | 'withdraw'
+) {
+  return withSuperAdmin(profileId, async (client) => {
+    if (action === 'withdraw') {
+      await client.query(
+        `update public.ff_catalog_doc_images
+            set withdrawn = true, selected = false
+          where import_id = $1::uuid and id = $2::uuid`,
+        [importId, imageId]
+      );
+      return;
+    }
+    await client.query(
+      `update public.ff_catalog_doc_images
+          set selected = true, withdrawn = false
+        where import_id = $1::uuid and id = $2::uuid and quality <> 'low'`,
+      [importId, imageId]
     );
   });
 }

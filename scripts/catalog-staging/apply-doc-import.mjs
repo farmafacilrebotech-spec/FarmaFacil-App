@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Aplica solo 183–184. Rechaza producción. No reaplica 160–182.
+ * Aplica 186 tras 183–185. Rechaza producción. No reaplica 160–182.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,8 +9,7 @@ import { spawnSync } from 'node:child_process';
 const PROD = 'gsnohwsvjxpjfcsstnfd';
 const STAGING = 'dazfdcjscnpfvhcyjddt';
 const FILES = [
-  '183_catalog_doc_import_v1.sql',
-  '184_catalog_pharmacy_maestro_enrich_v1.sql',
+  '186_catalog_pharmacy_enrich_haystack_v1.sql',
 ];
 
 function fail(msg) {

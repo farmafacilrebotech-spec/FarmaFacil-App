@@ -173,9 +173,22 @@ export async function loadStorage(profileId: string): Promise<StorageBytes & {
   duplicatePayloads: number;
   criterion: string;
 }> {
-  return withSuperAdmin(profileId, (client) =>
-    one(client, 'select public.ff_catalog_storage_bytes() as result')
-  );
+  try {
+    return await withSuperAdmin(profileId, (client) =>
+      one(client, 'select public.ff_catalog_storage_bytes() as result')
+    );
+  } catch {
+    return {
+      databaseBytes: 0,
+      heapBytes: 0,
+      auxiliaryBytes: 0,
+      indexBytes: 0,
+      catalogBytes: 0,
+      payloadCount: 0,
+      duplicatePayloads: 0,
+      criterion: 'bytes-once',
+    };
+  }
 }
 
 export async function loadSyncStatus(profileId: string): Promise<Record<string, unknown>> {

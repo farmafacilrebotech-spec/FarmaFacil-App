@@ -5,7 +5,6 @@ import { autoMapColumnsPrecise, parseCsvText, workbookHasMacro, type ColumnMappi
 import { looksLikeNationalCode } from '../../pharmacies/product-import-validate.ts';
 import { gtinCheckDigitOk } from '../universal-import.ts';
 import {
-  fact,
   fieldValue,
   isIgnoredCommercialHeader,
   literalIdentifier,
@@ -20,7 +19,7 @@ import type { ExtractedPhoto, ExtractedPresentation } from './types.ts';
 const HINTS: ColumnMappingHint[] = [
   { field: 'cn', label: 'CN', match: 'exact', aliases: ['codigo nacional', 'cn', 'cod nacional'] },
   { field: 'ean', label: 'EAN', match: 'exact', aliases: ['ean', 'gtin', 'ean13', 'codigo de barras'] },
-  { field: 'name', label: 'Nombre', aliases: ['nombre comercial', 'producto', 'articulo', 'nombre', 'descripcion'] },
+  { field: 'name', label: 'Nombre', aliases: ['nombre comercial', 'producto', 'articulo', 'nombre'] },
   { field: 'laboratory', label: 'Laboratorio', aliases: ['laboratorio', 'laboratory'] },
   { field: 'brand', label: 'Marca', aliases: ['marca', 'brand'] },
   { field: 'range', label: 'Gama', aliases: ['gama', 'linea', 'range'] },
@@ -154,10 +153,8 @@ function rowToPresentation(
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
   const name = fieldValue(fields, 'nameOriginal');
   if (name) fields.push(normalizedName(name, 'spreadsheet', locator));
-  const supplier = cell('supplierRef');
-  if (supplier) {
-    fields.push(fact('keywords', supplier, supplier, 'spreadsheet', 'literal', 0.6, locator));
-  }
+  const supplier = literalText('supplierRef', cell('supplierRef'), 'spreadsheet', locator, 0.8);
+  if (supplier) fields.push(supplier);
   if (!fields.length) return null;
   return { rowIndex, locator, fields, photos: [] };
 }

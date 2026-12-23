@@ -40,6 +40,7 @@ export const EXTRACT_FIELDS = [
   'color',
   'keywords',
   'synonyms',
+  'supplierRef',
 ] as const;
 export type ExtractField = (typeof EXTRACT_FIELDS)[number];
 

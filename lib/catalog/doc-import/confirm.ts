@@ -25,6 +25,9 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
     if (current.source_name.toLowerCase().includes('hefame')) {
       throw new Error('La importación histórica de Hefame no se confirma.');
     }
+    if (current.reuse_rights !== 'commercial_cleared' && current.reuse_rights !== 'tenant_owned') {
+      throw new Error('No se confirma una importación con derechos de texto pendientes.');
+    }
 
     const rows = await client.query<{
       id: string;
@@ -43,9 +46,10 @@ export async function confirmDocumentaryImport(profileId: string, importId: stri
     let updated = 0;
     for (const row of rows.rows) {
       if (row.medicine_excluded) continue;
-      if (row.status === 'conflict' || row.status === 'review' || row.status === 'duplicate' || row.status === 'rejected') continue;
+      if (row.status === 'conflict' || row.status === 'duplicate' || row.status === 'rejected' || row.status === 'medicine') continue;
+      if (row.status === 'review' && row.review_action !== 'approved') continue;
       if (row.review_action === 'reject') continue;
-      const approved = row.review_action === 'approved' || row.status === 'approved' || row.status === 'existing' || row.status === 'enriched' || row.status === 'new';
+      const approved = row.review_action === 'approved' || row.status === 'approved';
       if (!approved) continue;
 
       if (row.status === 'new' || (!row.match_ref_id && row.payload.cn)) {
