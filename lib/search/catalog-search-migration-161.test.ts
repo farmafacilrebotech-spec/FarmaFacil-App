@@ -6,6 +6,7 @@ const DIR = new URL('../../supabase/migrations/', import.meta.url);
 const FILE = '161_catalog_search_engine_v1.sql';
 const FILE_PERF = '162_catalog_search_engine_perf_v1.sql';
 const FILE_PRECISION = '163_catalog_search_precision_v1.sql';
+const FILE_HAYSTACK = '164_catalog_search_haystack_v1.sql';
 
 describe('migración 161 motor de búsqueda compartido (estática)', () => {
   const sql = readFileSync(new URL(FILE, DIR), 'utf8');
@@ -67,5 +68,22 @@ describe('migración 161 motor de búsqueda compartido (estática)', () => {
       .join('\n');
     assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
     assert.ok(!/\bTRUNCATE\b/i.test(code));
+  });
+
+  it('164 guarda el haystack sin tocar stock ni numeración 160', () => {
+    const sqlHaystack = readFileSync(new URL(FILE_HAYSTACK, DIR), 'utf8');
+    assert.ok(existsSync(new URL(FILE_HAYSTACK, DIR)));
+    const with164 = readdirSync(DIR).filter((f) => f.startsWith('164_'));
+    assert.deepEqual(with164, [FILE_HAYSTACK]);
+    assert.ok(!readdirSync(DIR).some((f) => f.startsWith('160_')));
+    assert.match(sqlHaystack, /search_haystack/);
+    assert.match(sqlHaystack, /ff_catalog_search_match_haystack_v1/);
+    const code = sqlHaystack
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
+    assert.ok(!/\bTRUNCATE\b/i.test(code));
+    assert.match(sqlHaystack, /DISABLE TRIGGER pharmacy_products_catalog_history/);
   });
 });
