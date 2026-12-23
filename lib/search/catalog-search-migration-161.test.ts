@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 const DIR = new URL('../../supabase/migrations/', import.meta.url);
 const FILE = '178_catalog_search_engine_v1.sql';
 const FILE_PRECISION = '179_catalog_search_precision_v1.sql';
+const FILE_HAYSTACK = '182_catalog_search_haystack_v1.sql';
 
 describe('migración 178 motor de búsqueda compartido en STAGING (estática)', () => {
   const sql = readFileSync(new URL(FILE, DIR), 'utf8');
@@ -54,5 +55,22 @@ describe('migración 178 motor de búsqueda compartido en STAGING (estática)', 
       .join('\n');
     assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
     assert.ok(!/\bTRUNCATE\b/i.test(code));
+  });
+
+  it('182 guarda el haystack y no toca stock ni Maestro', () => {
+    const sqlHaystack = readFileSync(new URL(FILE_HAYSTACK, DIR), 'utf8');
+    assert.ok(existsSync(new URL(FILE_HAYSTACK, DIR)));
+    const with182 = readdirSync(DIR).filter((f) => f.startsWith('182_'));
+    assert.deepEqual(with182, [FILE_HAYSTACK]);
+    assert.match(sqlHaystack, /search_haystack/);
+    assert.match(sqlHaystack, /ff_catalog_search_match_haystack_v1/);
+    assert.doesNotMatch(sqlHaystack, /ff_master_catalog_products/);
+    const code = sqlHaystack
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
+    assert.ok(!/\bDELETE\s+FROM\s+public\.pharmacy_products\b/i.test(code));
+    assert.ok(!/\bTRUNCATE\b/i.test(code));
+    assert.match(sqlHaystack, /DISABLE TRIGGER pharmacy_products_set_updated_at/);
   });
 });
