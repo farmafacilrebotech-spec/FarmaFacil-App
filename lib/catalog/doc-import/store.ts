@@ -411,7 +411,15 @@ export async function enrichDocumentaryImport(profileId: string, importId: strin
     for (const row of rows.rows) {
       const presentation = presentationFromPayload(row.row_index, row.page_label ?? `fila ${row.row_index + 1}`, row.payload);
       const conventional = payloadFromFields(enrichPresentation(presentation, mode === 'ai' ? 'ai' : 'conventional').fields);
-      let proposed = {
+      let proposed: typeof conventional & {
+        conventionalCategory: string | null;
+        conventionalSubcategory: string | null;
+        conventionalFamily: string | null;
+        aiCategory?: string | null;
+        aiSubcategory?: string | null;
+        aiFamily?: string | null;
+        classificationDiscrepancy?: boolean;
+      } = {
         ...conventional,
         conventionalCategory: conventional.category,
         conventionalSubcategory: conventional.subcategory,

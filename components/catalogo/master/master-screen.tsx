@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
-import { requireIsolatedSuperAdmin } from '@/lib/catalog/isolated-access';
 import { loadTaxonomySnapshot } from '@/lib/catalog/taxonomy-admin';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
 import { CatalogImportWizard, type ImportResume } from '@/components/catalogo/master/catalog-import-wizard';
