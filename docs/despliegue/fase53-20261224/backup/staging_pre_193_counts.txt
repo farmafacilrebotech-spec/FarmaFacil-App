@@ -1,0 +1,14 @@
+captured_at=2026-12-24 06:41:48.902346+00
+db=postgres
+env=staging
+categories=27
+subcategories=5
+aliases=8
+generic=100
+commercial=46771
+category_id_filled=0
+dermmia_rows=31
+dermmia_approved=0
+sweet_approved=17
+hefame=analyzed
+pharmacy_products=4233

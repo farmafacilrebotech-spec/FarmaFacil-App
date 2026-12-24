@@ -3,7 +3,13 @@
 import * as React from 'react';
 import { toast } from 'sonner';
 
+import {
+  decideTaxonomyAction,
+  proposeTaxonomyAction,
+  revertTaxonomyAction,
+} from '@/app/(app)/catalogo/taxonomia-acciones';
 import type { FfTaxonomyCategory } from '@/lib/catalog/taxonomy';
+import type { TaxonomySnapshot } from '@/lib/catalog/taxonomy-admin';
 import {
   TAXONOMY_ATTRIBUTES,
   TAXONOMY_OVERLAPS,
@@ -26,26 +32,21 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
-type DraftChange = {
-  id: string;
-  action: 'crear' | 'modificar' | 'desactivar' | 'reasignar';
-  target: string;
-  detail: string;
-  at: string;
-};
-
 export function TaxonomyAdminPanel({
   commercial,
   internal,
   legacyAliases,
+  snapshot,
 }: {
   commercial: readonly FfTaxonomyCategory[];
   internal: readonly FfTaxonomyCategory[];
   legacyAliases: Array<{ legacy: string; slug: string }>;
+  snapshot?: TaxonomySnapshot;
 }) {
   const [query, setQuery] = React.useState('');
   const [draftName, setDraftName] = React.useState('');
-  const [drafts, setDrafts] = React.useState<DraftChange[]>([]);
+  const [parentSlug, setParentSlug] = React.useState('dermocosmetica');
+  const [busy, setBusy] = React.useState(false);
   const current = currentTaxonomyTree();
   const proposed = searchTaxonomyTree(query, proposedTaxonomyTree());
   const duplicates = detectTaxonomyDuplicates([
@@ -54,32 +55,57 @@ export function TaxonomyAdminPanel({
       ...requestedCategoryMapping().map((item) => item.requested),
     ]),
   ]);
+  const persisted = snapshot ?? { categories: [], subcategories: [], productTypes: [], proposals: [], audit: [] };
 
-  function addDraft(action: DraftChange['action']) {
+  async function propose(fictitious: boolean) {
     const name = draftName.trim();
     if (!name) {
       toast.error('Indica el nombre de la categoría o subcategoría.');
       return;
     }
-    setDrafts((prev) => [
-      {
-        id: `${Date.now()}`,
-        action,
-        target: name,
-        detail: 'Borrador local. No se incorpora a la taxonomía definitiva.',
-        at: new Date().toLocaleString('es-ES'),
-      },
-      ...prev,
-    ]);
+    setBusy(true);
+    const result = await proposeTaxonomyAction({
+      kind: 'subcategory',
+      parentSlug,
+      name,
+      evidence: fictitious ? 'Prueba ficticia de persistencia' : 'Propuesta de SuperAdmin',
+      fictitious,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
     setDraftName('');
-    toast.message('Cambio registrado como propuesta. Pendiente de validación.');
+    toast.message('Propuesta registrada. Pendiente de validación.');
+  }
+
+  async function decide(id: string, decision: 'accepted' | 'rejected', materialize: boolean) {
+    setBusy(true);
+    const result = await decideTaxonomyAction({
+      id,
+      decision,
+      reason: materialize ? 'Aceptación de prueba ficticia' : 'Decisión de SuperAdmin',
+      materialize,
+    });
+    setBusy(false);
+    if (!result.ok) toast.error(result.error);
+    else toast.message(decision === 'accepted' ? 'Propuesta aceptada.' : 'Propuesta rechazada.');
+  }
+
+  async function revert(id: string) {
+    setBusy(true);
+    const result = await revertTaxonomyAction(id);
+    setBusy(false);
+    if (!result.ok) toast.error(result.error);
+    else toast.message('Propuesta revertida.');
   }
 
   return (
     <div className="space-y-8">
       <div className="rounded-xl border border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
         Los 100 tipos FF-GEN son productos genéricos de solicitud. La taxonomía del Maestro clasifica referencias comerciales.
-        Esta fase no crea categorías definitivas ni aplica migraciones. Las propuestas quedan pendientes de validación.
+        Las subcategorías propuestas de la fase 5.3 siguen pendientes de tu revisión. No se han creado de forma definitiva.
       </div>
 
       <section className="space-y-3">
@@ -87,7 +113,7 @@ export function TaxonomyAdminPanel({
         <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar categoría, subcategoría o tipo" />
       </section>
 
-      <section className="space-y-3">
+      <section id="arbol" className="space-y-3">
         <h2 className="text-base font-semibold">Taxonomía vigente ({commercial.length} categorías comerciales)</h2>
         <p className="text-sm text-muted-foreground">
           En STAGING hay 46.771 referencias comerciales y ninguna tiene todavía categoría asignada en el Maestro.
@@ -109,7 +135,7 @@ export function TaxonomyAdminPanel({
                   <TableCell className="font-medium">{category.name}</TableCell>
                   <TableCell>{category.subcategories.map((item) => item.name).join(', ') || 'Sin subcategorías persistidas en el Maestro de 100 tipos'}</TableCell>
                   <TableCell>{category.subcategories.reduce((sum, item) => sum + item.types.length, 0)}</TableCell>
-                  <TableCell>0</TableCell>
+                  <TableCell>{persisted.categories.find((item) => item.slug === category.slug)?.productCount ?? 0}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -117,7 +143,7 @@ export function TaxonomyAdminPanel({
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section id="propuestas" className="space-y-3">
         <h2 className="text-base font-semibold">Propuesta pendiente de aceptación</h2>
         <p className="text-sm text-muted-foreground">Incluye las categorías actuales y las subcategorías nuevas sugeridas. Ninguna se ha creado en base de datos.</p>
         <div className="space-y-3">
@@ -186,38 +212,84 @@ export function TaxonomyAdminPanel({
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">Crear, modificar o desactivar con trazabilidad</h2>
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
+        <div className="grid gap-3 sm:grid-cols-[180px_1fr_auto_auto]">
+          <div className="space-y-1.5">
+            <Label>Categoría padre</Label>
+            <Input value={parentSlug} onChange={(event) => setParentSlug(event.target.value)} placeholder="dermocosmetica" />
+          </div>
           <div className="space-y-1.5">
             <Label>Nombre</Label>
             <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder="Nueva subcategoría o cambio" />
           </div>
-          <div className="flex items-end"><Button type="button" onClick={() => addDraft('crear')}>Proponer alta</Button></div>
-          <div className="flex items-end"><Button type="button" variant="outline" onClick={() => addDraft('modificar')}>Proponer cambio</Button></div>
-          <div className="flex items-end"><Button type="button" variant="outline" onClick={() => addDraft('desactivar')}>Proponer baja</Button></div>
+          <div className="flex items-end"><Button type="button" disabled={busy} onClick={() => propose(false)}>Proponer alta</Button></div>
+          <div className="flex items-end"><Button type="button" variant="outline" disabled={busy} onClick={() => propose(true)}>Proponer prueba ficticia</Button></div>
         </div>
-        <Button type="button" variant="outline" onClick={() => addDraft('reasignar')}>Proponer reasignación controlada</Button>
-        {drafts.length ? (
+        <div className="overflow-hidden rounded-xl border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Propuesta</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead>Padre</TableHead>
+                <TableHead>Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {persisted.proposals.length ? persisted.proposals.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>{item.name}{item.fictitious ? ' · ficticia' : ''}</TableCell>
+                  <TableCell>{item.status}</TableCell>
+                  <TableCell>{item.parentSlug ?? '—'}</TableCell>
+                  <TableCell className="space-x-2">
+                    {item.status === 'pending' ? (
+                      <>
+                        <Button type="button" disabled={busy} onClick={() => decide(item.id, 'accepted', item.fictitious && item.name.startsWith('FF-TEST'))}>Aceptar</Button>
+                        <Button type="button" variant="outline" disabled={busy} onClick={() => decide(item.id, 'rejected', false)}>Rechazar</Button>
+                      </>
+                    ) : null}
+                    {item.status === 'accepted' || item.status === 'rejected' ? (
+                      <Button type="button" variant="outline" disabled={busy} onClick={() => revert(item.id)}>Revertir</Button>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              )) : (
+                <TableRow>
+                  <TableCell colSpan={4}>No hay propuestas persistidas todavía.</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+
+      <section id="historial" className="space-y-3">
+        <h2 className="text-base font-semibold">Historial de modificaciones</h2>
+        <div className="overflow-hidden rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Fecha</TableHead>
                 <TableHead>Acción</TableHead>
-                <TableHead>Destino</TableHead>
-                <TableHead>Detalle</TableHead>
+                <TableHead>Tipo</TableHead>
+                <TableHead>Autor</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {drafts.map((item) => (
+              {persisted.audit.length ? persisted.audit.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell>{item.at}</TableCell>
+                  <TableCell>{new Date(item.createdAt).toLocaleString('es-ES')}</TableCell>
                   <TableCell>{item.action}</TableCell>
-                  <TableCell>{item.target}</TableCell>
-                  <TableCell>{item.detail}</TableCell>
+                  <TableCell>{item.kind}</TableCell>
+                  <TableCell>{item.actorName ?? '—'}</TableCell>
                 </TableRow>
-              ))}
+              )) : (
+                <TableRow>
+                  <TableCell colSpan={4}>Todavía no hay modificaciones persistidas.</TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
-        ) : null}
+        </div>
       </section>
 
       <section className="space-y-3">

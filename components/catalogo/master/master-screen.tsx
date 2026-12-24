@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { TaxonomyAdminPanel } from '@/components/catalogo/taxonomy-admin-panel';
+import { requireIsolatedSuperAdmin } from '@/lib/catalog/isolated-access';
+import { loadTaxonomySnapshot } from '@/lib/catalog/taxonomy-admin';
 import { ImageStatus } from '@/components/catalogo/master/image-status';
 import { CatalogImportWizard, type ImportResume } from '@/components/catalogo/master/catalog-import-wizard';
 import { DocImportWizard } from '@/components/catalogo/master/doc-import-wizard';
@@ -750,9 +752,13 @@ async function GenericSection({
   );
 }
 
-function TaxonomySection() {
+async function TaxonomySection() {
   const commercial = listCommercialCategories();
   const internal = FF_TAXONOMY_CATEGORIES.filter((item) => !item.isCommercial);
+  const access = await requireIsolatedSuperAdmin();
+  const snapshot = access.status === 'authorized'
+    ? await loadTaxonomySnapshot(access.staff.profile_id)
+    : undefined;
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
@@ -766,6 +772,7 @@ function TaxonomySection() {
           legacy,
           slug,
         }))}
+        snapshot={snapshot}
       />
     </div>
   );

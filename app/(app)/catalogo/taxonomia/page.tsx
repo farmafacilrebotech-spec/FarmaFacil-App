@@ -10,6 +10,7 @@ import {
   listCommercialCategories,
 } from '@/lib/catalog/taxonomy';
 import { resolvePlatformAccess } from '@/lib/auth/platform';
+import { loadTaxonomySnapshot } from '@/lib/catalog/taxonomy-admin';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
@@ -20,6 +21,9 @@ export default async function CatalogoTaxonomiaPage() {
 
   const commercial = listCommercialCategories();
   const internal = FF_TAXONOMY_CATEGORIES.filter((c) => !c.isCommercial);
+  const snapshot = access.platformScope === 'superadmin'
+    ? await loadTaxonomySnapshot(access.profile.id)
+    : undefined;
 
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
@@ -40,6 +44,7 @@ export default async function CatalogoTaxonomiaPage() {
         legacyAliases={Object.entries(LEGACY_CATEGORY_ALIASES).map(
           ([legacy, slug]) => ({ legacy, slug })
         )}
+        snapshot={snapshot}
       />
     </div>
   );
