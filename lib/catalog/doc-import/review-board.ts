@@ -1,4 +1,5 @@
 import { classifyProductSemantics } from '../semantic-classify.ts';
+import { reviewProductClassification } from '../classification-review.ts';
 import { normalizePresentationFormat } from '../presentation-format.ts';
 
 export type ReviewTone = 'green' | 'yellow' | 'red';
@@ -26,6 +27,13 @@ export type ReviewPayload = {
   family?: string | null;
   subcategoryProposal?: string | null;
   familyProposal?: string | null;
+  classificationAccepted?: string | null;
+  conventionalCategory?: string | null;
+  conventionalSubcategory?: string | null;
+  aiCategory?: string | null;
+  aiSubcategory?: string | null;
+  classificationDiscrepancy?: boolean | null;
+  confidenceExplanation?: string | null;
   fieldSources?: Record<string, { source?: string; method?: string; confidence?: number; locator?: string; validated?: boolean }>;
   changes?: Array<{ field: string; before: string | null; after: string | null; blocked?: boolean }>;
 };
@@ -259,7 +267,41 @@ export function indicatorCounts(rows: ReviewRow[], images: ReviewImage[], meta: 
     enrich: rows.filter((row) => row.status === 'enriched' || (row.match_ref_id && row.status !== 'existing')).length,
     withoutPhoto: rows.length - withPhoto,
     withDescription: rows.filter((row) => Boolean(row.payload?.description)).length,
+    classificationCorrect: rows.filter((row) => classificationIssues(row, images, meta).includes('correct')).length,
+    classificationDoubtful: rows.filter((row) => classificationIssues(row, images, meta).includes('doubtful')).length,
+    missingCategory: rows.filter((row) => classificationIssues(row, images, meta).includes('missing_category')).length,
+    incomplete: rows.filter((row) => classificationIssues(row, images, meta).includes('incomplete')).length,
+    discrepancy: rows.filter((row) => classificationIssues(row, images, meta).includes('discrepancy')).length,
+    withoutCnEan: rows.filter((row) => !row.payload?.cn && !row.payload?.ean).length,
   };
+}
+
+export function classificationIssues(row: ReviewRow, images: ReviewImage[], meta: ReviewImportMeta) {
+  const payload = row.payload ?? {};
+  return reviewProductClassification({
+    name: payload.name,
+    description: payload.description,
+    brand: payload.brand,
+    format: payload.format,
+    purpose: payload.purposeHint,
+    cn: payload.cn,
+    ean: payload.ean,
+    hasPhoto: Boolean(primaryImage(row.id, images)),
+    pendingAuthorization: textRightsPending(meta) || imageRightsPending(meta),
+    aiClassification: payload.aiCategory
+      ? {
+          category: payload.aiCategory,
+          subcategory: payload.aiSubcategory ?? null,
+          family: null,
+          categoryProposal: null,
+          subcategoryProposal: null,
+          familyProposal: null,
+          origin: 'Propuesta de IA',
+          confidence: 0.7,
+          evidence: 'Propuesta de IA',
+        }
+      : null,
+  }).issues;
 }
 
 export function matchesFilter(row: ReviewRow, images: ReviewImage[], meta: ReviewImportMeta, filter: ReviewFilter): boolean {
@@ -286,6 +328,15 @@ export function matchesFilter(row: ReviewRow, images: ReviewImage[], meta: Revie
   if (filter.indicator === 'withoutPhoto' && primaryImage(row.id, images)) return false;
   if (filter.indicator === 'withDescription' && !payload.description) return false;
   if (filter.indicator === 'withoutCn' && payload.cn) return false;
+  if (filter.indicator === 'withoutCnEan' && (payload.cn || payload.ean)) return false;
+  if (['classificationCorrect', 'classificationDoubtful', 'missingCategory', 'incomplete', 'discrepancy'].includes(filter.indicator)) {
+    const issues = classificationIssues(row, images, meta);
+    if (filter.indicator === 'classificationCorrect' && !issues.includes('correct')) return false;
+    if (filter.indicator === 'classificationDoubtful' && !issues.includes('doubtful')) return false;
+    if (filter.indicator === 'missingCategory' && !issues.includes('missing_category')) return false;
+    if (filter.indicator === 'incomplete' && !issues.includes('incomplete')) return false;
+    if (filter.indicator === 'discrepancy' && !issues.includes('discrepancy') && !payload.classificationDiscrepancy) return false;
+  }
   if (filter.indicator === 'conflicts' && row.status !== 'conflict' && row.status !== 'duplicate') return false;
   if (filter.indicator === 'pendingRights' && !(row.review_action === 'approved' && textRightsPending(meta))) return false;
   if (filter.indicator === 'pendingTextRights' && !textRightsPending(meta)) return false;

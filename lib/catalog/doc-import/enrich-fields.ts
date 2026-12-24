@@ -130,6 +130,7 @@ export function payloadFromFields(fields: FieldFact[]) {
     subcategoryProposal: classified.subcategoryProposal ?? classified.subcategory,
     familyProposal: classified.familyProposal ?? classified.family,
     categoryOrigin: classified.origin,
+    confidenceExplanation: classified.evidence,
     description,
     format: fieldValue(fields, 'format'),
     supplierRef: fieldValue(fields, 'supplierRef'),

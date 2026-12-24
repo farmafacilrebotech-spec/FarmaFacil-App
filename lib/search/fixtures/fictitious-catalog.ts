@@ -32,4 +32,10 @@ export const FICTITIOUS_CATALOG: SearchableProduct[] = [
   { id: 'f28', name: 'Sol unica lentillas 60 ml', brand: 'Marca Demo', category: 'Óptica' },
   { id: 'f29', name: 'Night cream facial', brand: 'Marca Demo', category: 'Cuidado facial' },
   { id: 'f30', name: 'Lapiz de cejas marron', brand: 'Marca Demo', category: 'Dermocosmética' },
+  { id: 'f31', name: 'Agua micelar limpiadora 500 ml', brand: 'Marca Demo', category: 'Dermocosmética', subcategory: 'Limpieza facial', tags: ['limpieza facial', 'limpiar la cara'] },
+  { id: 'f32', name: 'Protector solar facial SPF50+ 50 ml', brand: 'Marca Demo', category: 'Protección solar', subcategory: 'Protección facial' },
+  { id: 'f33', name: 'Champu cabello graso 250 ml', brand: 'Marca Demo', category: 'Cuidado capilar', subcategory: 'Champús' },
+  { id: 'f34', name: 'Complemento cabello 60 capsulas', brand: 'Marca Demo', category: 'Vitaminas y complementos', subcategory: 'Complementos para el cabello' },
+  { id: 'f35', name: 'Crema de noche hidratante 50 ml', brand: 'Marca Demo', category: 'Dermocosmética', subcategory: 'Hidratación facial' },
+  { id: 'f36', name: 'Ibuprofeno 600 mg comprimidos', brand: 'Marca Demo', category: 'Medicamento' },
 ];

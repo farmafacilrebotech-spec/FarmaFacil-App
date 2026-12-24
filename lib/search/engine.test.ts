@@ -93,6 +93,20 @@ describe('motor de búsqueda compartido', () => {
     assert.ok(ids('Maquillaje').includes('f30'));
   });
 
+  it('interpreta consultas de parafarmacia en lenguaje natural', () => {
+    assert.ok(ids('Quiero algo para limpiarme la cara').includes('f31'));
+    assert.ok(ids('Busco agua micelar').includes('f31'));
+    assert.ok(ids('Necesito un protector solar facial').includes('f32'));
+    assert.ok(!ids('Necesito un protector solar facial').includes('f34'));
+    assert.ok(ids('Busco un champú para cabello graso').includes('f33'));
+    assert.ok(!ids('Busco un champú para cabello graso').includes('f34'));
+    assert.ok(ids('Quiero un complemento para el cabello').includes('f34'));
+    assert.ok(!ids('Quiero un complemento para el cabello').includes('f33'));
+    assert.ok(ids('Busco una crema de noche').includes('f35'));
+    assert.equal(parseSearchQuery('ibuprofeno').clinical, true);
+    assert.ok(!ids('Quiero algo para limpiarme la cara').includes('f36'));
+  });
+
   it('rinde con 50.000 referencias ficticias', () => {
     const big = Array.from({ length: 50000 }, (_, i) => ({
       id: `p${i}`,

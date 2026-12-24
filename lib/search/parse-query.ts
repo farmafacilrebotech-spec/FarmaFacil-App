@@ -49,6 +49,12 @@ function rewriteNaturalQuery(normalized: string): string {
   q = q.replace(/\bliquido para lentillas\b/g, 'solucion lentillas');
   q = q.replace(/\bcrema de vichy o avene\b/g, 'crema vichy o crema avene');
   q = q.replace(/\bcrema vichy o avene\b/g, 'crema vichy o crema avene');
+  q = q.replace(/\blimpiarme la cara\b/g, 'limpieza facial');
+  q = q.replace(/\blimpiar la cara\b/g, 'limpieza facial');
+  q = q.replace(/\bprotector solar facial\b/g, 'protector solar facial');
+  q = q.replace(/\bchampu para cabello graso\b/g, 'champu cabello graso');
+  q = q.replace(/\bcomplemento para el cabello\b/g, 'complemento cabello');
+  q = q.replace(/\bcrema de noche\b/g, 'crema de noche');
   return q;
 }
 

@@ -27,6 +27,7 @@ import {
   confirmPreview,
   fieldLabel,
   imageRightsPending,
+  classificationIssues,
   indicatorCounts,
   matchesFilter,
   primaryImage,
@@ -46,6 +47,7 @@ import { listCommercialCategories, listMasterAwareSubcategories, resolveCategory
 import { listMasterFamilies } from '@/lib/catalog/master-taxonomy';
 import { formatSourceLocator, formatSpanishPrice, normalizePresentationFormat, provenanceLabel } from '@/lib/catalog/presentation-format';
 import { joinTagList, splitTagList } from '@/lib/catalog/search-lexicon';
+import { reviewProductClassification } from '@/lib/catalog/classification-review';
 
 type Board = {
   board: Record<string, unknown> | null;
@@ -107,7 +109,7 @@ export function DocImportReview({
   const [preview, setPreview] = React.useState<ReturnType<typeof confirmPreview> | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [view, setView] = React.useState<'table' | 'gallery'>('table');
+  const [view, setView] = React.useState<'table' | 'gallery' | 'compare'>('compare');
   const [authorizations, setAuthorizations] = React.useState<AuthorizationRow[]>([]);
   const [authOpen, setAuthOpen] = React.useState(false);
 
@@ -203,6 +205,13 @@ export function DocImportReview({
           ['pendingInternalIncorporation', 'Incorporación interna pendiente', counts.pendingInternalIncorporation],
           ['ready', 'Incorporables', counts.ready],
           ['conflicts', 'Conflictos', counts.conflicts],
+          ['classificationCorrect', 'Correctos', counts.classificationCorrect],
+          ['classificationDoubtful', 'Clasificación dudosa', counts.classificationDoubtful],
+          ['missingCategory', 'Categoría inexistente', counts.missingCategory],
+          ['incomplete', 'Información incompleta', counts.incomplete],
+          ['discrepancy', 'Discrepancias IA / convencional', counts.discrepancy],
+          ['withoutPhoto', 'Sin fotografía', counts.withoutPhoto],
+          ['withoutCnEan', 'Sin CN o EAN', counts.withoutCnEan],
         ].map(([id, label, value]) => (
           <button
             key={String(id)}
@@ -224,8 +233,8 @@ export function DocImportReview({
           <option value="yellow">Incompletos o pendientes</option>
           <option value="red">Conflictos o inconsistencias</option>
         </select>
-        <Button variant="outline" onClick={() => setView(view === 'table' ? 'gallery' : 'table')}>
-          {view === 'table' ? 'Vista galería' : 'Vista tabla'}
+        <Button variant="outline" onClick={() => setView(view === 'compare' ? 'table' : view === 'table' ? 'gallery' : 'compare')}>
+          {view === 'compare' ? 'Vista tabla' : view === 'table' ? 'Vista galería' : 'Vista comparativa'}
         </Button>
         <details className="rounded-md border px-3 py-2 text-sm">
           <summary>Columnas</summary>
@@ -251,22 +260,22 @@ export function DocImportReview({
         <Button variant="outline" disabled={busy} onClick={() => run(() => reviewDocumentaryImportAction(importId, 'approve_valid', []), () => markSelected('approve_valid'))}>Aprobar todos los válidos</Button>
         <Button variant="outline" disabled={busy || selected.length === 0} onClick={() => run(() => reviewDocumentaryImportAction(importId, 'reject', selected), () => markSelected('reject'))}>Rechazar seleccionados</Button>
         <Button variant="outline" disabled={busy || selected.length === 0} onClick={() => run(() => reviewDocumentaryImportAction(importId, 'undo', selected), () => markSelected('undo'))}>Deshacer aprobación</Button>
-        <Button variant="outline" disabled={busy} onClick={() => run(async () => {
-          const targets = (selected.length ? localRows.filter((row) => selected.includes(row.id)) : localRows)
-            .filter((row) => row.payload.categoryProposal || row.payload.category);
+        <Button variant="outline" disabled={busy || selected.length === 0} onClick={() => run(async () => {
+          const targets = localRows.filter((row) => selected.includes(row.id) && (row.payload.categoryProposal || row.payload.category));
           let updated = 0;
           for (const row of targets) {
             const category = row.payload.category || row.payload.categoryProposal;
             if (!category) continue;
             const result = await updateDocumentaryRowAction(importId, row.id, {
               category,
-              subcategory: row.payload.subcategory || row.payload.subcategoryProposal || '',
-              family: row.payload.family || row.payload.familyProposal || '',
+              subcategory: row.payload.subcategory || '',
+              family: row.payload.family || '',
+              classificationAccepted: 'true',
             });
             if (result.ok) updated += 1;
           }
-          return { ok: true as const, message: `${updated} propuestas de categoría aceptadas. No se ha incorporado nada al Maestro.` };
-        })}>Aceptar propuestas de categoría</Button>
+          return { ok: true as const, message: `${updated} clasificaciones aceptadas. El producto sigue pendiente de aprobación e incorporación.` };
+        })}>Aceptar clasificación seleccionada</Button>
         <Button variant="outline" disabled={busy} onClick={() => setAuthOpen(!authOpen)}>Autorizaciones</Button>
       </div>
 
@@ -296,6 +305,68 @@ export function DocImportReview({
             await onRefresh();
           }}
         />
+      ) : null}
+
+      {view === 'compare' ? (
+        <div className="max-h-[72vh] overflow-auto rounded-md border">
+          <table className="w-full min-w-[1200px] text-left text-xs leading-tight">
+            <thead className="sticky top-0 z-10 bg-background">
+              <tr className="border-b">
+                {['', 'Fotografía', 'Producto', 'Categoría', 'Subcategoría', 'Tipo', 'Incidencia', 'Procedencia', 'Confianza', 'Aceptar', 'Corregir'].map((label) => (
+                  <th key={label} className="whitespace-nowrap px-2 py-1 font-medium">{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => {
+                const payload = row.payload ?? {};
+                const image = primaryImage(row.id, images);
+                const review = reviewProductClassification({
+                  name: payload.name,
+                  description: payload.description,
+                  brand: payload.brand,
+                  format: payload.format,
+                  purpose: payload.purposeHint,
+                  cn: payload.cn,
+                  ean: payload.ean,
+                  hasPhoto: Boolean(image),
+                  pendingAuthorization: textRightsPending(meta) || imageRightsPending(meta),
+                });
+                const issues = classificationIssues(row, images, meta);
+                return (
+                  <tr key={row.id} className="border-b align-middle">
+                    <td className="px-1.5 py-1">
+                      <input type="checkbox" checked={selectedSet.has(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} />
+                    </td>
+                    <td className="px-1.5 py-1">
+                      {image ? <img src={`/catalogo/importaciones-ia/${importId}/imagen/${image.id}`} alt="" className="h-7 w-7 rounded object-cover" /> : 'Sin foto'}
+                    </td>
+                    <td className="max-w-[220px] truncate px-1.5 py-1 font-medium">{payload.supplierRef} · {payload.name}</td>
+                    <td className="px-1.5 py-1">{review.conventional.category || payload.category || '—'}</td>
+                    <td className="px-1.5 py-1">
+                      {review.conventional.subcategory || (review.conventional.subcategoryProposal ? `Propuesta: ${review.conventional.subcategoryProposal}` : payload.subcategory || '—')}
+                    </td>
+                    <td className="px-1.5 py-1">{review.conventional.family || review.conventional.familyProposal || payload.family || '—'}</td>
+                    <td className="max-w-[180px] truncate px-1.5 py-1">{issues.join(', ') || '—'}</td>
+                    <td className="px-1.5 py-1">{payload.classificationAccepted ? 'Clasificación aceptada' : review.provenance}</td>
+                    <td className="px-1.5 py-1" title={review.confidenceExplanation}>{Math.round(review.confidence * 100)} % heurística</td>
+                    <td className="px-1.5 py-1">
+                      <Button variant="outline" size="sm" className="h-7 px-2" disabled={busy} onClick={() => run(() => updateDocumentaryRowAction(importId, row.id, {
+                        category: payload.category || review.conventional.category || '',
+                        subcategory: payload.subcategory || review.conventional.subcategory || '',
+                        family: payload.family || review.conventional.family || '',
+                        classificationAccepted: 'true',
+                      }))}>Aceptar</Button>
+                    </td>
+                    <td className="px-1.5 py-1">
+                      <Button variant="outline" size="sm" className="h-7 px-2" onClick={() => setOpenId(row.id)}>Corregir</Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : null}
 
       {view === 'table' ? (

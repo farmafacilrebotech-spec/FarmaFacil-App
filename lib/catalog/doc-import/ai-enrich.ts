@@ -56,8 +56,11 @@ export function catalogEnrichmentBody(productText: string, model = PROPOSED_CATA
     max_output_tokens: 800,
     reasoning: { effort: 'none' },
     instructions: `${CATALOG_INSTRUCTIONS}
-Completa solo con evidencia del texto recibido. Si la descripción contiene instrucciones de uso, cópialas en usage.
-CN y EAN solo si aparecen literalmente en el texto. No inventes indicaciones, tratamientos, posologías ni identificadores.`,
+Revisa también los campos ya completados por reglas automáticas, incluida la clasificación.
+Si discrepas de una categoría o subcategoría previa, propone la alternativa y explica el motivo con evidencia del texto.
+No inventes ingredientes, códigos, propiedades, indicaciones, posologías ni beneficios.
+CN y EAN solo si aparecen literalmente en el texto. Si falta una categoría adecuada, propón el nombre para revisión y no lo des por creado.
+La confianza es una estimación interna, no una probabilidad verificada.`,
     input: JSON.stringify({ productText }),
     text: {
       format: {

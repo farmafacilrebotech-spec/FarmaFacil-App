@@ -411,7 +411,12 @@ export async function enrichDocumentaryImport(profileId: string, importId: strin
     for (const row of rows.rows) {
       const presentation = presentationFromPayload(row.row_index, row.page_label ?? `fila ${row.row_index + 1}`, row.payload);
       const conventional = payloadFromFields(enrichPresentation(presentation, mode === 'ai' ? 'ai' : 'conventional').fields);
-      let proposed = conventional;
+      let proposed = {
+        ...conventional,
+        conventionalCategory: conventional.category,
+        conventionalSubcategory: conventional.subcategory,
+        conventionalFamily: conventional.family,
+      };
       if (mode === 'ai') {
         const ai = await enrichPresentationWithAi({
           presentation,
@@ -431,7 +436,20 @@ export async function enrichDocumentaryImport(profileId: string, importId: strin
           spent += ai.eur;
           inputTokens += ai.inputTokens;
           outputTokens += ai.outputTokens;
-          proposed = payloadFromFields([...presentation.fields, ...ai.fields]);
+          const aiPayload = payloadFromFields([...presentation.fields, ...ai.fields]);
+          proposed = {
+            ...aiPayload,
+            conventionalCategory: conventional.category,
+            conventionalSubcategory: conventional.subcategory,
+            conventionalFamily: conventional.family,
+            aiCategory: aiPayload.category,
+            aiSubcategory: aiPayload.subcategory,
+            aiFamily: aiPayload.family,
+            classificationDiscrepancy: Boolean(
+              (conventional.category && aiPayload.category && conventional.category !== aiPayload.category)
+              || (conventional.subcategory && aiPayload.subcategory && conventional.subcategory !== aiPayload.subcategory)
+            ),
+          };
         }
       }
       const merged = mergeIncompletePayload(row.payload, proposed as Record<string, unknown>);
@@ -770,7 +788,7 @@ export async function loadDocumentaryImage(profileId: string, importId: string, 
 }
 
 function sanitizePatch(patch: Record<string, string>) {
-  const allowed = ['cn', 'ean', 'supplierRef', 'name', 'brand', 'laboratory', 'format', 'channel', 'category', 'categoryProposal', 'categoryOrigin', 'subcategory', 'family', 'description', 'purposeHint', 'usageHint', 'synonyms', 'keywords', 'ingredients', 'recommendedPrice'];
+  const allowed = ['cn', 'ean', 'supplierRef', 'name', 'brand', 'laboratory', 'format', 'channel', 'category', 'categoryProposal', 'categoryOrigin', 'subcategory', 'family', 'subcategoryProposal', 'familyProposal', 'classificationAccepted', 'description', 'purposeHint', 'usageHint', 'synonyms', 'keywords', 'ingredients', 'recommendedPrice'];
   const clean: Record<string, string> = {};
   for (const key of allowed) {
     if (patch[key] == null) continue;

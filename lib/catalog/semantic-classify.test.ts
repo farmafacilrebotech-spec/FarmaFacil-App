@@ -63,6 +63,7 @@ test('un complemento oral no se clasifica por palabras aisladas de la descripci√
     format: '60 CAPS',
   });
   assert.equal(hair.category, 'Vitaminas y complementos');
+  assert.equal(hair.subcategoryProposal, 'Complementos para el cabello');
   const oralSun = classifyProductSemantics({
     name: 'SKIN CELL PROTECCION 90 CAPS',
     description: 'Complemento oral de la rutina de fotoprotecci√≥n.',
