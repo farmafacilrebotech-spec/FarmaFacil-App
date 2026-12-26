@@ -1,12 +1,12 @@
 import readXlsxFile, { readSheet } from 'read-excel-file/node';
-import { decodeCsvBuffer } from '@/lib/import/csv-encoding';
+import { decodeCsvBuffer } from './csv-encoding.ts';
 import {
   IMPORT_MAX_FILE_BYTES,
   IMPORT_MAX_ROWS,
   parseCsvText,
   workbookHasMacro,
   type ParsedSpreadsheet,
-} from '@/lib/import/spreadsheet';
+} from './spreadsheet.ts';
 
 export type SpreadsheetSheet = ParsedSpreadsheet & {
   name: string;

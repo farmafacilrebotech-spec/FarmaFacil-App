@@ -219,7 +219,7 @@ describe('importador universal', () => {
 
   it('la migración no copia precio ni stock al maestro y no publica', () => {
     const sql = readFileSync(
-      new URL('../../supabase/migrations/115_catalog_universal_import_v1.sql', import.meta.url),
+      new URL('../../supabase/migrations/170_catalog_universal_import_v1.sql', import.meta.url),
       'utf8'
     );
     const insert = sql.slice(sql.indexOf('insert into public.ff_catalog_commercial_refs'));

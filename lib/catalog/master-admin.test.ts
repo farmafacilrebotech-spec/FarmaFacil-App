@@ -91,8 +91,10 @@ test('la pantalla no incrusta imágenes oficiales', () => {
 });
 
 test('las consultas del maestro no cruzan payloads con las tablas del sistema', () => {
-  const sql = readFileSync('supabase/migrations/111_catalog_master_admin_v1.sql', 'utf8');
-  assert.match(sql, /cima_master_refuses_shared_database/);
+  const sql = readFileSync('supabase/migrations/166_catalog_master_admin_v1.sql', 'utf8');
+  assert.match(readFileSync('supabase/prepared/catalog-master/originales/111_catalog_master_admin_v1.sql', 'utf8'), /cima_master_refuses_shared_database/);
+  assert.match(sql, /catalog_staging_requires_explicit_authorization/);
+  assert.match(sql, /catalog_staging_database_mismatch/);
   assert.doesNotMatch(sql, /ff_catalog_source_payloads\s*,\s*pg_class/i);
   assert.doesNotMatch(sql, /set\s+enabled\s*=\s*true/i);
   assert.doesNotMatch(sql, /ff_catalog_source_payloads\.payload/);
@@ -113,8 +115,10 @@ test('el formato español no agrupa identificadores y separa la fecha de la hora
     imageAvailabilityLabel('pending'),
     'Imagen disponible. Derechos de reutilización pendientes de verificar.'
   );
-  const sortSql = readFileSync('supabase/migrations/113_catalog_master_sort_v1.sql', 'utf8');
-  assert.match(sortSql, /cima_sort_refuses_shared_database/);
+  const sortSql = readFileSync('supabase/migrations/168_catalog_master_sort_v1.sql', 'utf8');
+  assert.match(readFileSync('supabase/prepared/catalog-master/originales/113_catalog_master_sort_v1.sql', 'utf8'), /cima_sort_refuses_shared_database/);
+  assert.match(sortSql, /catalog_staging_requires_explicit_authorization/);
+  assert.match(sortSql, /catalog_staging_database_mismatch/);
   assert.match(sortSql, /otcAuthorizedCommercialized/);
   assert.doesNotMatch(sortSql, /set\s+enabled\s*=\s*true/i);
   assert.match(sortSql, /when 'nombre' then 'display_name'/);

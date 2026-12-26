@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { resolvePlatformAccess } from '@/lib/auth/platform';
 import { masterCatalogUiEnabled } from '@/lib/catalog/catalog-runtime';
-import { loadDocumentaryBoard } from '@/lib/catalog/doc-import/store';
+import { loadDocumentaryBoard, loadRowHistory } from '@/lib/catalog/doc-import/store';
 import { masterCatalogSchemaReady } from '@/lib/catalog/master-ready';
 import { sheetFromReviewRow } from '@/lib/catalog/product-sheet';
 
@@ -33,6 +33,7 @@ export default async function FichaProductoPage({ params }: { params: { importId
     locator: (row as { page_label?: string | null }).page_label ?? null,
     textRights: data.board.rights,
     imageRights: data.board.imageRights,
+    history: await loadRowHistory(access.profile.id, params.rowId),
   });
   const missing = 'No documentado';
   const id = sheet.identification;
@@ -47,6 +48,10 @@ export default async function FichaProductoPage({ params }: { params: { importId
         <p>Laboratorio: {id.laboratory ?? missing}</p>
         <p>CN: {id.cn ?? missing} · EAN: {id.ean ?? missing}</p>
         <p>Presentación: {id.presentation ?? missing}</p>
+        <p>
+          Concentración: {id.parts.concentration ?? missing} · Dosis: {id.parts.dose ?? missing} · Contenido: {id.parts.content ?? missing}
+          {' '}· Unidades: {id.parts.units ?? missing} · Envases: {id.parts.containers ?? missing}
+        </p>
       </Block>
       <Block title="Clasificación">
         <p>{[sheet.classification.category, sheet.classification.subcategory, sheet.classification.productType].filter(Boolean).join(' / ') || 'Pendiente'}</p>
@@ -65,7 +70,7 @@ export default async function FichaProductoPage({ params }: { params: { importId
         <p>Imágenes: {RIGHTS[sheet.rights.images ?? ''] ?? sheet.rights.images ?? missing}</p>
       </Block>
       <Block title="Historial">
-        {sheet.history.length ? <ul>{sheet.history.map((item) => <li key={item.at + item.action}>{item.at} · {item.action} · {item.author}</li>)}</ul> : <p>Sin cambios registrados</p>}
+        {sheet.history.length ? <ul className="space-y-1">{sheet.history.map((item) => <li key={item.at + item.action}>{new Date(item.at).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })} · {item.action} · {item.author}</li>)}</ul> : <p>Sin cambios registrados</p>}
       </Block>
     </div>
   );

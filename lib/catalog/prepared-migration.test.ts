@@ -10,7 +10,8 @@ import {
   withoutIsolatedStaff,
 } from './prepared-migration.ts';
 
-const root = new URL('../../supabase/migrations/', import.meta.url);
+// Originales 107–119 de farmafacil_cima_a1. En migrations/ están renumeradas como 162–175.
+const root = new URL('../../supabase/prepared/catalog-master/originales/', import.meta.url);
 
 test('la instalación preparada no siembra marcas, cuentas ni la base histórica', () => {
   for (const filename of PREPARED_ORDER) {

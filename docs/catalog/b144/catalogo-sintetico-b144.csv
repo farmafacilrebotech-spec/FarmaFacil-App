@@ -1,0 +1,21 @@
+farmacia,nombre,cn,ean,marca,fabricante,nombre_oficial,laboratorio_oficial,precio,stock,medicamento,conflicto_identificador,simular_ia
+Farmacia sintética Norte,DUSOL FPS 50 50 ML,1234567,,DUSOL,,DUSOL FPS 50 50 ML,Laboratorio Norte,10.99,4,no,no,no
+Farmacia sintética Norte,GEL DE DUCHA 250 ML,,,,,,,5.50,8,no,no,no
+Farmacia sintética Norte,GEL DE DUCHA 250 ML,,,,,,,5.50,8,no,no,no
+Farmacia sintética Norte,GEL DE DUCHA 250 ML,,,,,CREMA FACIAL 50 ML,,4.00,1,no,si,no
+Farmacia sintética Norte,NUBEL CREMA FACIAL HIDRATANTE 50 ML,,,,,,,8.00,2,no,no,no
+Farmacia sintética Norte,LOCION 50 ML 100 G,,,,,,,3.00,1,no,no,no
+Farmacia sintética Norte,GEL DE DUCHA DUPLO 250 ML,,,,,,,9.00,3,no,no,no
+Farmacia sintética Norte,IBUPROFENO 400 MG,,,,,,,2.50,20,si,no,no
+Farmacia sintética Norte,ACCESORIO SIN CLASIFICAR,,,,,,,1.00,1,no,no,no
+Farmacia sintética Norte,CHAMPU SUAVE 200 ML,,,,,,,6.00,2,no,no,si
+Farmacia sintética Sur,DUSOL FPS 50 50 ML,1234567,,DUSOL,,DUSOL FPS 50 50 ML,Laboratorio Sur,12.50,9,no,no,no
+Farmacia sintética Sur,GEL DE DUCHA 250 ML,,,,,,,7.25,1,no,no,no
+Farmacia sintética Sur,GEL DE DUCHA 250 ML,,,,,,,7.25,1,no,no,no
+Farmacia sintética Sur,GEL DE DUCHA 250 ML,,,,,CREMA FACIAL 50 ML,,4.00,1,no,si,no
+Farmacia sintética Sur,NUBEL CREMA FACIAL HIDRATANTE 50 ML,,,,,,,8.40,6,no,no,no
+Farmacia sintética Sur,LOCION 50 ML 100 G,,,,,,,3.10,2,no,no,no
+Farmacia sintética Sur,GEL DE DUCHA DUPLO 250 ML,,,,,,,9.40,4,no,no,no
+Farmacia sintética Sur,IBUPROFENO 400 MG,,,,,,,2.80,3,si,no,no
+Farmacia sintética Sur,ACCESORIO SIN CLASIFICAR,,,,,,,1.20,5,no,no,no
+Farmacia sintética Sur,CHAMPU SUAVE 200 ML,,,,,,,6.30,7,no,no,si

@@ -267,7 +267,7 @@ export function classifyReference(input: IntelligenceInput, context: Intelligenc
     observedAt: at,
   }));
 
-  const measure = extractMeasure(normalized);
+  const measure = extractMeasure(input.name);
   items.push(proposal({
     attribute: 'format',
     value: measure.ambiguous ? null : measure.format,

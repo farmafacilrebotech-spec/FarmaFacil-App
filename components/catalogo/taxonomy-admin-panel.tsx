@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 import {
   decideTaxonomyAction,
+  editTaxonomyAction,
   proposeTaxonomyAction,
   revertTaxonomyAction,
 } from '@/app/(app)/catalogo/taxonomia-acciones';
@@ -47,6 +48,7 @@ export function TaxonomyAdminPanel({
   const [draftName, setDraftName] = React.useState('');
   const [parentSlug, setParentSlug] = React.useState('dermocosmetica');
   const [busy, setBusy] = React.useState(false);
+  const [editing, setEditing] = React.useState<{ id: string; name: string; parentSlug: string; evidence: string } | null>(null);
   const current = currentTaxonomyTree();
   const proposed = searchTaxonomyTree(query, proposedTaxonomyTree());
   const duplicates = detectTaxonomyDuplicates([
@@ -91,6 +93,19 @@ export function TaxonomyAdminPanel({
     setBusy(false);
     if (!result.ok) toast.error(result.error);
     else toast.message(decision === 'accepted' ? 'Propuesta aceptada.' : 'Propuesta rechazada.');
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    setBusy(true);
+    const result = await editTaxonomyAction(editing);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    setEditing(null);
+    toast.message('Propuesta modificada. Sigue pendiente.');
   }
 
   async function revert(id: string) {
@@ -224,6 +239,26 @@ export function TaxonomyAdminPanel({
           <div className="flex items-end"><Button type="button" disabled={busy} onClick={() => propose(false)}>Proponer alta</Button></div>
           <div className="flex items-end"><Button type="button" variant="outline" disabled={busy} onClick={() => propose(true)}>Proponer prueba ficticia</Button></div>
         </div>
+        {editing ? (
+          <div className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="editar-nombre">Nombre</Label>
+              <Input id="editar-nombre" value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="editar-padre">Categoría padre</Label>
+              <Input id="editar-padre" value={editing.parentSlug} onChange={(event) => setEditing({ ...editing, parentSlug: event.target.value })} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="editar-motivo">Motivo</Label>
+              <Input id="editar-motivo" value={editing.evidence} onChange={(event) => setEditing({ ...editing, evidence: event.target.value })} />
+            </div>
+            <div className="flex gap-2 sm:col-span-2">
+              <Button type="button" disabled={busy} onClick={saveEdit}>Guardar cambios</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>Cancelar</Button>
+            </div>
+          </div>
+        ) : null}
         <div className="overflow-hidden rounded-xl border">
           <Table>
             <TableHeader>
@@ -243,6 +278,7 @@ export function TaxonomyAdminPanel({
                   <TableCell className="space-x-2">
                     {item.status === 'pending' ? (
                       <>
+                        <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing({ id: item.id, name: item.name, parentSlug: item.parentSlug ?? '', evidence: item.evidence ?? '' })}>Editar</Button>
                         <Button type="button" disabled={busy} onClick={() => decide(item.id, 'accepted', item.fictitious && item.name.startsWith('FF-TEST'))}>Aceptar</Button>
                         <Button type="button" variant="outline" disabled={busy} onClick={() => decide(item.id, 'rejected', false)}>Rechazar</Button>
                       </>

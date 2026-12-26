@@ -2,6 +2,7 @@ import { withSuperAdmin } from '../isolated-db.ts';
 import { enrichPresentationWithAi, isFictitiousCatalog } from './ai-enrich.ts';
 import { catalogAiGate, estimateDocumentaryCost } from './cost.ts';
 import { readCatalogAdapterConfig } from '../intelligence/adapter.ts';
+import type { RowHistoryEvent } from '../product-sheet.ts';
 import { applyRulesToPayload } from '../correction-rules.ts';
 import { loadApprovedRules, recordCorrection } from '../correction-store.ts';
 import { catalogTreatmentAllowed } from '../universal-import.ts';
@@ -774,6 +775,38 @@ async function saveRowPatch(client: Queryable, importId: string, rowId: string, 
   );
   // Aceptar la propuesta no es una corrección. Solo se registra un cambio manual.
   if (!accepted) await recordCorrection(client, { importId, rowId, previous, next: payload });
+  await recordFieldChanges(client, rowId, previous, clean);
+}
+
+const HISTORY_FIELDS = new Set(['cn', 'ean', 'supplierRef', 'name', 'brand', 'laboratory', 'format', 'category', 'subcategory', 'family', 'description', 'purposeHint', 'usageHint', 'synonyms', 'keywords', 'ingredients', 'recommendedPrice']);
+
+/** La 194 puede no estar aplicada. En ese caso no hay historial de campos. */
+async function rowHistoryInstalled(client: Queryable): Promise<boolean> {
+  const result = await client.query<{ ready: boolean }>(
+    `select to_regprocedure('public.ff_catalog_row_history_v1(uuid)') is not null as ready`
+  );
+  return Boolean(result.rows[0]?.ready);
+}
+
+async function recordFieldChanges(client: Queryable, rowId: string, previous: Record<string, unknown>, clean: Record<string, string>) {
+  const changed = Object.keys(clean).filter((key) => HISTORY_FIELDS.has(key) && String(previous[key] ?? '') !== clean[key]);
+  if (!changed.length || !(await rowHistoryInstalled(client))) return;
+  for (const key of changed) {
+    await client.query('select public.ff_catalog_row_change_v1($1::uuid, $2, $3, $4, $5)', [
+      rowId, key, String(previous[key] ?? ''), clean[key], 'Edición manual del SuperAdmin',
+    ]);
+  }
+}
+
+export async function loadRowHistory(profileId: string, rowId: string): Promise<RowHistoryEvent[]> {
+  return withSuperAdmin(profileId, async (client) => {
+    if (!(await rowHistoryInstalled(client))) return [];
+    const result = await client.query<{ history: RowHistoryEvent[] }>(
+      'select public.ff_catalog_row_history_v1($1::uuid) as history',
+      [rowId]
+    );
+    return result.rows[0]?.history ?? [];
+  });
 }
 
 export async function bulkUpdateDocumentaryRows(

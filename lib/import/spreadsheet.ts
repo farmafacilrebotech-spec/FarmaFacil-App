@@ -154,6 +154,15 @@ export function workbookHasMacro(bytes: Uint8Array, name: string): boolean {
   return false;
 }
 
+/** Cuenta los separadores fuera de comillas. Una coma dentro de un título no cambia un CSV con «;». */
+export function detectCsvDelimiter(header: string): ';' | ',' | '\t' {
+  const bare = header.replace(/"(?:[^"]|"")*"/g, '');
+  const count = (sign: string) => bare.split(sign).length - 1;
+  if (count('\t') > Math.max(count(';'), count(','))) return '\t';
+  // En caso de empate gana «;»: la coma suele ser parte del título.
+  return count(';') > 0 && count(';') >= count(',') ? ';' : ',';
+}
+
 export function parseCsvText(text: string): ParsedSpreadsheet {
   const lines = text
     .replace(/^\uFEFF/, '')
@@ -167,8 +176,7 @@ export function parseCsvText(text: string): ParsedSpreadsheet {
     });
   if (lines.length === 0) return { headers: [], rows: [] };
 
-  const delim =
-    lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
+  const delim = detectCsvDelimiter(lines[0]);
 
   function splitLine(line: string): string[] {
     const cells: string[] = [];

@@ -102,6 +102,11 @@ async function readCatalogWorkbook(input: { name: string; bytes: Uint8Array }): 
   if (lower.endsWith('.csv')) {
     const { text } = decodeCsvBuffer(input.bytes.buffer.slice(input.bytes.byteOffset, input.bytes.byteOffset + input.bytes.byteLength));
     const data = parseCsvText(text);
+    // Una coma decimal sin comillas en un CSV con comas desplaza las columnas. No se adivina.
+    const shifted = data.rows.findIndex((row) => row.slice(data.headers.length).some((cell) => cell !== ''));
+    if (shifted >= 0) {
+      throw new Error(`El CSV tiene más celdas que columnas en la línea ${shifted + 2}. Suele deberse a una coma decimal sin comillas. Guarda el archivo separado por punto y coma o en Excel.`);
+    }
     return { ok: true, sheets: [{ name: 'CSV', matrix: [data.headers, ...data.rows] }] };
   }
   if (workbookHasMacro(input.bytes, input.name)) return { ok: false };

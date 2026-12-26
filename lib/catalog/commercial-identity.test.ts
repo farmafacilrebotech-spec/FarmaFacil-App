@@ -251,7 +251,7 @@ describe('repositorio de identidad comercial', () => {
 
 describe('migración 107 y entradas existentes', () => {
   const sql = readFileSync(
-    join(process.cwd(), 'supabase/migrations/107_catalog_commercial_identity_v1.sql'),
+    join(process.cwd(), 'supabase/migrations/162_catalog_commercial_identity_v1.sql'),
     'utf8'
   );
 

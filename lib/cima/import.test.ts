@@ -8,7 +8,7 @@ import { assessPage, initialCheckpoint, markPage, nextPhase, restartPhase } from
 import { mapMedicine, mapPresentation, mapSupply, normalizeCn, photoBelongsToRegistration } from './map.ts';
 
 const migration = readFileSync(
-  join(process.cwd(), 'supabase/migrations/108_catalog_cima_import_v1.sql'),
+  join(process.cwd(), 'supabase/migrations/163_catalog_cima_import_v1.sql'),
   'utf8',
 );
 
@@ -274,7 +274,9 @@ describe('cliente CIMA', () => {
 
 describe('migración 108', () => {
   it('no abre el candado ni toca los catálogos existentes', () => {
-    assert.match(migration, /cima_import_refuses_shared_database/);
+    assert.match(readFileSync('supabase/prepared/catalog-master/originales/108_catalog_cima_import_v1.sql', 'utf8'), /cima_import_refuses_shared_database/);
+    assert.match(migration, /catalog_staging_requires_explicit_authorization/);
+    assert.match(migration, /catalog_staging_database_mismatch/);
     assert.match(migration, /ean_forbidden/);
     assert.match(migration, /parapharmacy_forbidden_from_cima/);
     assert.doesNotMatch(migration, /alter table public\.pharmacy_products/i);

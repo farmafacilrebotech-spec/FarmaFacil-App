@@ -20,7 +20,7 @@ import {
   type CatalogFact,
 } from './sync-policy.ts';
 
-const migration = readFileSync(join(process.cwd(), 'supabase/migrations/110_catalog_sync_v1.sql'), 'utf8');
+const migration = readFileSync(join(process.cwd(), 'supabase/migrations/165_catalog_sync_v1.sql'), 'utf8');
 
 const fact = (overrides: Partial<CatalogFact> = {}): CatalogFact => ({
   present: true,
@@ -170,7 +170,9 @@ describe('almacenamiento', () => {
   });
 
   it('no abre el candado ni programa tareas en entornos compartidos', () => {
-    assert.match(migration, /cima_sync_refuses_shared_database/);
+    assert.match(readFileSync('supabase/prepared/catalog-master/originales/110_catalog_sync_v1.sql', 'utf8'), /cima_sync_refuses_shared_database/);
+    assert.match(migration, /catalog_staging_requires_explicit_authorization/);
+    assert.match(migration, /catalog_staging_database_mismatch/);
     assert.match(migration, /enabled boolean not null default false/);
     assert.doesNotMatch(migration, /alter table public\.pharmacy_products/i);
     assert.doesNotMatch(migration, /alter table public\.ff_master_catalog_products/i);

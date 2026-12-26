@@ -1,3 +1,5 @@
+import { stripConcentrations } from '../presentation-parts.ts';
+
 export function foldText(value: string): string {
   return value
     .normalize('NFKD')
@@ -31,7 +33,22 @@ export function classifyFamily(name: string): { family: string; subfamily: strin
   return FAMILY_RULES.find((rule) => rule.pattern.test(folded)) ?? null;
 }
 
-const UNIT = '(ML|MG|KG|G|CM|MM|M|COMPRIMIDOS|COMP|UDS|UD|U)';
+const UNIT = '(ML|MCG|MG|KG|G|L|CM|MM|M|COMPRIMIDOS|COMP|UDS|UD|U)';
+
+/** Conserva la coma o el punto decimal. foldText los borra y «0,4 ml» pasaría a «4 ML». */
+function foldMeasureText(value: string): string {
+  return stripConcentrations(value)
+    .replace(/[µμ]g/gi, 'mcg')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/(\d)[.,](?=\d)/g, (match) => `${match[0]}\u0001${match[1]}`)
+    .replace(/[^A-Z0-9\u0001]+/g, (gap, offset: number, whole: string) => (whole[offset - 1] === '\u0001' ? gap[0] : ' '))
+    .replace(/\u0001/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 
 export function extractMeasure(name: string): {
   quantity: string | null;
@@ -39,8 +56,8 @@ export function extractMeasure(name: string): {
   format: string | null;
   ambiguous: boolean;
 } {
-  const folded = foldText(name);
-  const dimension = folded.match(/\b(\d+)\s*X\s*(\d+)\s*(CM|MM)\b/);
+  const folded = foldMeasureText(name);
+  const dimension = folded.match(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*X\s*(\d+(?:[.,]\d+)?)\s*(CM|MM)\b/);
   if (dimension) {
     return {
       quantity: null,
@@ -53,7 +70,8 @@ export function extractMeasure(name: string): {
   const physical = matches.filter((match) => !['U', 'UD', 'UDS'].includes(match[2]));
   const chosen = physical.length > 0 ? physical : matches;
   const units = new Set(chosen.map((match) => match[2]));
-  if (units.size > 1) return { quantity: null, unit: null, format: null, ambiguous: true };
+  const values = new Set(chosen.map((match) => `${match[1]} ${match[2]}`));
+  if (units.size > 1 || values.size > 1) return { quantity: null, unit: null, format: null, ambiguous: true };
   const match = chosen[0];
   if (!match) return { quantity: null, unit: null, format: null, ambiguous: false };
   const quantity = match[1];

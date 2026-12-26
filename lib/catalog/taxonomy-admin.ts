@@ -87,6 +87,19 @@ export async function proposeTaxonomyNode(
   });
 }
 
+export async function editTaxonomyProposal(
+  profileId: string,
+  input: { id: string; name: string; parentSlug: string; evidence: string }
+) {
+  return withSuperAdmin(profileId, async (client) => {
+    const result = await client.query<{ result: { id: string; status: string; slug: string } }>(
+      'select public.ff_taxonomy_edit_v1($1::uuid, $2, $3, $4) as result',
+      [input.id, input.name, input.parentSlug, input.evidence]
+    );
+    return result.rows[0]?.result;
+  });
+}
+
 export async function decideTaxonomyProposal(
   profileId: string,
   input: { id: string; decision: 'accepted' | 'rejected'; reason: string; materialize: boolean }

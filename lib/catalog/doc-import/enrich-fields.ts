@@ -5,13 +5,17 @@ import { fact, fieldValue } from './fields.ts';
 import type { ExtractedPresentation, FieldFact } from './types.ts';
 
 const USAGE_LINE = /(?:modo de empleo|c[oó]mo se utiliza|instrucciones de uso|uso)\s*[:.-]\s*([^\n.]{8,})/i;
-const USAGE_VERB = /(?:^|[^\p{L}])(?:aplicar|utilice|utilizar|usar|tomar|administrar|extender)(?!\p{L})/iu;
+const USAGE_VERB = /(?:^|[^\p{L}])(?:aplicar|utilice|utilizar|usar|tomar|administrar|extender|masajear|distribuir|disolver|uso oral seg[uú]n|uso diario en)(?!\p{L})/iu;
 // Una advertencia nunca se recorta: sin su principio puede decir lo contrario.
 const CAUTION = /(?:^|[^\p{L}])(?:no|evitar|evite|consult\p{L}*|precauci[oó]n|advertencia|contraindicad\p{L}*|embaraz\p{L}*|lactancia)(?!\p{L})/iu;
 const PURPOSE_LINE = /(?:para qu[eé] sirve|indicado para|uso previsto)\s*[:.-]\s*([^\n.]{8,180})/i;
 const PURPOSE_PARA = /\bpara\s+((?:el |la |los |las )?[^.!?]{8,120})/i;
 const INGREDIENTS_LINE = /(?:ingredientes(?: destacados)?|composici[oó]n|contiene)\s*[:.-]\s*([^\n.]{4,180})/i;
-const INGREDIENTS_CON = /\bcon\s+([a-záéíóúñ0-9 ,y/-]{6,140})/i;
+const INGREDIENTS_CON = /(?:^|\s)(\S+)\s+con\s+([a-záéíóúñ0-9 ,y/-]{3,140})/giu;
+// «piel con falta de luminosidad» describe a la persona. «Extender con un masaje» es una instrucción.
+const NOT_INGREDIENT_OWNER = /^(piel|pieles|cabello|cabellos|cuero|persona|personas|zonas?|u[ñn]as)$/iu;
+const NOT_INGREDIENT = /^(?:el|la|los|las|un|una|unos|unas|suavidad|cuidado|agua|tendencia|falta|exceso|uso)(?!\p{L})/iu;
+const INSTRUCTION = /^\p{L}+(?:ar|er|ir)(?:se)?(?!\p{L})/iu;
 
 export type EnrichmentMode = 'conventional' | 'ai' | 'incomplete';
 
@@ -112,10 +116,17 @@ export function extractPurpose(description: string): string | null {
 export function extractIngredients(description: string): string | null {
   const labeled = description.match(INGREDIENTS_LINE)?.[1]?.trim();
   if (labeled) return labeled;
-  const withMatch = description.match(INGREDIENTS_CON)?.[1]?.trim();
-  if (!withMatch) return null;
-  if (/uso|diario|envase|etiqueta/i.test(withMatch) && !/,| y /.test(withMatch)) return null;
-  return withMatch;
+  for (const sentence of splitSentences(description)) {
+    if (CAUTION.test(sentence) || INSTRUCTION.test(sentence)) continue;
+    for (const match of sentence.matchAll(INGREDIENTS_CON)) {
+      if (NOT_INGREDIENT_OWNER.test(match[1])) continue;
+      const value = match[2].split(/\s+para\s+/i)[0].trim();
+      if (value.length < 3 || NOT_INGREDIENT.test(value)) continue;
+      if (/uso|diario|envase|etiqueta/i.test(value) && !/,| y /.test(value)) continue;
+      return value;
+    }
+  }
+  return null;
 }
 
 export function payloadFromFields(fields: FieldFact[]) {

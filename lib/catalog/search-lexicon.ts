@@ -102,8 +102,11 @@ function isWeakTerm(term: string, name: string, brand?: string | null, format?: 
   return false;
 }
 
+/** Una coma entre dos cifras es decimal: «Voltadol 11,6 mg/g» es un solo término. */
+const TAG_SEPARATOR = /[;|\n]|(?<!\d),|,(?!\d)/;
+
 export function splitTagList(value: string | null | undefined): string[] {
-  return unique(String(value ?? '').split(/[,;|]/).map((item) => item.trim()));
+  return unique(String(value ?? '').split(TAG_SEPARATOR).map((item) => item.trim()));
 }
 
 export function joinTagList(values: string[]): string {

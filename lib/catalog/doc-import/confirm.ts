@@ -1,3 +1,4 @@
+import { splitTagList } from '../search-lexicon.ts';
 import { withSuperAdmin } from '../isolated-db.ts';
 
 type Queryable = {
@@ -259,17 +260,13 @@ export async function revertDocumentaryImport(profileId: string, importId: strin
   });
 }
 
-function splitStoredTags(value: string | undefined): string[] {
-  return [...new Set(String(value ?? '').split(/[,;|]/).map((item) => item.trim()).filter(Boolean))];
-}
-
 async function storeSearchLexicon(
   client: Queryable,
   refId: string,
   payload: { synonyms?: string; keywords?: string; category?: string; subcategory?: string; family?: string; format?: string }
 ) {
-  const synonyms = splitStoredTags(payload.synonyms);
-  const tags = splitStoredTags(payload.keywords);
+  const synonyms = splitTagList(payload.synonyms);
+  const tags = splitTagList(payload.keywords);
   if (!synonyms.length && !tags.length && !payload.category && !payload.family) return;
   await client.query(
     `update public.ff_catalog_commercial_refs set
