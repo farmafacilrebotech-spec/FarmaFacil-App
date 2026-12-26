@@ -3,7 +3,9 @@
  * Separa bloques, normaliza presentación y no inventa datos ausentes.
  */
 
+import { foldTaxonomy } from './master-taxonomy.ts';
 import { normalizePresentationFormat } from './presentation-format.ts';
+import { TAXONOMY_NEEDS } from './taxonomy-complete.ts';
 
 export type ProductSheetInput = {
   name?: string | null;
@@ -128,4 +130,28 @@ export function buildProductSheet(input: ProductSheetInput): ProductSheet {
     history: input.history ?? [],
     warnings,
   };
+}
+
+/** Necesidades cuyo nombre aparece en la finalidad documentada. No se deducen de otros datos. */
+export function documentedNeeds(purpose: string | null | undefined): string[] {
+  const words = new Set(foldTaxonomy(purpose ?? '').split(' '));
+  return TAXONOMY_NEEDS
+    .filter((need) => foldTaxonomy(need.name).split(' ').filter((word) => word.length > 2).every((word) => words.has(word)))
+    .map((need) => need.name);
+}
+
+export function sheetFromReviewRow(
+  payload: Record<string, unknown>,
+  context: { images: string[]; locator: string | null; textRights: string | null; imageRights: string | null }
+): ProductSheet {
+  const value = (key: string) => (payload[key] == null ? null : String(payload[key]));
+  const list = (key: string) => (value(key) ?? '').split(/[;,\n]/);
+  return buildProductSheet({
+    name: value('name'), brand: value('brand'), laboratory: value('laboratory'), cn: value('cn'), ean: value('ean'),
+    format: value('format'), category: value('category'), subcategory: value('subcategory'), productType: value('family'),
+    characteristics: value('description'), purpose: value('purposeHint'), usage: value('usageHint'),
+    ingredients: value('ingredients'), needs: documentedNeeds(value('purposeHint')),
+    synonyms: list('synonyms'), searchTerms: list('keywords'),
+    images: context.images, provenance: context.locator, textRights: context.textRights, imageRights: context.imageRights,
+  });
 }

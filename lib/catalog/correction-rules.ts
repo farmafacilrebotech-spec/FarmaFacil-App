@@ -1,189 +1,104 @@
 /**
  * Reutilización de correcciones manuales del SuperAdmin.
- * Una corrección individual queda como ejemplo. No se convierte sola en regla universal.
- * No entrena modelos externos.
+ * Una corrección queda como ejemplo. Solo una regla aprobada, con alcance, cambia
+ * importaciones posteriores, y nunca pisa un valor validado por una persona.
  */
 
-export type CorrectionScope = 'product' | 'range' | 'brand' | 'laboratory' | 'general';
-export type RuleStatus = 'pending' | 'approved' | 'inactive' | 'reverted';
+import { foldTaxonomy } from './master-taxonomy.ts';
 
-export type ClassificationCorrection = {
-  id: string;
-  productId: string;
-  productName: string;
-  brand: string | null;
-  laboratory: string | null;
-  range: string | null;
-  field: 'category' | 'subcategory' | 'productType';
-  previousValue: string | null;
-  newValue: string | null;
-  evidence: string | null;
-  author: string;
-  at: string;
-  reason: string | null;
-};
+export type RuleScope = 'product' | 'range' | 'brand' | 'laboratory' | 'general';
+export type RuleStatus = 'pending' | 'approved' | 'rejected' | 'inactive' | 'reverted';
 
-export type ClassificationExample = {
-  id: string;
-  correctionId: string;
-  productName: string;
-  brand: string | null;
-  laboratory: string | null;
-  field: ClassificationCorrection['field'];
-  value: string | null;
-  status: 'recorded';
+export type ClassificationValue = {
+  category: string | null;
+  subcategory: string | null;
+  productType: string | null;
 };
 
 export type ClassificationRule = {
   id: string;
-  exampleId: string;
-  scope: CorrectionScope;
+  scope: RuleScope;
   scopeValue: string | null;
-  field: ClassificationCorrection['field'];
-  value: string | null;
+  condition: string | null;
+  value: ClassificationValue;
   status: RuleStatus;
-  author: string;
-  at: string;
-  reason: string | null;
 };
 
-export type CorrectionStore = {
-  corrections: ClassificationCorrection[];
-  examples: ClassificationExample[];
-  rules: ClassificationRule[];
-};
+type Payload = Record<string, unknown>;
 
-export function emptyCorrectionStore(): CorrectionStore {
-  return { corrections: [], examples: [], rules: [] };
+const PRIORITY: Record<RuleScope, number> = { product: 5, range: 4, brand: 3, laboratory: 2, general: 1 };
+const FIELDS = ['category', 'subcategory', 'family'] as const;
+
+function text(value: unknown): string | null {
+  const clean = String(value ?? '').trim();
+  return clean || null;
 }
 
-function nextId(prefix: string, size: number): string {
-  return `${prefix}-${size + 1}`;
+export function classificationOf(payload: Payload): ClassificationValue {
+  return { category: text(payload.category), subcategory: text(payload.subcategory), productType: text(payload.family) };
 }
 
-export function recordManualCorrection(
-  store: CorrectionStore,
-  input: Omit<ClassificationCorrection, 'id'>
-): { store: CorrectionStore; correction: ClassificationCorrection; example: ClassificationExample } {
-  const correction: ClassificationCorrection = { ...input, id: nextId('corr', store.corrections.length) };
-  const example: ClassificationExample = {
-    id: nextId('ex', store.examples.length),
-    correctionId: correction.id,
-    productName: correction.productName,
-    brand: correction.brand,
-    laboratory: correction.laboratory,
-    field: correction.field,
-    value: correction.newValue,
-    status: 'recorded',
-  };
+export function sameClassification(left: ClassificationValue, right: ClassificationValue): boolean {
+  return left.category === right.category && left.subcategory === right.subcategory && left.productType === right.productType;
+}
+
+/** Identidad estable entre importaciones: CN, EAN, referencia del laboratorio o nombre con marca. */
+export function productKey(payload: Payload): string | null {
+  if (text(payload.cn)) return `cn:${text(payload.cn)}`;
+  if (text(payload.ean)) return `ean:${text(payload.ean)}`;
+  const owner = foldTaxonomy(text(payload.laboratory) ?? text(payload.brand) ?? '');
+  if (text(payload.supplierRef) && owner) return `ref:${owner}:${text(payload.supplierRef)!.toLowerCase()}`;
+  const name = foldTaxonomy(text(payload.name) ?? '');
+  return name ? `name:${owner}:${name}` : null;
+}
+
+function containsWords(name: string, condition: string | null): boolean {
+  const words = foldTaxonomy(condition ?? '').split(' ').filter(Boolean);
+  const available = new Set(foldTaxonomy(name).split(' '));
+  return words.length > 0 && words.every((word) => available.has(word));
+}
+
+export function ruleMatches(rule: ClassificationRule, payload: Payload): boolean {
+  if (rule.status !== 'approved') return false;
+  const name = text(payload.name) ?? '';
+  const same = (value: unknown) => Boolean(rule.scopeValue) && foldTaxonomy(text(value) ?? '') === foldTaxonomy(rule.scopeValue!);
+  const conditionMet = !rule.condition || containsWords(name, rule.condition);
+  if (rule.scope === 'product') return rule.scopeValue === productKey(payload);
+  if (rule.scope === 'range') return containsWords(name, rule.scopeValue) && conditionMet;
+  if (!rule.condition || !conditionMet) return false;
+  if (rule.scope === 'brand') return same(payload.brand);
+  if (rule.scope === 'laboratory') return same(payload.laboratory);
+  return rule.scope === 'general';
+}
+
+export function resolveRule(rules: ClassificationRule[], payload: Payload): { rule: ClassificationRule | null; conflict: boolean } {
+  const hits = rules.filter((rule) => ruleMatches(rule, payload));
+  if (!hits.length) return { rule: null, conflict: false };
+  const top = Math.max(...hits.map((rule) => PRIORITY[rule.scope]));
+  const best = hits.filter((rule) => PRIORITY[rule.scope] === top);
+  if (best.some((rule) => !sameClassification(rule.value, best[0]!.value))) return { rule: null, conflict: true };
+  return { rule: best[0]!, conflict: false };
+}
+
+export function applyRulesToPayload<T extends Payload>(payload: T, rules: ClassificationRule[]): T {
+  const { appliedRuleId: _rule, ruleConflict: _conflict, ...rest } = payload;
+  const base = rest as unknown as T;
+  const sources = (payload.fieldSources as Record<string, { validated?: boolean }> | undefined) ?? {};
+  if (FIELDS.some((field) => sources[field]?.validated)) return base;
+  const { rule, conflict } = resolveRule(rules, payload);
+  if (conflict) return { ...base, ruleConflict: true };
+  if (!rule) return base;
+  const source = { source: 'normalized', method: 'deterministic', confidence: 1, locator: `Regla validada ${rule.id}` };
   return {
-    store: {
-      corrections: [...store.corrections, correction],
-      examples: [...store.examples, example],
-      rules: store.rules,
-    },
-    correction,
-    example,
+    ...base,
+    category: rule.value.category,
+    subcategory: rule.value.subcategory,
+    family: rule.value.productType,
+    categoryProposal: null,
+    subcategoryProposal: null,
+    familyProposal: null,
+    categoryOrigin: 'Regla validada por SuperAdmin',
+    appliedRuleId: rule.id,
+    fieldSources: { ...sources, category: source, subcategory: source, family: source },
   };
-}
-
-export function proposeRuleFromExample(
-  store: CorrectionStore,
-  input: {
-    exampleId: string;
-    scope: CorrectionScope;
-    author: string;
-    at: string;
-    reason?: string | null;
-  }
-): { store: CorrectionStore; rule: ClassificationRule } {
-  const example = store.examples.find((item) => item.id === input.exampleId);
-  if (!example) throw new Error('example_not_found');
-  const correction = store.corrections.find((item) => item.id === example.correctionId);
-  if (!correction) throw new Error('correction_not_found');
-  if (input.scope === 'general' && !input.reason?.trim()) {
-    throw new Error('general_rule_requires_reason');
-  }
-  const scopeValue =
-    input.scope === 'product' ? correction.productId
-      : input.scope === 'range' ? correction.range
-        : input.scope === 'brand' ? correction.brand
-          : input.scope === 'laboratory' ? correction.laboratory
-            : null;
-  if (input.scope !== 'general' && !scopeValue) throw new Error('scope_value_missing');
-  const rule: ClassificationRule = {
-    id: nextId('rule', store.rules.length),
-    exampleId: example.id,
-    scope: input.scope,
-    scopeValue,
-    field: example.field,
-    value: example.value,
-    status: 'pending',
-    author: input.author,
-    at: input.at,
-    reason: input.reason ?? null,
-  };
-  return { store: { ...store, rules: [...store.rules, rule] }, rule };
-}
-
-export function decideRule(
-  store: CorrectionStore,
-  ruleId: string,
-  decision: 'approved' | 'inactive' | 'reverted'
-): CorrectionStore {
-  return {
-    ...store,
-    rules: store.rules.map((rule) => (rule.id === ruleId ? { ...rule, status: decision } : rule)),
-  };
-}
-
-function scopeRank(scope: CorrectionScope): number {
-  return { product: 5, range: 4, brand: 3, laboratory: 2, general: 1 }[scope];
-}
-
-export function matchApprovedRule(
-  store: CorrectionStore,
-  input: {
-    productId?: string | null;
-    range?: string | null;
-    brand?: string | null;
-    laboratory?: string | null;
-    field: ClassificationCorrection['field'];
-  }
-): ClassificationRule | null {
-  const approved = store.rules.filter((rule) => rule.status === 'approved' && rule.field === input.field);
-  const hits = approved.filter((rule) => {
-    if (rule.scope === 'product') return Boolean(input.productId && rule.scopeValue === input.productId);
-    if (rule.scope === 'range') return Boolean(input.range && rule.scopeValue === input.range);
-    if (rule.scope === 'brand') return Boolean(input.brand && rule.scopeValue === input.brand);
-    if (rule.scope === 'laboratory') return Boolean(input.laboratory && rule.scopeValue === input.laboratory);
-    return rule.scope === 'general';
-  });
-  hits.sort((left, right) => scopeRank(right.scope) - scopeRank(left.scope));
-  return hits[0] ?? null;
-}
-
-export function applyValidatedRules<T extends {
-  productId?: string | null;
-  range?: string | null;
-  brand?: string | null;
-  laboratory?: string | null;
-  category?: string | null;
-  subcategory?: string | null;
-  productType?: string | null;
-}>(store: CorrectionStore, product: T): T & { appliedRuleId: string | null } {
-  const category = matchApprovedRule(store, { ...product, field: 'category' });
-  const subcategory = matchApprovedRule(store, { ...product, field: 'subcategory' });
-  const productType = matchApprovedRule(store, { ...product, field: 'productType' });
-  return {
-    ...product,
-    category: category?.value ?? product.category ?? null,
-    subcategory: subcategory?.value ?? product.subcategory ?? null,
-    productType: productType?.value ?? product.productType ?? null,
-    appliedRuleId: category?.id ?? subcategory?.id ?? productType?.id ?? null,
-  };
-}
-
-export function correctionDoesNotTrainExternalModels(): true {
-  return true;
 }

@@ -1,7 +1,8 @@
 /**
  * Arquitectura futura de medicamentos por canal.
  * La clase regulatoria solo procede de AEMPS/CIMA por presentación.
- * Los circuitos públicos actuales permanecen cerrados.
+ * Es un diseño: ningún circuito público lee esta matriz. Las restricciones vigentes
+ * están en public-catalog-eligibility.ts y en el asistente.
  */
 
 export const MEDICINE_NATURES = [
@@ -53,20 +54,6 @@ export function natureFromOfficialSource(input: OfficialRegulatoryInput): Medici
   return 'UNKNOWN';
 }
 
-export function aiMustNotAssignRegulatoryClass(): true {
-  return true;
-}
-
-export function currentPublicRestrictionsRemain(): {
-  catalog: false;
-  cart: false;
-  assistant: false;
-  orders: false;
-  payments: false;
-} {
-  return { catalog: false, cart: false, assistant: false, orders: false, payments: false };
-}
-
 export function futureChannelMatrix(): Record<SalesChannel, Record<ChannelFunction, 'closed_until_legal_review'>> {
   const closed = Object.fromEntries(CHANNEL_FUNCTIONS.map((item) => [item, 'closed_until_legal_review'])) as Record<
     ChannelFunction,
@@ -77,8 +64,4 @@ export function futureChannelMatrix(): Record<SalesChannel, Record<ChannelFuncti
     pharmacy_qr: { ...closed },
     mobile_app: { ...closed },
   };
-}
-
-export function keepMedicineReferences(): true {
-  return true;
 }

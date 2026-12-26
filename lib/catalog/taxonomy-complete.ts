@@ -10,11 +10,14 @@
  * - Atributo: dato opcional e independiente (zona, público, formato, SPF…).
  */
 
-import { MASTER_TAXONOMY } from './master-taxonomy.ts';
+import { MASTER_TAXONOMY, foldTaxonomy } from './master-taxonomy.ts';
 import { listCommercialCategories } from './taxonomy.ts';
 import { TAXONOMY_ATTRIBUTES } from './taxonomy-proposal.ts';
 
 export type CompleteNodeStatus = 'actual' | 'propuesto';
+
+/** Estado de cada fila, calculado contra los 100 tipos del Maestro. */
+export type CompleteRowStatus = 'Actual' | 'Actual, con cambio de sitio propuesto' | 'Propuesto';
 
 export type CompleteProductType = {
   name: string;
@@ -59,8 +62,9 @@ export type CompleteTaxonomyRow = {
   definition: string;
   examples: string;
   aliases: string;
-  status: string;
+  status: CompleteRowStatus;
   overlaps: string;
+  currentLocation: string;
 };
 
 function t(
@@ -82,14 +86,6 @@ function s(
   overlaps: string[] = []
 ): CompleteSubcategory {
   return { name, status, definition, aliases, overlaps, types };
-}
-
-const CURRENT_FROM_MASTER = new Set(
-  MASTER_TAXONOMY.map((entry) => `${entry.categorySlug}::${entry.subcategory}`)
-);
-
-function statusFor(slug: string, subcategory: string, fallback: CompleteNodeStatus): CompleteNodeStatus {
-  return CURRENT_FROM_MASTER.has(`${slug}::${subcategory}`) ? 'actual' : fallback;
 }
 
 export const TAXONOMY_NEEDS: readonly TaxonomyNeed[] = [
@@ -152,10 +148,10 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
         t('Agua termal facial', 'propuesto', 'Agua termal de uso facial.', ['Bruma de agua termal']),
       ], [], ['Piel sensible es también un atributo. No crear categoría.']),
       s('Exfoliación facial', 'propuesto', 'Exfoliantes mecánicos o químicos de uso facial.', [
-        t('Exfoliante facial', 'propuesto', 'Scrub o gel exfoliante.', ['Pure scrub']),
+        t('Exfoliante facial suave', 'actual', 'Exfoliante suave de uso facial.', ['Exfoliante facial en crema'], ['Exfoliante facial', 'Scrub facial']),
         t('Gel exfoliante', 'propuesto', 'Exfoliante de textura gel.', ['Gel exfoliante facial']),
         t('Peeling cosmético domiciliario', 'propuesto', 'Peeling cosmético de uso en casa, no procedimiento sanitario.', ['Peeling enzimático']),
-      ], ['Exfoliación'], ['El tipo actual Exfoliante facial suave permanece hasta validar esta subcategoría.']),
+      ], ['Exfoliación']),
       s('Cuidado reparador y post-procedimiento', 'propuesto', 'Reparación de barrera y cuidados posteriores a un procedimiento, según documentación.', [
         t('Gel post-láser', 'propuesto', 'Cuidado documentado tras láser.', ['Gel post láser']),
         t('Cuidado post-peeling', 'propuesto', 'Cuidado documentado tras peeling.', ['Crema post-peeling']),
@@ -271,8 +267,7 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
         t('Champú para cabello seco', 'actual', 'Champú nutritivo.', ['Champú cabello seco']),
         t('Champú para cabello teñido', 'actual', 'Champú para cabello coloreado.', ['Champú cabello teñido']),
         t('Champú anticaspa cosmético', 'propuesto', 'Champú anticaspa no medicamentoso.', ['Champú anticaspa']),
-        t('Champú infantil', 'propuesto', 'Champú de uso infantil; valorar también Bebé e infantil.', ['Champú infantil']),
-      ], [], ['El champú infantil puede solaparse con Bebé e infantil / Higiene infantil.']),
+      ], [], ['El champú infantil está en Bebé e infantil / Higiene infantil.']),
       s('Acondicionamiento', 'actual', 'Suavidad, desenredo y nutrición.', [
         t('Acondicionador', 'actual', 'Acondicionador con aclarado.', ['Suavizante']),
         t('Acondicionador sin aclarado', 'actual', 'Leave-in.', ['Acondicionador sin aclarado']),
@@ -565,11 +560,17 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
         t('Rodillera', 'propuesto', 'Rodillera.', ['Rodillera']),
         t('Muñequera', 'propuesto', 'Muñequera.', ['Muñequera']),
         t('Muslera', 'propuesto', 'Muslera.', ['Muslera']),
+        t('Codera', 'propuesto', 'Codera.', ['Codera']),
+      ]),
+      s('Bragueros y suspensorios', 'propuesto', 'Contención de hernia inguinal y soporte escrotal.', [
+        t('Braguero', 'propuesto', 'Braguero inguinal, derecho, izquierdo o bilateral. El lado es un atributo.', ['Braguero inguinal bilateral']),
+        t('Suspensorio', 'propuesto', 'Suspensorio.', ['Suspensorio']),
       ]),
       s('Medias y compresión', 'propuesto', 'Medias de compresión.', [
         t('Media corta de compresión', 'propuesto', 'Media corta.', ['Media corta compresión']),
         t('Media larga de compresión', 'propuesto', 'Media larga.', ['Media larga']),
-        t('Panty de compresión', 'propuesto', 'Panty.', ['Panty compresión']),
+        t('Panty de compresión', 'propuesto', 'Media entera hasta la cintura, de una o dos piernas.', ['Panty compresión']),
+        t('Calcetín elástico terapéutico', 'propuesto', 'Calcetín de compresión.', ['Calcetín de compresión']),
       ]),
       s('Fajas y ortesis de tronco', 'propuesto', 'Fajas y ortesis lumbares.', [
         t('Faja lumbar', 'propuesto', 'Faja lumbar.', ['Faja lumbar']),
@@ -599,6 +600,7 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
       ]),
       s('Higiene y confort ocular', 'propuesto', 'Higiene palpebral y lágrimas de parafarmacia si no son medicamento.', [
         t('Toallitas de higiene palpebral', 'propuesto', 'Higiene de párpados.', ['Toallitas párpados']),
+        t('Parche ocular', 'propuesto', 'Parche de oclusión ocular.', ['Parche ocular']),
         t('Lágrima artificial de parafarmacia', 'propuesto', 'Lágrima no medicamentosa si así consta.', ['Lágrima artificial']),
       ], [], ['Si CIMA clasifica el colirio como medicamento, no publicarlo.']),
       s('Gafas y accesorios', 'propuesto', 'Gafas de lectura y accesorios no sanitarios complejos.', [
@@ -668,6 +670,9 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
         t('Apósitos para ampollas', 'actual', 'Apósito de ampolla.', ['Apósito ampolla']),
         t('Apósitos resistentes al agua', 'actual', 'Apósito acuático.', ['Apósito agua']),
         t('Algodón', 'propuesto', 'Algodón de cura.', ['Algodón']),
+        t('Apósito estéril', 'propuesto', 'Apósito estéril de cura.', ['Apósito estéril']),
+        t('Gasas no estériles', 'propuesto', 'Gasa de algodón no estéril.', ['Gasa no estéril']),
+        t('Venda de gasa o malla', 'propuesto', 'Venda no elástica de gasa o malla.', ['Venda de malla']),
       ]),
       s('Medición y cuidado en casa', 'actual', 'Botiquín doméstico básico.', [
         t('Termómetro digital', 'actual', 'Termómetro de botiquín.', ['Termómetro']),
@@ -716,14 +721,23 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
       s('Absorbentes de incontinencia', 'propuesto', 'Absorbentes anatómicos y elásticos.', [
         t('Absorbente anatómico de día', 'propuesto', 'Absorbente de día.', ['Absorbente día']),
         t('Absorbente anatómico de noche', 'propuesto', 'Absorbente de noche.', ['Absorbente noche']),
+        t('Absorbente rectangular', 'propuesto', 'Absorbente rectangular, de día o de noche.', ['Absorbente rectangular']),
         t('Pants o absorbente elástico', 'propuesto', 'Pants.', ['Pants incontinencia']),
         t('Salvacamas', 'propuesto', 'Empapador.', ['Salvacamas']),
       ]),
-      s('Sondas y bolsas de cuidado', 'propuesto', 'Sondas y bolsas de recogida, a menudo efecto y accesorio.', [
+      s('Sondas y recogida de orina', 'propuesto', 'Sondas, colectores y bolsas de recogida.', [
         t('Sonda vesical', 'propuesto', 'Sonda.', ['Sonda vesical']),
         t('Bolsa de recogida de orina', 'propuesto', 'Bolsa de orina.', ['Bolsa orina']),
-        t('Bolsa de ostomía', 'propuesto', 'Bolsa de colostomía o ileostomía.', ['Bolsa ostomía']),
+        t('Colector de orina', 'propuesto', 'Colector para conectar a una bolsa de orina.', ['Colector de orina']),
+        t('Dispositivo oclusivo de incontinencia', 'propuesto', 'Sistema oclusivo de incontinencia urinaria o anal.', ['Obturador anal']),
+        t('Sonda rectal o gástrica', 'propuesto', 'Sonda no urinaria.', ['Sonda rectal']),
       ], [], ['Conservar la naturaleza SNS_ACCESSORY; no tratarlas como parafarmacia publicable automática.']),
+      s('Ostomía', 'propuesto', 'Bolsas, apósitos y accesorios para colostomía, ileostomía y urostomía.', [
+        t('Bolsa de ostomía', 'propuesto', 'Bolsa de colostomía, ileostomía o urostomía. El tipo de ostomía es un atributo.', ['Bolsa de colostomía']),
+        t('Apósito o placa para bolsa de ostomía', 'propuesto', 'Placa o apósito que fija la bolsa.', ['Placa de ostomía']),
+        t('Accesorio de ostomía', 'propuesto', 'Cinturones, pinzas, fundas, filtros y gelificadores.', ['Cinturón de ostomía']),
+        t('Irrigación y continencia de colostomía', 'propuesto', 'Sistemas de irrigación y continencia de colostomía.', ['Sistema de irrigación']),
+      ], [], ['No afecta solo a personas mayores: confirmar si esta subcategoría debe estar aquí o en Equipamiento sanitario.']),
       s('Higiene y cuidado del mayor', 'propuesto', 'Higiene de la persona dependiente.', [
         t('Toallitas de higiene del mayor', 'propuesto', 'Toallitas.', ['Toallitas adulto']),
         t('Esponja jabonosa', 'propuesto', 'Higiene sin agua.', ['Esponja jabonosa']),
@@ -767,6 +781,10 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
       s('Confort respiratorio', 'propuesto', 'Humidificación y confort.', [
         t('Humidificador', 'propuesto', 'Humidificador.', ['Humidificador']),
         t('Parche o bálsamo respiratorio cosmético', 'propuesto', 'Bálsamo de uso externo.', ['Bálsamo pectoral cosmético']),
+      ]),
+      s('Traqueotomía y laringectomía', 'propuesto', 'Cánulas, filtros y apósitos.', [
+        t('Cánula de traqueotomía o laringectomía', 'propuesto', 'Cánula, fenestrada o no.', ['Cánula de traqueotomía']),
+        t('Filtro o apósito de laringectomía', 'propuesto', 'Filtro y su apósito de fijación.', ['Filtro de laringectomía']),
       ]),
     ],
   },
@@ -851,26 +869,68 @@ export const COMPLETE_TAXONOMY: readonly CompleteCategory[] = [
   },
 ];
 
+/** Parejas parecidas que debe decidir el SuperAdmin. No se fusionan solas. */
+export const TAXONOMY_DECISIONS: ReadonlyArray<{ types: [string, string]; question: string }> = [
+  { types: ['Gel exfoliante', 'Exfoliante facial suave'], question: 'El gel es un formato. ¿Se elimina este tipo y se usa el atributo Formato?' },
+  { types: ['Hidratante seborregulador', 'Hidratante facial para piel mixta o grasa'], question: '¿Es un tipo distinto o basta con el tipo actual?' },
+  { types: ['Cuidado calmante facial', 'Hidratante facial para piel sensible'], question: '¿Es un tipo distinto o basta con el tipo actual y el atributo Tipo de piel?' },
+  { types: ['Contorno de ojos antiedad', 'Contorno de ojos'], question: 'Antiedad es una necesidad. ¿Se mantiene un solo contorno de ojos?' },
+  { types: ['Gel de ducha para piel sensible', 'Limpiador corporal sin jabón'], question: '¿Se mantiene o se resuelve con el atributo Tipo de piel?' },
+  { types: ['Roll-on o gel post-picadura', 'Producto para el cuidado de la piel tras picaduras'], question: '¿Se traslada el tipo actual a Repelentes y protección y se elimina el nuevo?' },
+  { types: ['Termómetro', 'Termómetro digital'], question: '¿Un solo tipo? ¿En Botiquín o en Equipamiento sanitario?' },
+  { types: ['Crema hidratante de pies', 'Crema para pies'], question: '¿Un solo tipo? ¿En Higiene personal o en Cuidado de los pies?' },
+  { types: ['Apósito para ampollas del pie', 'Apósitos para ampollas'], question: '¿Basta con el tipo actual de Botiquín?' },
+  { types: ['Aspirador nasal infantil', 'Aspirador nasal'], question: '¿Un solo tipo con el atributo Público?' },
+  { types: ['Toallitas para el cambio de pañal', 'Toallitas infantiles'], question: '¿Un solo tipo?' },
+  { types: ['Fibra de uso digestivo', 'Fibra complementaria'], question: '¿Un solo tipo? ¿En Salud digestiva o en Vitaminas y complementos?' },
+  { types: ['Coderas o rodilleras deportivas', 'Rodillera'], question: '¿Se separa el uso deportivo del ortopédico?' },
+];
+
+/** Las 5 subcategorías que ya existen en la base de datos y su sitio en el árbol propuesto. */
+export const PERSISTED_SUBCATEGORIES: ReadonlyArray<{ slug: string; name: string; proposed: string }> = [
+  { slug: 'facial_limpieza', name: 'Limpieza facial', proposed: 'Dermocosmética / Limpieza facial' },
+  { slug: 'facial_hidratacion', name: 'Hidratación facial', proposed: 'Dermocosmética / Hidratación facial' },
+  { slug: 'higiene_bebe', name: 'Higiene bebé', proposed: 'Bebé e infantil / Higiene infantil' },
+  { slug: 'solar_adulto', name: 'Solar adulto', proposed: 'Protección solar / Protección facial y Protección corporal' },
+  { slug: 'solar_infantil', name: 'Solar infantil', proposed: 'Protección solar / Protección infantil' },
+];
+
+const CATEGORY_CODES: Record<string, string> = {
+  dermocosmetica: 'DER', higiene_personal: 'HIG', salud_bucodental: 'BUC', cuidado_capilar: 'CAP',
+  proteccion_solar: 'SOL', bebe_infantil: 'BEB', embarazo_maternidad: 'EMB', nutricion_dietetica: 'NUT',
+  vitaminas_complementos: 'VIT', herboristeria_fitoterapia: 'HER', salud_digestiva: 'DIG', descanso_bienestar: 'DES',
+  sexualidad_salud_intima: 'SEX', ortopedia: 'ORT', optica_cuidado_ocular: 'OPT', cuidado_auditivo: 'AUD',
+  cuidado_pies: 'PIE', botiquin_primeros_auxilios: 'BOT', equipamiento_sanitario: 'EQU', incontinencia_cuidado_mayor: 'INC',
+  deporte_recuperacion: 'DEP', salud_respiratoria: 'RES', repelentes_proteccion: 'REP', mascotas: 'MAS',
+  belleza_maquillaje: 'BEL', otros_productos: 'OTR',
+};
+
 export function completeTaxonomyRows(): CompleteTaxonomyRow[] {
+  const current = new Map(MASTER_TAXONOMY.map((entry) => [foldTaxonomy(entry.family), entry]));
   const rows: CompleteTaxonomyRow[] = [];
   for (const category of COMPLETE_TAXONOMY) {
+    let position = 0;
     for (const subcategory of category.subcategories) {
       for (const type of subcategory.types) {
-        const id = [
-          category.slug,
-          subcategory.name,
-          type.name,
-        ].join(' / ');
+        position += 1;
+        const master = current.get(foldTaxonomy(type.name));
+        const samePlace = Boolean(master)
+          && foldTaxonomy(master!.category) === foldTaxonomy(category.name)
+          && foldTaxonomy(master!.subcategory) === foldTaxonomy(subcategory.name);
+        const decisions = TAXONOMY_DECISIONS
+          .filter((item) => item.types.includes(type.name))
+          .map((item) => `Parecido a «${item.types.find((name) => name !== type.name)}». ${item.question}`);
         rows.push({
-          id,
+          id: `${CATEGORY_CODES[category.slug] ?? category.slug}-${String(position).padStart(3, '0')}`,
           category: category.name,
           subcategory: subcategory.name,
           productType: type.name,
           definition: type.definition,
           examples: type.examples.join('; '),
-          aliases: [...category.aliases, ...subcategory.aliases, ...type.aliases].filter(Boolean).join('; '),
-          status: type.status === 'actual' && subcategory.status === 'actual' ? 'actual' : 'propuesto',
-          overlaps: subcategory.overlaps.join(' '),
+          aliases: [...new Set([...type.aliases, ...subcategory.aliases])].join('; '),
+          status: !master ? 'Propuesto' : samePlace ? 'Actual' : 'Actual, con cambio de sitio propuesto',
+          overlaps: [...decisions, ...subcategory.overlaps].join(' '),
+          currentLocation: master ? `${master.category} / ${master.subcategory}` : '',
         });
       }
     }
@@ -890,8 +950,4 @@ export function completeTaxonomyCoverage() {
     needs: TAXONOMY_NEEDS.length,
     attributes: TAXONOMY_ATTRIBUTES.length,
   };
-}
-
-export function currentMasterStatus(categorySlug: string, subcategory: string): CompleteNodeStatus {
-  return statusFor(categorySlug, subcategory, 'propuesto');
 }

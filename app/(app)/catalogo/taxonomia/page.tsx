@@ -39,6 +39,7 @@ export default async function CatalogoTaxonomiaPage() {
       />
       <p className="text-sm"><Link href="/catalogo?seccion=taxonomia">Volver al Maestro</Link></p>
       <p className="text-sm"><Link href="/catalogo/taxonomia/completa">Revisar la propuesta completa de la fase 5.4</Link></p>
+      <p className="text-sm"><Link href="/catalogo/taxonomia/reglas">Correcciones y reglas de clasificación</Link></p>
       <TaxonomyAdminPanel
         commercial={commercial}
         internal={internal}

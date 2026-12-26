@@ -1,93 +1,49 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import {
-  applyValidatedRules,
-  correctionDoesNotTrainExternalModels,
-  decideRule,
-  emptyCorrectionStore,
-  matchApprovedRule,
-  proposeRuleFromExample,
-  recordManualCorrection,
-} from './correction-rules.ts';
+import { applyRulesToPayload, productKey, resolveRule, type ClassificationRule } from './correction-rules.ts';
 
-describe('manual correction reuse', () => {
-  it('records a correction as an example and does not create a universal rule', () => {
-    const recorded = recordManualCorrection(emptyCorrectionStore(), {
-      productId: 'p1',
-      productName: 'FF-TEST Crema',
-      brand: 'Marca Ficticia',
-      laboratory: 'Lab Ficticio',
-      range: 'Gama Ficticia',
-      field: 'subcategory',
-      previousValue: 'Hidratación facial',
-      newValue: 'Cuidado antiedad',
-      evidence: 'Descripción ficticia de signos de la edad',
-      author: 'SuperAdmin',
-      at: '2026-12-24T08:00:00Z',
-      reason: 'Prueba local',
-    });
-    assert.equal(recorded.store.corrections.length, 1);
-    assert.equal(recorded.store.examples.length, 1);
-    assert.equal(recorded.store.rules.length, 0);
-    assert.equal(correctionDoesNotTrainExternalModels(), true);
+const value = { category: 'Dermocosmética', subcategory: 'Limpieza facial', productType: 'Agua micelar' };
+const other = { category: 'Higiene personal', subcategory: 'Baño y ducha', productType: null };
+const rule = (input: Partial<ClassificationRule>): ClassificationRule => ({
+  id: 'r1', scope: 'brand', scopeValue: 'Marca Ficticia', condition: 'micelar', value, status: 'approved', ...input,
+});
+const product = { name: 'FF-TEST Solución Micelar', brand: 'MARCA FICTICIA', laboratory: 'Lab Ficticio', category: 'Higiene personal' };
+
+describe('classification rules', () => {
+  it('applies only approved rules', () => {
+    for (const status of ['pending', 'rejected', 'inactive', 'reverted'] as const) {
+      assert.equal(applyRulesToPayload(product, [rule({ status })]).category, 'Higiene personal');
+    }
+    const applied = applyRulesToPayload(product, [rule({})]) as Record<string, unknown>;
+    assert.equal(applied.category, 'Dermocosmética');
+    assert.equal(applied.family, 'Agua micelar');
+    assert.equal(applied.appliedRuleId, 'r1');
   });
 
-  it('requires approval and explicit scope before reuse', () => {
-    let store = recordManualCorrection(emptyCorrectionStore(), {
-      productId: 'p1',
-      productName: 'FF-TEST Crema',
-      brand: 'Marca Ficticia',
-      laboratory: 'Lab Ficticio',
-      range: null,
-      field: 'subcategory',
-      previousValue: 'Hidratación facial',
-      newValue: 'Piel grasa y tendencia acneica',
-      evidence: 'Seborregulador ficticio',
-      author: 'SuperAdmin',
-      at: '2026-12-24T08:00:00Z',
-      reason: null,
-    }).store;
-    const proposed = proposeRuleFromExample(store, {
-      exampleId: store.examples[0].id,
-      scope: 'brand',
-      author: 'SuperAdmin',
-      at: '2026-12-24T08:01:00Z',
-    });
-    store = proposed.store;
-    assert.equal(matchApprovedRule(store, { brand: 'Marca Ficticia', field: 'subcategory' }), null);
-    store = decideRule(store, proposed.rule.id, 'approved');
-    const applied = applyValidatedRules(store, {
-      productId: 'p2',
-      brand: 'Marca Ficticia',
-      laboratory: 'Lab Ficticio',
-      subcategory: 'Hidratación facial',
-    });
-    assert.equal(applied.subcategory, 'Piel grasa y tendencia acneica');
-    store = decideRule(store, proposed.rule.id, 'reverted');
-    assert.equal(matchApprovedRule(store, { brand: 'Marca Ficticia', field: 'subcategory' }), null);
+  it('stays inside its scope', () => {
+    assert.equal(resolveRule([rule({})], { ...product, brand: 'Otra' }).rule, null);
+    assert.equal(resolveRule([rule({})], { ...product, name: 'FF-TEST Champú' }).rule, null);
+    assert.equal(resolveRule([rule({ condition: null })], product).rule, null);
+    assert.equal(resolveRule([rule({ scope: 'general', scopeValue: null, condition: null })], product).rule, null);
   });
 
-  it('does not allow a general rule without a reason', () => {
-    const store = recordManualCorrection(emptyCorrectionStore(), {
-      productId: 'p1',
-      productName: 'FF-TEST',
-      brand: null,
-      laboratory: null,
-      range: null,
-      field: 'category',
-      previousValue: null,
-      newValue: 'Dermocosmética',
-      evidence: null,
-      author: 'SuperAdmin',
-      at: '2026-12-24T08:00:00Z',
-      reason: null,
-    }).store;
-    assert.throws(() => proposeRuleFromExample(store, {
-      exampleId: store.examples[0].id,
-      scope: 'general',
-      author: 'SuperAdmin',
-      at: '2026-12-24T08:01:00Z',
-    }), /general_rule_requires_reason/);
+  it('never overwrites a value validated by a person', () => {
+    const validated = { ...product, fieldSources: { category: { validated: true } } };
+    assert.equal(applyRulesToPayload(validated, [rule({})]).category, 'Higiene personal');
+  });
+
+  it('prefers the narrowest scope and does not choose between contradictory rules', () => {
+    const exact = rule({ id: 'p', scope: 'product', scopeValue: productKey(product), condition: null, value: other });
+    assert.equal(resolveRule([rule({}), exact], product).rule?.id, 'p');
+    const conflict = applyRulesToPayload(product, [rule({}), rule({ id: 'r2', value: other })]) as Record<string, unknown>;
+    assert.equal(conflict.ruleConflict, true);
+    assert.equal(conflict.category, 'Higiene personal');
+  });
+
+  it('recognises the same product in a later import', () => {
+    assert.equal(productKey(product), productKey({ ...product, name: 'ff-test  solucion micelar' }));
+    assert.equal(productKey({ ...product, cn: '123456' }), 'cn:123456');
+    assert.equal(productKey({}), null);
   });
 });

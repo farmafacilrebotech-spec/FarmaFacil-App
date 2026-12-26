@@ -2,11 +2,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { PageHeader } from '@/components/shared/page-header';
-import { Badge } from '@/components/ui/badge';
 import { resolvePlatformAccess } from '@/lib/auth/platform';
 import { progressiveClassificationPlan } from '@/lib/catalog/master-classification-plan';
-import { currentPublicRestrictionsRemain, futureChannelMatrix } from '@/lib/catalog/medicine-channel-policy';
-import { COMPLETE_TAXONOMY, TAXONOMY_NEEDS, completeTaxonomyCoverage, completeTaxonomyRows } from '@/lib/catalog/taxonomy-complete';
+import { COMPLETE_TAXONOMY, TAXONOMY_DECISIONS, TAXONOMY_NEEDS, completeTaxonomyCoverage, completeTaxonomyRows } from '@/lib/catalog/taxonomy-complete';
 import { TAXONOMY_ATTRIBUTES } from '@/lib/catalog/taxonomy-proposal';
 
 export default async function TaxonomiaCompletaPage() {
@@ -17,7 +15,6 @@ export default async function TaxonomiaCompletaPage() {
   const coverage = completeTaxonomyCoverage();
   const rows = completeTaxonomyRows();
   const plan = progressiveClassificationPlan();
-  const restrictions = currentPublicRestrictionsRemain();
 
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
@@ -57,8 +54,11 @@ export default async function TaxonomiaCompletaPage() {
               {category.subcategories.map((sub) => (
                 <li key={sub.name}>
                   <span className="font-medium">{sub.name}</span>
-                  {sub.status === 'propuesto' ? <Badge className="ml-2" variant="outline">Propuesta</Badge> : <Badge className="ml-2" variant="outline">Actual</Badge>}
-                  <span className="text-muted-foreground"> · {sub.types.map((type) => type.name).join(', ')}</span>
+                  <ul className="pl-4 text-muted-foreground">
+                    {rows.filter((row) => row.category === category.name && row.subcategory === sub.name).map((row) => (
+                      <li key={row.id}>{row.id} · {row.productType} · {row.status}{row.status.includes('cambio') ? ` (hoy en ${row.currentLocation})` : ''}</li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -72,15 +72,10 @@ export default async function TaxonomiaCompletaPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold">Medicamentos y canales</h2>
-        <p className="text-sm">
-          Catálogo público {restrictions.catalog ? 'abierto' : 'cerrado'} · Carrito {restrictions.cart ? 'abierto' : 'cerrado'} ·
-          Asistente {restrictions.assistant ? 'abierto' : 'cerrado'} · Pedidos {restrictions.orders ? 'abiertos' : 'cerrados'} ·
-          Pagos {restrictions.payments ? 'abiertos' : 'cerrados'}.
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Matriz futura: kiosko, QR y aplicación móvil permanecen en {futureChannelMatrix().kiosk.visibility}.
-        </p>
+        <h2 className="text-base font-semibold">Decisiones pendientes</h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {TAXONOMY_DECISIONS.map((item) => <li key={item.types.join()}>{item.types.join(' y ')}: {item.question}</li>)}
+        </ul>
       </section>
     </div>
   );

@@ -2,6 +2,8 @@ import { withSuperAdmin } from '../isolated-db.ts';
 import { enrichPresentationWithAi, isFictitiousCatalog } from './ai-enrich.ts';
 import { catalogAiGate, estimateDocumentaryCost } from './cost.ts';
 import { readCatalogAdapterConfig } from '../intelligence/adapter.ts';
+import { applyRulesToPayload } from '../correction-rules.ts';
+import { loadApprovedRules, recordCorrection } from '../correction-store.ts';
 import { catalogTreatmentAllowed } from '../universal-import.ts';
 import { enrichPresentation, mergeIncompletePayload, payloadFromFields, type EnrichmentMode } from './enrich-fields.ts';
 import { fieldValue } from './fields.ts';
@@ -255,6 +257,7 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
     await client.query(`delete from public.ff_catalog_doc_images where import_id = $1::uuid`, [importId]);
     await client.query(`delete from public.ff_catalog_doc_rows where import_id = $1::uuid`, [importId]);
 
+    const rules = await loadApprovedRules(client);
     for (const row of analyzed.presentations) {
       const inserted = await client.query<{ id: string }>(
         `insert into public.ff_catalog_doc_rows (
@@ -272,7 +275,7 @@ export async function processDocumentaryChunk(profileId: string, importId: strin
           row.match.medicineExcluded,
           row.match.confidence,
           JSON.stringify({
-            ...payloadFromFields(row.fields),
+            ...applyRulesToPayload(payloadFromFields(row.fields), row.match.medicineExcluded ? [] : rules),
             changes: row.changes,
           }),
           JSON.stringify(row.match.issues),
@@ -394,8 +397,8 @@ export async function enrichDocumentaryImport(profileId: string, importId: strin
     );
     const current = imported.rows[0];
     if (!current) throw new Error('Importación no encontrada.');
-    const rows = await client.query<{ id: string; row_index: number; page_label: string | null; payload: Record<string, unknown>; review_action: string | null }>(
-      `select id::text, row_index, page_label, payload, review_action from public.ff_catalog_doc_rows where import_id = $1::uuid order by row_index`,
+    const rows = await client.query<{ id: string; row_index: number; page_label: string | null; payload: Record<string, unknown>; review_action: string | null; medicine_excluded: boolean }>(
+      `select id::text, row_index, page_label, payload, review_action, medicine_excluded from public.ff_catalog_doc_rows where import_id = $1::uuid order by row_index`,
       [importId]
     );
     let updated = 0;
@@ -407,6 +410,7 @@ export async function enrichDocumentaryImport(profileId: string, importId: strin
     const spentRow = await client.query<{ spent: string }>(
       `select coalesce(sum(eur), 0)::text as spent from public.ff_catalog_doc_ai_ledger`
     );
+    const rules = await loadApprovedRules(client);
     let accumulated = Number(spentRow.rows[0]?.spent ?? 0);
     for (const row of rows.rows) {
       const presentation = presentationFromPayload(row.row_index, row.page_label ?? `fila ${row.row_index + 1}`, row.payload);
@@ -460,7 +464,10 @@ export async function enrichDocumentaryImport(profileId: string, importId: strin
           };
         }
       }
-      const merged = mergeIncompletePayload(row.payload, proposed as Record<string, unknown>);
+      const merged = applyRulesToPayload(
+        mergeIncompletePayload(row.payload, proposed as Record<string, unknown>),
+        row.medicine_excluded ? [] : rules
+      );
       await client.query(
         `update public.ff_catalog_doc_rows set payload = $3::jsonb where import_id = $1::uuid and id = $2::uuid`,
         [importId, row.id, JSON.stringify(merged)]
@@ -743,25 +750,30 @@ export async function updateDocumentaryRow(
   rowId: string,
   patch: Record<string, string>
 ) {
-  return withSuperAdmin(profileId, async (client) => {
-    const current = await client.query<{ payload: Record<string, unknown> }>(
-      `select payload from public.ff_catalog_doc_rows where import_id = $1::uuid and id = $2::uuid`,
-      [importId, rowId]
-    );
-    if (!current.rows[0]) throw new Error('Referencia no encontrada.');
-    const previous = current.rows[0].payload;
-    const clean = sanitizePatch(patch);
-    const sources = { ...((previous.fieldSources as Record<string, Record<string, unknown>> | undefined) ?? {}) };
-    for (const key of Object.keys(clean)) {
-      if (String(previous[key] ?? '') === clean[key]) continue;
-      sources[key] = { ...(sources[key] ?? {}), source: sources[key]?.source ?? 'literal', validated: true, method: sources[key]?.method ?? 'deterministic' };
-    }
-    const payload = { ...previous, ...clean, fieldSources: sources };
-    await client.query(
-      `update public.ff_catalog_doc_rows set payload = $3::jsonb where import_id = $1::uuid and id = $2::uuid`,
-      [importId, rowId, JSON.stringify(payload)]
-    );
-  });
+  return withSuperAdmin(profileId, (client) => saveRowPatch(client, importId, rowId, sanitizePatch(patch)));
+}
+
+async function saveRowPatch(client: Queryable, importId: string, rowId: string, clean: Record<string, string>) {
+  const current = await client.query<{ payload: Record<string, unknown> }>(
+    `select payload from public.ff_catalog_doc_rows where import_id = $1::uuid and id = $2::uuid for update`,
+    [importId, rowId]
+  );
+  if (!current.rows[0]) throw new Error('Referencia no encontrada.');
+  const previous = current.rows[0].payload;
+  const accepted = clean.classificationAccepted === 'true';
+  const sources = { ...((previous.fieldSources as Record<string, Record<string, unknown>> | undefined) ?? {}) };
+  for (const key of Object.keys(clean)) {
+    const confirmed = accepted && ['category', 'subcategory', 'family'].includes(key);
+    if (String(previous[key] ?? '') === clean[key] && !confirmed) continue;
+    sources[key] = { ...(sources[key] ?? {}), source: sources[key]?.source ?? 'literal', validated: true, method: sources[key]?.method ?? 'deterministic' };
+  }
+  const payload: Record<string, unknown> = { ...previous, ...clean, fieldSources: sources };
+  await client.query(
+    `update public.ff_catalog_doc_rows set payload = $3::jsonb where import_id = $1::uuid and id = $2::uuid`,
+    [importId, rowId, JSON.stringify(payload)]
+  );
+  // Aceptar la propuesta no es una corrección. Solo se registra un cambio manual.
+  if (!accepted) await recordCorrection(client, { importId, rowId, previous, next: payload });
 }
 
 export async function bulkUpdateDocumentaryRows(
@@ -774,12 +786,7 @@ export async function bulkUpdateDocumentaryRows(
     if (!rowIds.length) return;
     const clean = sanitizePatch(patch);
     if (!Object.keys(clean).length) return;
-    await client.query(
-      `update public.ff_catalog_doc_rows
-          set payload = payload || $3::jsonb
-        where import_id = $1::uuid and id = any ($2::uuid[])`,
-      [importId, rowIds, JSON.stringify(clean)]
-    );
+    for (const rowId of rowIds) await saveRowPatch(client, importId, rowId, clean);
   });
 }
 

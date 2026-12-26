@@ -1,0 +1,458 @@
+[
+{
+"family": "TOBILLERA",
+"count": 275
+},
+{
+"family": "RODILLERA",
+"count": 256
+},
+{
+"family": "MEDIA CORTA (A-D) COMP FUERTE",
+"count": 250
+},
+{
+"family": "APOSITO ESTERIL",
+"count": 235
+},
+{
+"family": "BOLSAS COLOST RES SINT MIC FIL",
+"count": 178
+},
+{
+"family": "ABSORB INC ORINA NOC ANAT",
+"count": 167
+},
+{
+"family": "MEDIAS E.T. CINT COMP FUERTE",
+"count": 158
+},
+{
+"family": "ABSORB INC ORINA SUP-NOC ANAT",
+"count": 156
+},
+{
+"family": "MEDIA LARGA (A-F) COMP FUERTE",
+"count": 153
+},
+{
+"family": "MUSLERA",
+"count": 132
+},
+{
+"family": "SONDA VESICAL LATEX",
+"count": 109
+},
+{
+"family": "SONDA VESICAL BAJA FRICCION",
+"count": 109
+},
+{
+"family": "ABSORB INC ORINA DIA ANAT",
+"count": 83
+},
+{
+"family": "GASA ESTERIL ALGODON HIDROFILO COMPRESAS",
+"count": 81
+},
+{
+"family": "BOLSAS ILEOST SIST DOBLE PLAC",
+"count": 81
+},
+{
+"family": "VENDA DE MALLA HIDROFILA",
+"count": 75
+},
+{
+"family": "BOLSAS ILEOST RES SINT MIC FIL",
+"count": 74
+},
+{
+"family": "MUÑEQUERA",
+"count": 72
+},
+{
+"family": "BOLSAS ILEOST SIST DOBLE PLAC C-ESP",
+"count": 64
+},
+{
+"family": "COLECTOR BOLSA RECOG ORINA AADH",
+"count": 63
+},
+{
+"family": "BOLSAS RECOGIDA ORINA",
+"count": 62
+},
+{
+"family": "ALGODON ZIG-ZAG PURO",
+"count": 60
+},
+{
+"family": "ESPARADRAPO HIPOALERGICO",
+"count": 59
+},
+{
+"family": "SONDA VESICAL SILICONA",
+"count": 58
+},
+{
+"family": "VENDA ELASTICA",
+"count": 58
+},
+{
+"family": "BOLSAS COLOST SIST DOBLE PLAC C-ESP",
+"count": 57
+},
+{
+"family": "CANULA TRAQUEOTOMIA",
+"count": 57
+},
+{
+"family": "APOSITOS B OSTOM ARO RES SINT MIC",
+"count": 55
+},
+{
+"family": "MEDIA LARGA (A-G) COMP FUERTE",
+"count": 52
+},
+{
+"family": "ALGODON ARROLLADO PURO",
+"count": 51
+},
+{
+"family": "VENDA DE MALLA HIDROFILA CAMBRIC",
+"count": 50
+},
+{
+"family": "ESPARADRAPO",
+"count": 46
+},
+{
+"family": "BOLSAS COLOST SIST DOBLE PLAC",
+"count": 45
+},
+{
+"family": "BOLSAS UROST SIST DOBLE PLAC",
+"count": 43
+},
+{
+"family": "ABSORB INC ORINA DIA RECT",
+"count": 43
+},
+{
+"family": "BOLSAS ILEOST SIST DOBLE PLAC ACOPLAM ADH",
+"count": 43
+},
+{
+"family": "BOLSAS UROST SIST DOBLE PLAC C-ESP",
+"count": 41
+},
+{
+"family": "VENDA DE GASA HIDROFILA CAMBRIC",
+"count": 41
+},
+{
+"family": "CODERA",
+"count": 39
+},
+{
+"family": "VENDA DE GASA HIDROFILA",
+"count": 39
+},
+{
+"family": "BRAGUERO INGUINAL BILATERAL",
+"count": 35
+},
+{
+"family": "BRAGUERO INGUINAL DERECHO",
+"count": 35
+},
+{
+"family": "BRAGUERO INGUINAL IZQUIERDO",
+"count": 35
+},
+{
+"family": "MEDIA E.T. UNA PIERNA CINT COMP FUERTE",
+"count": 34
+},
+{
+"family": "BOLSAS RECOGIDA ORINA PIERNA",
+"count": 32
+},
+{
+"family": "BOLSAS ILEOST RES SINT ADH MIC",
+"count": 31
+},
+{
+"family": "BOLSAS COLOST SIST DOBLE PLAC ACOPLAM ADH",
+"count": 31
+},
+{
+"family": "ALGODON ZIG-ZAG MEZCLA",
+"count": 30
+},
+{
+"family": "APOSITOS B OSTOM ARO RES SINT",
+"count": 30
+},
+{
+"family": "CALCETIN ELASTICO TERAPEUTICO",
+"count": 29
+},
+{
+"family": "BOLSAS UROST RES SINT ADH MIC",
+"count": 28
+},
+{
+"family": "ALGODON ARROLLADO MEZCLA",
+"count": 27
+},
+{
+"family": "GASA ALGODON HIDROFILO NO ESTERIL",
+"count": 25
+},
+{
+"family": "SUSPENSORIO",
+"count": 24
+},
+{
+"family": "SONDA VESICAL NELATON",
+"count": 23
+},
+{
+"family": "CANULA TRAQUEOTOMIA FENESTRADA",
+"count": 22
+},
+{
+"family": "BOLSAS COLOST KAR ADH MIC FIL",
+"count": 22
+},
+{
+"family": "MUÑEQUERA METACARPIANA",
+"count": 21
+},
+{
+"family": "BOLSAS COLOST RES SINT FIL",
+"count": 21
+},
+{
+"family": "COLECTOR BOLSA RECOG ORINA C-T",
+"count": 20
+},
+{
+"family": "APOSITOS B OSTOM RES SINT",
+"count": 19
+},
+{
+"family": "CANULA LARINGECTOMIA",
+"count": 19
+},
+{
+"family": "COLECTOR BOLSA RECOG ORINA C-A",
+"count": 19
+},
+{
+"family": "BOLSAS COLOST SIST DOBLE",
+"count": 18
+},
+{
+"family": "SONDA VESICAL BAJA FRICCION CON BOLSA RECOG ORINA",
+"count": 17
+},
+{
+"family": "APOSITOS B OSTOM RES SINT MIC ACOPLAM ADH",
+"count": 17
+},
+{
+"family": "BOLSAS ILEOST KAR ADH MIC",
+"count": 14
+},
+{
+"family": "PARCHES OCULARES",
+"count": 13
+},
+{
+"family": "APOSITOS B OSTOM RES SINT ACOPLAM ADH",
+"count": 12
+},
+{
+"family": "VENDA ELASTICA COHESIVA",
+"count": 11
+},
+{
+"family": "BOLSAS COLOST SIST DOBLE ACOPLAM ADH",
+"count": 11
+},
+{
+"family": "APOSITOS B OSTOM ARO RES SINT MIC C-ESP",
+"count": 11
+},
+{
+"family": "CANULA TRAQUEOT-LARING SILICONA FENEST",
+"count": 10
+},
+{
+"family": "CANULA TRAQUEOT-LARING SILICONA",
+"count": 10
+},
+{
+"family": "SONDA RECTAL",
+"count": 9
+},
+{
+"family": "APOSITOS B OSTOM ARO RES SINT C-ESP",
+"count": 9
+},
+{
+"family": "ACCES SIST IRRIG COLOST",
+"count": 9
+},
+{
+"family": "GASA ESTERIL ALGODON HIDROFILO TIRAS",
+"count": 8
+},
+{
+"family": "BOLSAS ILEOST SIST DOBLE ACOPLAM ADH",
+"count": 8
+},
+{
+"family": "VENDA DE GASA ELASTICA",
+"count": 8
+},
+{
+"family": "VENDA ELASTICA ADHESIVA",
+"count": 8
+},
+{
+"family": "BOLSAS ILEOST RES SINT",
+"count": 7
+},
+{
+"family": "CINTURON OSTOMIA",
+"count": 7
+},
+{
+"family": "BOLSAS COLOST KAR FIL",
+"count": 6
+},
+{
+"family": "MUÑEQUERA FERULA",
+"count": 6
+},
+{
+"family": "BOLSAS UROST KAR ADH MIC",
+"count": 6
+},
+{
+"family": "ABSORB INC ORINA SUP-NOC RECT",
+"count": 5
+},
+{
+"family": "SIST IRRIG COLOST",
+"count": 5
+},
+{
+"family": "PINZAS OSTOMIA",
+"count": 4
+},
+{
+"family": "SIST INC ORINA OCLUSIVO HOMBRE",
+"count": 4
+},
+{
+"family": "SIST COLOST CONTINENTE AADH",
+"count": 4
+},
+{
+"family": "CAMARA INHALACION",
+"count": 3
+},
+{
+"family": "BOLSAS ILEOST RES SINT FIL",
+"count": 3
+},
+{
+"family": "APOSITOS ADHESIVOS FILTROS LARINGECTOMIA",
+"count": 2
+},
+{
+"family": "COLECTOR BOLSA RECOGIDA ORINA AADH",
+"count": 2
+},
+{
+"family": "BOLSAS COLOST DOBLES RES SINT FIL",
+"count": 2
+},
+{
+"family": "ESPARADRAPO HIPOALERGICO FLEXIBLE",
+"count": 2
+},
+{
+"family": "OBTURADOR ANAL",
+"count": 2
+},
+{
+"family": "IRRIGADOR COMPLETO",
+"count": 2
+},
+{
+"family": "FILTROS COLOSTOMIA",
+"count": 2
+},
+{
+"family": "SONDA GASTRICA",
+"count": 2
+},
+{
+"family": "FILTROS LARINGECTOMIA",
+"count": 2
+},
+{
+"family": "FUNDA OSTOMIA",
+"count": 1
+},
+{
+"family": "COLECTOR BOLSA RECOG ORINA FEMENINO",
+"count": 1
+},
+{
+"family": "INHALADOR",
+"count": 1
+},
+{
+"family": "DEPOSITO IRRIGADOR",
+"count": 1
+},
+{
+"family": "ABSORB INC ORINA SUP-NOC  ANAT",
+"count": 1
+},
+{
+"family": "TUBO IRRIGADOR",
+"count": 1
+},
+{
+"family": "SOPORTE CINTURON OSTOMIA",
+"count": 1
+},
+{
+"family": "APOSITOS B OSTOM RES NAT O KAR",
+"count": 1
+},
+{
+"family": "GELIFICADOR BOLSAS ILEOSTOMIA",
+"count": 1
+},
+{
+"family": "BOLSAS COLOST ADH FIL",
+"count": 1
+},
+{
+"family": "BOLSAS RECOGIDA ORINA C-P",
+"count": 1
+},
+{
+"family": "ABSORB INC ORINA NOC RECT",
+"count": 1
+}
+]

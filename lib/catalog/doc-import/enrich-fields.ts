@@ -4,8 +4,10 @@ import { classifyProductSemantics } from '../semantic-classify.ts';
 import { fact, fieldValue } from './fields.ts';
 import type { ExtractedPresentation, FieldFact } from './types.ts';
 
-const USAGE_LINE = /(?:modo de empleo|c[oó]mo se utiliza|instrucciones de uso|uso)\s*[:.-]\s*([^\n.]{8,180})/i;
-const USAGE_SENTENCE = /\b((?:aplicar|utilice|utilizar|usar|tomar|administrar|extender)[^.!?]{6,160}[.!?]?)/i;
+const USAGE_LINE = /(?:modo de empleo|c[oó]mo se utiliza|instrucciones de uso|uso)\s*[:.-]\s*([^\n.]{8,})/i;
+const USAGE_VERB = /(?:^|[^\p{L}])(?:aplicar|utilice|utilizar|usar|tomar|administrar|extender)(?!\p{L})/iu;
+// Una advertencia nunca se recorta: sin su principio puede decir lo contrario.
+const CAUTION = /(?:^|[^\p{L}])(?:no|evitar|evite|consult\p{L}*|precauci[oó]n|advertencia|contraindicad\p{L}*|embaraz\p{L}*|lactancia)(?!\p{L})/iu;
 const PURPOSE_LINE = /(?:para qu[eé] sirve|indicado para|uso previsto)\s*[:.-]\s*([^\n.]{8,180})/i;
 const PURPOSE_PARA = /\bpara\s+((?:el |la |los |las )?[^.!?]{8,120})/i;
 const INGREDIENTS_LINE = /(?:ingredientes(?: destacados)?|composici[oó]n|contiene)\s*[:.-]\s*([^\n.]{4,180})/i;
@@ -85,18 +87,26 @@ export function enrichPresentation(presentation: ExtractedPresentation, mode: En
   return { ...presentation, fields };
 }
 
+function splitSentences(value: string): string[] {
+  return value.split(/(?<=[.!?])\s+|\n+/).map((sentence) => sentence.trim()).filter(Boolean);
+}
+
 export function extractUsage(description: string): string | null {
   const labeled = description.match(USAGE_LINE)?.[1]?.trim();
   if (labeled) return labeled;
-  const sentence = description.match(USAGE_SENTENCE)?.[1]?.trim();
-  return sentence || null;
+  const sentences = splitSentences(description);
+  return sentences.find((sentence) => USAGE_VERB.test(sentence) && !CAUTION.test(sentence)) ?? null;
 }
 
 export function extractPurpose(description: string): string | null {
   const labeled = description.match(PURPOSE_LINE)?.[1]?.trim();
   if (labeled) return labeled;
-  const para = description.match(PURPOSE_PARA)?.[1]?.trim();
-  return para || null;
+  for (const sentence of splitSentences(description)) {
+    if (CAUTION.test(sentence)) continue;
+    const para = sentence.match(PURPOSE_PARA)?.[1]?.trim();
+    if (para) return para;
+  }
+  return null;
 }
 
 export function extractIngredients(description: string): string | null {

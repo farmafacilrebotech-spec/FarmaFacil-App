@@ -360,6 +360,7 @@ export function DocImportReview({
                     </td>
                     <td className="px-1.5 py-1">
                       <Button variant="outline" size="sm" className="h-7 px-2" onClick={() => setOpenId(row.id)}>Corregir</Button>
+                      <a className="ml-2 text-xs underline" href={`/catalogo/revision/${importId}/ficha/${row.id}`}>Ver ficha</a>
                     </td>
                   </tr>
                 );
